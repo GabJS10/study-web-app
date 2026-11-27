@@ -1,0 +1,35 @@
+# AGENTS.md
+
+App de estudio tipo Notion con IA: materias y páginas con bloques, PDFs con subrayado, notas y enlaces, pomodoro, y un asistente que responde solo con el material del estudiante y cita la página.
+
+## Fuente de verdad
+
+- **Diseño:** Notion, página "Diseño de alto nivel: app de estudio tipo Notion con IA" y sus subpáginas. Si dos páginas se contradicen, valen **00 · MVP y decisiones**, **00.1 · Esquema SQL** y **00.2 · Contratos de la API**.
+- **Plan actual:** `docs/plan-sprint0.md`.
+- Los documentos de Claude (artifacts) son borradores antiguos; no se usan.
+
+## Stack y decisiones (no cambiar sin acordarlo)
+
+| Pieza | Elección |
+|---|---|
+| Repo | Monorepo: `/web` (Next.js App Router, TypeScript, pnpm) y `/worker` (Python, uv) |
+| Base de datos | Postgres 17 + pgvector 0.8 (`halfvec(1024)`, HNSW). Row Level Security con `set_config('app.user_id', …, true)` en cada transacción (`withUser()`) |
+| Acceso a datos | Drizzle ORM. Migraciones en SQL en `web/db/migrations/`; `drizzle-kit pull` genera los tipos. El worker usa SQL directo (psycopg) |
+| Auth | Better Auth, correo y contraseña; `user_id` es `text` |
+| Editor | BlockNote; el contenido de la página es una columna `jsonb` |
+| Archivos y colas | S3 y SQS. En local: AWS Emulator (HTTPS en `127.0.0.1:9297`), con `forcePathStyle: true`, solo presigned **PUT** y el worker leyendo SQS directamente (no Lambda) |
+| Caché y límites | Redis |
+| IA | **Solo OpenRouter**, también en desarrollo (sin Ollama). Vectores: bge-m3 (1.024 dim.). Toda llamada pasa por un único módulo gateway (`llamarIA()`) que registra en `ai_calls` |
+
+## Reglas
+
+- IDs: UUIDv7 generados por el cliente en cada `POST`; repetir un `POST` con el mismo ID no duplica.
+- Un recurso ajeno responde `404`, nunca `403`. Los errores usan el formato `{ error: { code, message, details } }` de 00.2.
+- El asistente del MVP es **solo lectura**. El texto de los PDFs se pasa al modelo como contenido citado, nunca como instrucciones.
+- El esquema lo controla `/web`; el worker solo lee y escribe `documents` y `chunks`.
+- Secretos solo en `.env` (no se versiona). Nunca desactivar la verificación TLS: para el certificado del emulador se usan `NODE_EXTRA_CA_CERTS` y `AWS_CA_BUNDLE`.
+- Commits sin atribución a Claude ni a ningún agente (sin `Co-Authored-By`, sin "Generated with").
+
+## Skills del proyecto
+
+En `.agents/skills/` (enlazadas en `.claude/skills/`; versiones fijadas en `skills-lock.json`): `find-skills` y `openrouter-models`. La skill `aws-emulator` se instala por usuario con `aws agent-toolkit add-skill --skill-name aws-emulator --agent claude-code` (requiere AWS CLI 2.35+).
