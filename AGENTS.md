@@ -21,6 +21,12 @@ App de estudio tipo Notion con IA: materias y páginas con bloques, PDFs con sub
 | Caché y límites | Redis |
 | IA | **Solo OpenRouter**, también en desarrollo (sin Ollama). Vectores: bge-m3 (1.024 dim.). Toda llamada pasa por un único módulo gateway (`llamarIA()`) que registra en `ai_calls` |
 
+## Entorno local
+
+- `make dev` levanta Postgres (puerto **5433**, porque 5432 lo usa el Postgres del sistema), Redis (6379) y el AWS Emulator (9297) con `docker compose`, y luego `pnpm dev` en `web/`. `make down` los detiene.
+- Variables en `.env` (plantilla en `.env.example`). Para la CLI o el SDK contra el emulador: `~/.aws/emulator/9297.env`.
+- Antes de escribir código de Next.js, leer `web/AGENTS.md`: la documentación de esta versión está en `web/node_modules/next/dist/docs/`.
+
 ## Reglas
 
 - IDs: UUIDv7 generados por el cliente en cada `POST`; repetir un `POST` con el mismo ID no duplica.

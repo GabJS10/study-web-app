@@ -1,0 +1,43 @@
+# Entorno local. Todos los puertos solo en 127.0.0.1. Levantar con `make dev`.
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: study_owner
+      POSTGRES_DB: study
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD en .env}
+    ports: ["127.0.0.1:5433:5432"] # 5432 lo usa el Postgres 16 del sistema
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U study_owner -d study"]
+      interval: 2s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"] # solo datos recalculables
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 30
+
+  aws-emulator:
+    build: infra/aws-emulator
+    image: aws-emulator
+    user: "${UID:-1000}:${GID:-1000}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    environment:
+      EMULATOR_TELEMETRY: "off"
+    ports: ["127.0.0.1:9297:9297"]
+    # Aquí escribe config, emulator_credentials y ca.pem de cada arranque (no versionar).
+    volumes: ["${HOME}/.aws/emulator/9297:/home/emulator/.aws/emulator/9297"]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "--cacert", "/home/emulator/.aws/emulator/9297/ca.pem", "https://127.0.0.1:9297/__admin/health"]
+      interval: 2s
+      retries: 30
+
+volumes:
+  pgdata:
