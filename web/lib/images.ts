@@ -6,7 +6,7 @@ import { images, pages } from "../db/schema";
 import type { ImageComplete, ImageMime, ImageUpload } from "./api-types";
 import { withUser } from "./db";
 import { ApiErr, check, notFound } from "./http";
-import { BUCKET, s3, urlLectura, urlSubida } from "./storage";
+import { BUCKET, paraNavegador, s3, urlLectura, urlSubida } from "./storage";
 
 const MIMES: readonly ImageMime[] = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -32,7 +32,7 @@ export async function createUpload(userId: string, body: unknown): Promise<Image
     if (!same) throw new ApiErr(409, "id_conflict", "Ese ID ya existe con otros datos.");
   });
   return {
-    upload_url: await urlSubida(s3Key, mimeType),
+    upload_url: paraNavegador(await urlSubida(s3Key, mimeType)),
     method: "PUT",
     headers: { "Content-Type": mimeType },
     expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
@@ -58,6 +58,6 @@ export function readUrl(userId: string, id: string) {
   return withUser(userId, async (tx) => {
     const [img] = await tx.select().from(images).where(and(eq(images.id, id), eq(images.uploaded, true)));
     if (!img) throw notFound();
-    return urlLectura(img.s3Key);
+    return paraNavegador(await urlLectura(img.s3Key));
   });
 }
