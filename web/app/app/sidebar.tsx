@@ -1,0 +1,306 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { v7 } from "uuid";
+import { api, ApiRequestError, notifyPagesChanged, PAGES_CHANGED } from "@/lib/api-client";
+import type { Id, PageSummary, Subject } from "@/lib/api-types";
+import { buildTree, dropTarget, isInside, positionAtEnd, type Drop, type TreeNode } from "@/lib/tree";
+import { SignOutButton } from "../sign-out-button";
+
+const DRAG_TYPE = "application/x-estudio-page";
+
+export function Sidebar() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const currentId = pathname.startsWith("/app/p/") ? pathname.slice("/app/p/".length) : null;
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [pages, setPages] = useState<Record<Id, PageSummary[]>>({});
+  const [collapsed, setCollapsed] = useState<Record<Id, boolean>>({});
+  const [editingSubject, setEditingSubject] = useState<Id | null>(null);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const { items } = await api.listSubjects();
+      const lists = await Promise.all(items.map((s) => api.listPages(s.id)));
+      setSubjects(items);
+      setPages(Object.fromEntries(items.map((s, i) => [s.id, lists[i].items])));
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, []);
+
+  useEffect(() => {
+    // Carga inicial y recarga cuando otra parte de la app avisa de un cambio en las páginas.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+    window.addEventListener(PAGES_CHANGED, load);
+    return () => window.removeEventListener(PAGES_CHANGED, load);
+  }, [load]);
+
+  async function run(action: () => Promise<unknown>) {
+    try {
+      await action();
+      setError("");
+    } catch (e) {
+      setError(e instanceof ApiRequestError || e instanceof Error ? e.message : "Algo falló.");
+    }
+    await load();
+  }
+
+  const createSubject = (name: string) =>
+    run(() => api.createSubject({ id: v7(), name, position: positionAtEnd(subjects) }));
+
+  const createPage = (subjectId: Id, parentId: Id | null) =>
+    run(async () => {
+      const siblings = (pages[subjectId] ?? []).filter((p) => p.parent_page_id === parentId);
+      const page = await api.createPage({ id: v7(), subject_id: subjectId, parent_page_id: parentId, position: positionAtEnd(siblings) });
+      router.push(`/app/p/${page.id}`);
+    });
+
+  const trashSubject = (s: Subject) => {
+    if (!confirm(`¿Mandar «${s.name}» y todas sus páginas a la papelera?`)) return;
+    run(() => api.deleteSubject(s.id));
+    if (currentId && pages[s.id]?.some((p) => p.id === currentId)) router.push("/app");
+  };
+
+  const trashPage = (p: PageSummary) => {
+    if (!confirm(`¿Mandar «${p.title || "Sin título"}» y sus subpáginas a la papelera?`)) return;
+    const all = pages[p.subject_id] ?? [];
+    run(() => api.deletePage(p.id));
+    if (currentId && isInside(all, p.id, currentId)) router.push("/app");
+  };
+
+  /** Mueve `draggedId` respecto de `target` (o al final de la materia si no hay target). */
+  const move = (draggedId: Id, subjectId: Id, target: Id | null, where: Drop) => {
+    const all = pages[subjectId] ?? [];
+    if (target && isInside(Object.values(pages).flat(), draggedId, target)) {
+      setError("No puedes mover una página dentro de sí misma.");
+      return;
+    }
+    const to = target
+      ? dropTarget(all, draggedId, target, where)
+      : { parent_page_id: null, position: positionAtEnd(all.filter((p) => p.parent_page_id === null && p.id !== draggedId)) };
+    run(() => api.movePage(draggedId, { subject_id: subjectId, ...to }).then(notifyPagesChanged));
+  };
+
+  return (
+    <nav aria-label="Materias y páginas" className="box-border flex max-w-[264px] flex-[1_1_256px] flex-col gap-3.5 px-2.5 py-3.5">
+      <div className="flex items-center gap-2.5 px-1.5">
+        <div className="flex size-7 items-center justify-center rounded-control bg-ink font-semibold text-app">E</div>
+        <Link href="/app" className="text-[15px] font-semibold">
+          Estudio
+        </Link>
+      </div>
+
+      <div className="flex items-center justify-between px-2.5 pt-1">
+        <span className="font-mono text-[11px] tracking-[0.06em] text-muted">MATERIAS</span>
+      </div>
+
+      {error && (
+        <p role="alert" className="rounded-control border border-focus-line bg-focus-bg px-2.5 py-2 text-[13px] text-focus-ink">
+          {error}
+        </p>
+      )}
+
+      <ul className="flex flex-col gap-px">
+        {[...subjects]
+          .sort((a, b) => (a.position < b.position ? -1 : 1))
+          .map((s) => {
+            const open = !collapsed[s.id];
+            return (
+              <li key={s.id}>
+                <div
+                  className="group flex h-[30px] items-center gap-1.5 rounded-control px-1.5 hover:bg-sheet"
+                  onDragOver={(e) => e.dataTransfer.types.includes(DRAG_TYPE) && e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    move(e.dataTransfer.getData(DRAG_TYPE), s.id, null, "after");
+                  }}
+                >
+                  <button
+                    aria-label={open ? `Contraer ${s.name}` : `Expandir ${s.name}`}
+                    aria-expanded={open}
+                    onClick={() => setCollapsed((c) => ({ ...c, [s.id]: open }))}
+                    className="flex size-5 items-center justify-center text-muted"
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+                      <path d={open ? "m6 9 6 6 6-6" : "m9 6 6 6-6 6"} />
+                    </svg>
+                  </button>
+                  <span className="size-2 shrink-0 rounded-[2px]" style={{ background: s.color ?? "var(--muted)" }} aria-hidden="true" />
+                  {editingSubject === s.id ? (
+                    <InlineName
+                      label="Nombre de la materia"
+                      initial={s.name}
+                      onDone={(name) => {
+                        setEditingSubject(null);
+                        if (name && name !== s.name) run(() => api.updateSubject(s.id, { name }));
+                      }}
+                    />
+                  ) : (
+                    <span className="min-w-0 flex-1 truncate font-medium" onDoubleClick={() => setEditingSubject(s.id)}>
+                      {s.name}
+                    </span>
+                  )}
+                  <RowButton label={`Renombrar ${s.name}`} onClick={() => setEditingSubject(s.id)} icon="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" />
+                  <RowButton label={`Nueva página en ${s.name}`} onClick={() => createPage(s.id, null)} icon="M12 5v14M5 12h14" />
+                  <RowButton label={`Mandar ${s.name} a la papelera`} onClick={() => trashSubject(s)} icon="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
+                </div>
+                {open && (
+                  <PageList
+                    nodes={buildTree(pages[s.id] ?? [])}
+                    depth={1}
+                    currentId={currentId}
+                    onCreate={(parent) => createPage(s.id, parent)}
+                    onTrash={trashPage}
+                    onMove={(dragged, target, where) => move(dragged, s.id, target, where)}
+                  />
+                )}
+              </li>
+            );
+          })}
+      </ul>
+
+      <NewSubject onCreate={createSubject} />
+
+      <div className="mt-auto flex items-center justify-between gap-2 border-t border-line px-2.5 pt-2.5">
+        <span className="font-mono text-[11px] text-muted">Alt+↑/↓ reordena</span>
+        <SignOutButton />
+      </div>
+    </nav>
+  );
+}
+
+function PageList(props: {
+  nodes: TreeNode[];
+  depth: number;
+  currentId: Id | null;
+  onCreate: (parent: Id) => void;
+  onTrash: (p: PageSummary) => void;
+  onMove: (dragged: Id, target: Id, where: Drop) => void;
+}) {
+  const [hover, setHover] = useState<{ id: Id; where: Drop } | null>(null);
+  if (props.nodes.length === 0) return null;
+  return (
+    <ul className="flex flex-col gap-px">
+      {props.nodes.map(({ page, children }, i) => {
+        const active = page.id === props.currentId;
+        const mark = hover?.id === page.id ? hover.where : null;
+        return (
+          <li key={page.id}>
+            <div
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData(DRAG_TYPE, page.id);
+                e.dataTransfer.effectAllowed = "move";
+              }}
+              onDragOver={(e) => {
+                if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+                e.preventDefault();
+                e.stopPropagation();
+                const r = e.currentTarget.getBoundingClientRect();
+                const y = (e.clientY - r.top) / r.height;
+                setHover({ id: page.id, where: y < 0.25 ? "before" : y > 0.75 ? "after" : "inside" });
+              }}
+              onDragLeave={() => setHover(null)}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setHover(null);
+                const dragged = e.dataTransfer.getData(DRAG_TYPE);
+                if (dragged && dragged !== page.id && mark) props.onMove(dragged, page.id, mark);
+              }}
+              style={{ paddingLeft: 10 + props.depth * 16 }}
+              className={`group flex h-[30px] items-center gap-1.5 rounded-control pr-1.5 ${
+                active ? "border border-line bg-sheet font-medium shadow-[inset_2px_0_0_var(--accent)]" : "hover:bg-sheet"
+              } ${mark === "before" ? "shadow-[inset_0_2px_0_var(--accent)]" : ""} ${mark === "after" ? "shadow-[inset_0_-2px_0_var(--accent)]" : ""} ${
+                mark === "inside" ? "outline outline-2 outline-accent" : ""
+              }`}
+            >
+              <Link
+                href={`/app/p/${page.id}`}
+                aria-current={active ? "page" : undefined}
+                className="min-w-0 flex-1 truncate"
+                onKeyDown={(e) => {
+                  // Alternativa de teclado al arrastre: Alt+↑ / Alt+↓ cambia el orden entre hermanas.
+                  if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+                  e.preventDefault();
+                  const sib = props.nodes[e.key === "ArrowUp" ? i - 1 : i + 1];
+                  if (sib) props.onMove(page.id, sib.page.id, e.key === "ArrowUp" ? "before" : "after");
+                }}
+              >
+                {page.icon ? `${page.icon} ` : ""}
+                {page.title || <span className="text-muted">Sin título</span>}
+              </Link>
+              <RowButton label={`Nueva subpágina en ${page.title || "Sin título"}`} onClick={() => props.onCreate(page.id)} icon="M12 5v14M5 12h14" />
+              <RowButton label={`Mandar ${page.title || "Sin título"} a la papelera`} onClick={() => props.onTrash(page)} icon="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
+            </div>
+            <PageList {...props} nodes={children} depth={props.depth + 1} />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function RowButton({ label, onClick, icon }: { label: string; onClick: () => void; icon: string }) {
+  return (
+    <button
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className="flex size-6 shrink-0 items-center justify-center rounded-control text-muted opacity-0 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
+    >
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <path d={icon} />
+      </svg>
+    </button>
+  );
+}
+
+function InlineName({ label, initial, onDone }: { label: string; initial: string; onDone: (name: string) => void }) {
+  return (
+    <input
+      aria-label={label}
+      autoFocus
+      defaultValue={initial}
+      maxLength={120}
+      onBlur={(e) => onDone(e.currentTarget.value.trim())}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") onDone(initial);
+      }}
+      className="min-w-0 flex-1 rounded-control border border-line bg-sheet px-1.5"
+    />
+  );
+}
+
+function NewSubject({ onCreate }: { onCreate: (name: string) => void }) {
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const input = e.currentTarget.elements.namedItem("materia") as HTMLInputElement;
+        const name = input.value.trim();
+        if (name) onCreate(name);
+        input.value = "";
+      }}
+      className="flex items-center gap-1.5 px-1.5"
+    >
+      <label htmlFor="nueva-materia" className="sr-only">
+        Nueva materia
+      </label>
+      <input
+        id="nueva-materia"
+        name="materia"
+        maxLength={120}
+        placeholder="+ Nueva materia"
+        className="h-8 min-w-0 flex-1 rounded-control border border-transparent bg-transparent px-2 placeholder:text-muted focus:border-line focus:bg-sheet"
+      />
+    </form>
+  );
+}

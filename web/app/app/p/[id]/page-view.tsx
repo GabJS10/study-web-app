@@ -1,0 +1,173 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, ApiRequestError, notifyPagesChanged } from "@/lib/api-client";
+import type { Page, PageContent, UpdatePage } from "@/lib/api-types";
+
+// BlockNote solo corre en el navegador.
+const Editor = dynamic(() => import("./editor"), { ssr: false, loading: () => <p className="text-muted">Cargando editor…</p> });
+
+type Status = "saved" | "saving" | "offline" | "conflict" | "error";
+type Changes = Omit<UpdatePage, "base_version">;
+
+const SAVE_DELAY_MS = 1000;
+
+export function PageView({ id }: { id: string }) {
+  const [page, setPage] = useState<Page | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [editorKey, setEditorKey] = useState(0);
+  const [status, setStatus] = useState<Status>("saved");
+  const [message, setMessage] = useState("");
+  const version = useRef(0);
+  const pending = useRef<Changes>({});
+  const inFlight = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const conflictVersion = useRef<number | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const p = await api.getPage(id);
+      version.current = p.version;
+      pending.current = {};
+      setPage(p);
+      setEditorKey((k) => k + 1);
+      setStatus("saved");
+      setLoadError("");
+    } catch (e) {
+      setLoadError(e instanceof ApiRequestError && e.code === "not_found" ? "Esta página no existe o está en la papelera." : (e as Error).message);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+  }, [load]);
+
+  async function flush(baseVersion?: number) {
+    clearTimeout(timer.current);
+    if (inFlight.current || Object.keys(pending.current).length === 0) return;
+    const sent = pending.current;
+    pending.current = {};
+    inFlight.current = true;
+    setStatus("saving");
+    try {
+      const res = await api.updatePage(id, { base_version: baseVersion ?? version.current, ...sent });
+      version.current = res.version;
+      conflictVersion.current = null;
+      if (sent.title !== undefined || sent.icon !== undefined) notifyPagesChanged();
+      setStatus(Object.keys(pending.current).length ? "saving" : "saved");
+    } catch (e) {
+      // No se pierde nada: lo no guardado vuelve a la cola (lo más nuevo gana).
+      pending.current = { ...sent, ...pending.current };
+      const err = e as ApiRequestError;
+      if (err.code === "offline") setStatus("offline");
+      else if (err.code === "version_conflict") {
+        conflictVersion.current = Number(err.details?.current_version);
+        setStatus("conflict");
+      } else {
+        setMessage(err.code === "too_large" ? "La página es demasiado grande para guardarla." : err.message);
+        setStatus("error");
+      }
+      return;
+    } finally {
+      inFlight.current = false;
+    }
+    // Cambios hechos mientras se guardaba: se guardan a continuación.
+    if (Object.keys(pending.current).length) flush();
+  }
+  // Los listeners de ventana usan siempre la versión actual de flush.
+  const flushRef = useRef(flush);
+  useEffect(() => {
+    flushRef.current = flush;
+  });
+
+  const change = (c: Changes) => {
+    pending.current = { ...pending.current, ...c };
+    if (status === "conflict") return; // se espera la decisión del usuario
+    setStatus("saving");
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => flush(), SAVE_DELAY_MS);
+  };
+
+  useEffect(() => {
+    const retry = () => flushRef.current();
+    const warn = (e: BeforeUnloadEvent) => {
+      if (Object.keys(pending.current).length) e.preventDefault();
+    };
+    window.addEventListener("online", retry);
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("online", retry);
+      window.removeEventListener("beforeunload", warn);
+      clearTimeout(timer.current);
+    };
+  }, []);
+
+  if (loadError) return <p className="p-6 text-ink-2">{loadError}</p>;
+  if (!page) return <p className="p-6 text-muted">Cargando…</p>;
+
+  return (
+    <>
+      <header className="flex min-h-[54px] flex-wrap items-center justify-between gap-2.5 py-1 pr-3.5 pl-2">
+        <span className="truncate text-[13px] text-muted">{page.title || "Sin título"}</span>
+        <SaveStatus status={status} message={message} />
+      </header>
+
+      {status === "conflict" && (
+        <div role="alert" className="mr-3 mb-2 flex flex-wrap items-center gap-3 rounded-block border border-focus-line bg-focus-bg px-4 py-3 text-focus-ink">
+          <span className="flex-1">Esta página cambió en otra pestaña o dispositivo desde que la abriste.</span>
+          <button onClick={load} className="rounded-control border border-focus-line bg-sheet px-3 py-1.5 text-ink">
+            Recargar la versión nueva
+          </button>
+          <button onClick={() => flush(conflictVersion.current ?? undefined)} className="rounded-control bg-focus-solid px-3 py-1.5 font-medium text-on-accent">
+            Guardar la mía encima
+          </button>
+        </div>
+      )}
+
+      <div className="flex flex-1 pr-3 pb-3">
+        <div className="min-w-0 flex-1 rounded-sheet border border-line bg-sheet shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+          <article className="mx-auto box-border flex w-full max-w-[760px] flex-col gap-4 px-8 pt-14 pb-16">
+            <label className="sr-only" htmlFor="icono">
+              Icono de la página
+            </label>
+            <input
+              id="icono"
+              key={`icon-${editorKey}`}
+              defaultValue={page.icon ?? ""}
+              placeholder="Icono"
+              maxLength={8}
+              onChange={(e) => change({ icon: e.currentTarget.value || null })}
+              className="w-20 rounded-control border border-transparent bg-transparent px-1 text-3xl placeholder:text-base placeholder:text-muted hover:border-line focus:border-line"
+            />
+            <label className="sr-only" htmlFor="titulo">
+              Título
+            </label>
+            <input
+              id="titulo"
+              key={`title-${editorKey}`}
+              defaultValue={page.title}
+              placeholder="Sin título"
+              maxLength={300}
+              onChange={(e) => change({ title: e.currentTarget.value })}
+              className="w-full bg-transparent text-[40px] leading-tight font-semibold tracking-[-0.025em] placeholder:text-muted focus:outline-none"
+            />
+            <Editor key={editorKey} pageId={page.id} initialContent={page.content} onChange={(content: PageContent) => change({ content })} />
+          </article>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function SaveStatus({ status, message }: { status: Status; message: string }) {
+  const label = { saved: "Guardado", saving: "Guardando…", offline: "Sin conexión · se guardará al volver", conflict: "Conflicto de versiones", error: message || "No se pudo guardar" }[status];
+  const dot = status === "saved" ? "bg-[#10b981]" : status === "saving" ? "bg-muted" : "bg-focus-solid";
+  return (
+    <span role="status" className="flex items-center gap-1.5 font-mono text-[11px] text-muted">
+      <span className={`size-1.5 rounded-full ${dot}`} aria-hidden="true" />
+      {label}
+    </span>
+  );
+}

@@ -1,0 +1,89 @@
+"use client";
+
+import { BlockNoteSchema, createCodeBlockSpec, defaultBlockSpecs, filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from "@blocknote/core";
+import { es } from "@blocknote/core/locales";
+import { BlockNoteView } from "@blocknote/ariakit";
+import { getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote } from "@blocknote/react";
+import { codeBlockOptions, syntaxHighlighter } from "@blocknote/code-block";
+import "@blocknote/ariakit/style.css";
+import "katex/dist/katex.min.css";
+import "./editor.css";
+import { useSyncExternalStore } from "react";
+import { uploadImage } from "@/lib/api-client";
+import type { PageContent } from "@/lib/api-types";
+import { FormulaBlock, MermaidBlock } from "./blocks";
+
+const schema = BlockNoteSchema.create({
+  blockSpecs: {
+    ...defaultBlockSpecs,
+    codeBlock: createCodeBlockSpec(codeBlockOptions),
+    mermaid: MermaidBlock(),
+    formula: FormulaBlock(),
+  },
+});
+
+function subscribeTheme(cb: () => void) {
+  const mq = matchMedia("(prefers-color-scheme: dark)");
+  mq.addEventListener("change", cb);
+  const obs = new MutationObserver(cb);
+  obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  return () => {
+    mq.removeEventListener("change", cb);
+    obs.disconnect();
+  };
+}
+
+/** Tema efectivo: el que fija <html data-theme>, o el del sistema. */
+function useTheme(): "light" | "dark" {
+  return useSyncExternalStore(
+    subscribeTheme,
+    () => {
+      const t = document.documentElement.dataset.theme;
+      return t === "dark" || t === "light" ? t : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    },
+    () => "light",
+  );
+}
+
+/** Editor de bloques de una página. Se monta de nuevo (key) al cargar otra versión del contenido. */
+export default function Editor(props: { pageId: string; initialContent: PageContent; onChange: (content: PageContent) => void }) {
+  const theme = useTheme();
+  const editor = useCreateBlockNote({
+    schema,
+    dictionary: es,
+    extensions: [syntaxHighlighter],
+    // Contenido guardado por esta misma app; una página nueva llega como [] y BlockNote pone un párrafo vacío.
+    initialContent: props.initialContent.length ? (props.initialContent as never) : undefined,
+    uploadFile: (file) => uploadImage(file, props.pageId),
+  });
+
+  return (
+    <BlockNoteView editor={editor} theme={theme} slashMenu={false} onChange={() => props.onChange(editor.document as PageContent)} className="estudio-editor">
+      <SuggestionMenuController
+        triggerCharacter="/"
+        getItems={async (query) =>
+          filterSuggestionItems(
+            [
+              ...getDefaultReactSlashMenuItems(editor),
+              {
+                title: "Diagrama Mermaid",
+                subtext: "Diagrama a partir de texto",
+                aliases: ["mermaid", "diagrama", "flujo"],
+                group: "Bloques de estudio",
+                onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: "mermaid" }),
+              },
+              {
+                title: "Fórmula",
+                subtext: "Ecuación en LaTeX (KaTeX)",
+                aliases: ["formula", "fórmula", "latex", "katex", "ecuacion", "ecuación"],
+                group: "Bloques de estudio",
+                onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: "formula" }),
+              },
+            ],
+            query,
+          )
+        }
+      />
+    </BlockNoteView>
+  );
+}
