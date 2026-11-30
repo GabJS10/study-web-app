@@ -6,7 +6,8 @@ import { pages, subjects } from "../db/schema";
 import type { MovePage, Page, PageSummary } from "./api-types";
 import { type Tx, withUser } from "./db";
 import { ApiErr, check, invalid, notFound } from "./http";
-import { detectLanguage, extractText } from "./page-text";
+import { plainText as extractText } from "./blocks";
+import { detectLanguage } from "./page-text";
 
 type Row = typeof pages.$inferSelect;
 const toSummary = (r: Row): PageSummary => ({

@@ -1,0 +1,21 @@
+/* BlockNote toma los colores del diseño (web/app/globals.css): fondo de la hoja y tipografía Geist. */
+.estudio-editor.bn-container[data-color-scheme] {
+  --bn-colors-editor-background: transparent;
+  --bn-colors-editor-text: var(--ink);
+  --bn-colors-menu-background: var(--sheet);
+  --bn-colors-menu-text: var(--ink);
+  --bn-colors-border: var(--line);
+  --bn-colors-hovered-background: var(--app);
+  --bn-colors-hovered-text: var(--ink);
+  --bn-colors-selected-background: var(--accent-soft);
+  --bn-colors-selected-text: var(--accent-ink);
+  --bn-colors-side-menu: var(--muted);
+  --bn-font-family: var(--font-geist-sans), system-ui, sans-serif;
+  --bn-border-radius: 8px;
+}
+
+.estudio-editor .bn-editor {
+  padding-inline: 0;
+  font-size: 16px;
+  line-height: 1.75;
+}

@@ -23,7 +23,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         : await authClient.signIn.email({ email, password });
     setPending(false);
     if (error) return setError(error.message ?? "No se pudo continuar.");
-    router.push("/");
+    router.push("/app");
     router.refresh();
   }
 

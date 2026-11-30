@@ -23,6 +23,9 @@ async function SessionStatus() {
         <p>
           Sesión iniciada como <strong>{session.user.email}</strong>
         </p>
+        <Link href="/app" className="underline">
+          Ir a mis apuntes
+        </Link>
         <SignOutButton />
       </>
     );

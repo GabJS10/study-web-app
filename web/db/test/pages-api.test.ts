@@ -8,7 +8,8 @@ import { db, withUser } from "../../lib/db";
 import { pages as pagesTable } from "../schema";
 import * as pages from "../../lib/pages";
 import * as subjects from "../../lib/subjects";
-import { detectLanguage, extractText } from "../../lib/page-text";
+import { plainText as extractText } from "../../lib/blocks";
+import { detectLanguage } from "../../lib/page-text";
 
 const id = () => randomUUID();
 
