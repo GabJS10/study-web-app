@@ -1,14 +1,15 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { drizzle } from "drizzle-orm/node-postgres";
+import { account, session, user, verification } from "../db/schema";
+import { db } from "./db";
 
 // Opciones compartidas con db/gen-auth-sql.mts, que genera migrations/0000_auth.sql a partir de ellas.
 export const authOptions = {
   emailAndPassword: { enabled: true },
 } satisfies BetterAuthOptions;
 
-// shortcut: conexión como dueño y sin `schema`; el paso 4 pasa a study_app y al esquema de drizzle-kit pull.
+// Las tablas de Better Auth no tienen RLS: solo el servidor de auth las toca, como study_app.
 export const auth = betterAuth({
   ...authOptions,
-  database: drizzleAdapter(drizzle(process.env.DATABASE_URL!), { provider: "pg" }),
+  database: drizzleAdapter(db, { provider: "pg", schema: { user, session, account, verification } }),
 });

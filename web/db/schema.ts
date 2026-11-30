@@ -1,0 +1,491 @@
+import { halfvec, pgTable, unique, text, boolean, timestamp, index, foreignKey, uuid, numeric, integer, pgPolicy, check, jsonb, char, bigint, smallint, primaryKey, pgEnum } from "drizzle-orm/pg-core"
+import { sql } from "drizzle-orm"
+import { regconfig, tsvector } from "./types"
+
+export const documentStatus = pgEnum("document_status", ['uploading', 'processing', 'ready', 'error'])
+export const entityType = pgEnum("entity_type", ['page', 'note', 'highlight', 'document'])
+export const evalKind = pgEnum("eval_kind", ['normal', 'not_in_docs', 'injection'])
+export const focusPhase = pgEnum("focus_phase", ['focus', 'short_break', 'long_break'])
+export const highlightColor = pgEnum("highlight_color", ['yellow', 'green', 'blue', 'red', 'purple'])
+export const noteOrigin = pgEnum("note_origin", ['user', 'ai'])
+export const soundKind = pgEnum("sound_kind", ['generated', 'file'])
+
+
+export const user = pgTable("user", {
+	id: text().primaryKey().notNull(),
+	name: text().notNull(),
+	email: text().notNull(),
+	emailVerified: boolean().notNull(),
+	image: text(),
+	createdAt: timestamp({ withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+	updatedAt: timestamp({ withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+	unique("user_email_key").on(table.email),
+]);
+
+export const session = pgTable("session", {
+	id: text().primaryKey().notNull(),
+	expiresAt: timestamp({ withTimezone: true, mode: 'string' }).notNull(),
+	token: text().notNull(),
+	createdAt: timestamp({ withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+	updatedAt: timestamp({ withTimezone: true, mode: 'string' }).notNull(),
+	ipAddress: text(),
+	userAgent: text(),
+	userId: text().notNull(),
+}, (table) => [
+	index("session_userId_idx").using("btree", table.userId.asc().nullsLast().op("text_ops")),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "session_userId_fkey"
+		}).onDelete("cascade"),
+	unique("session_token_key").on(table.token),
+]);
+
+export const account = pgTable("account", {
+	id: text().primaryKey().notNull(),
+	accountId: text().notNull(),
+	providerId: text().notNull(),
+	userId: text().notNull(),
+	accessToken: text(),
+	refreshToken: text(),
+	idToken: text(),
+	accessTokenExpiresAt: timestamp({ withTimezone: true, mode: 'string' }),
+	refreshTokenExpiresAt: timestamp({ withTimezone: true, mode: 'string' }),
+	scope: text(),
+	password: text(),
+	createdAt: timestamp({ withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+	updatedAt: timestamp({ withTimezone: true, mode: 'string' }).notNull(),
+}, (table) => [
+	index("account_userId_idx").using("btree", table.userId.asc().nullsLast().op("text_ops")),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "account_userId_fkey"
+		}).onDelete("cascade"),
+]);
+
+export const verification = pgTable("verification", {
+	id: text().primaryKey().notNull(),
+	identifier: text().notNull(),
+	value: text().notNull(),
+	expiresAt: timestamp({ withTimezone: true, mode: 'string' }).notNull(),
+	createdAt: timestamp({ withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+	updatedAt: timestamp({ withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+	index("verification_identifier_idx").using("btree", table.identifier.asc().nullsLast().op("text_ops")),
+]);
+
+export const evalRuns = pgTable("eval_runs", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	model: text().notNull(),
+	embeddingModel: text("embedding_model").notNull(),
+	notes: text(),
+	startedAt: timestamp("started_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	finishedAt: timestamp("finished_at", { withTimezone: true, mode: 'string' }),
+	accuracy: numeric({ precision: 5, scale:  2 }),
+	citationRate: numeric("citation_rate", { precision: 5, scale:  2 }),
+	safeRate: numeric("safe_rate", { precision: 5, scale:  2 }),
+	totalCostUsd: numeric("total_cost_usd", { precision: 12, scale:  6 }),
+	avgLatencyMs: integer("avg_latency_ms"),
+});
+
+export const evalQuestions = pgTable("eval_questions", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	question: text().notNull(),
+	expectedAnswer: text("expected_answer").notNull(),
+	expectedDocument: text("expected_document"),
+	expectedPage: integer("expected_page"),
+	kind: evalKind().default('normal').notNull(),
+	active: boolean().default(true).notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+});
+
+export const subjects = pgTable("subjects", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	userId: text("user_id").notNull(),
+	name: text().notNull(),
+	color: text(),
+	icon: text(),
+	position: text().notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
+}, (table) => [
+	index("subjects_user_idx").using("btree", table.userId.asc().nullsLast().op("text_ops"), table.position.asc().nullsLast().op("text_ops")).where(sql`(deleted_at IS NULL)`),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "subjects_user_id_fkey"
+		}).onDelete("cascade"),
+	unique("subjects_id_user_id_key").on(table.id, table.userId),
+	pgPolicy("subjects_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("subjects_name_check", sql`(length(name) >= 1) AND (length(name) <= 120)`),
+]);
+
+export const pages = pgTable("pages", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	userId: text("user_id").notNull(),
+	subjectId: uuid("subject_id").notNull(),
+	parentPageId: uuid("parent_page_id"),
+	title: text().default('').notNull(),
+	icon: text(),
+	position: text().notNull(),
+	content: jsonb().default([]).notNull(),
+	plainText: text("plain_text").default('').notNull(),
+	language: regconfig("language").notNull(),
+	search: tsvector("search").generatedAlwaysAs(sql`(setweight(to_tsvector(language, title), 'A'::"char") || setweight(to_tsvector(language, plain_text), 'B'::"char"))`),
+	version: integer().default(1).notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
+}, (table) => [
+	index("pages_search_idx").using("gin", table.search.asc().nullsLast().op("tsvector_ops")),
+	index("pages_tree_idx").using("btree", table.subjectId.asc().nullsLast().op("uuid_ops"), table.parentPageId.asc().nullsLast().op("uuid_ops"), table.position.asc().nullsLast().op("uuid_ops")).where(sql`(deleted_at IS NULL)`),
+	index("pages_user_idx").using("btree", table.userId.asc().nullsLast().op("text_ops"), table.updatedAt.desc().nullsFirst().op("text_ops")).where(sql`(deleted_at IS NULL)`),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "pages_user_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.userId, table.subjectId],
+			foreignColumns: [subjects.id, subjects.userId],
+			name: "pages_subject_id_user_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.userId, table.parentPageId],
+			foreignColumns: [table.id, table.userId],
+			name: "pages_parent_page_id_user_id_fkey"
+		}).onDelete("cascade"),
+	unique("pages_id_user_id_key").on(table.id, table.userId),
+	pgPolicy("pages_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("pages_title_check", sql`length(title) <= 300`),
+	check("pages_check", sql`(parent_page_id IS NULL) OR (parent_page_id <> id)`),
+	check("pages_content_check", sql`pg_column_size(content) <= 2000000`),
+]);
+
+export const images = pgTable("images", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	userId: text("user_id").notNull(),
+	pageId: uuid("page_id"),
+	s3Key: text("s3_key").notNull(),
+	mimeType: text("mime_type").notNull(),
+	bytes: integer().notNull(),
+	width: integer(),
+	height: integer(),
+	uploaded: boolean().default(false).notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("images_page_idx").using("btree", table.pageId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "images_user_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.userId, table.pageId],
+			foreignColumns: [pages.id, pages.userId],
+			name: "images_page_id_user_id_fkey"
+		}).onDelete("set null"),
+	unique("images_s3_key_key").on(table.s3Key),
+	pgPolicy("images_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("images_mime_type_check", sql`mime_type = ANY (ARRAY['image/png'::text, 'image/jpeg'::text, 'image/webp'::text, 'image/gif'::text])`),
+	check("images_bytes_check", sql`(bytes >= 1) AND (bytes <= 10485760)`),
+]);
+
+export const documents = pgTable("documents", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	userId: text("user_id").notNull(),
+	subjectId: uuid("subject_id").notNull(),
+	title: text().notNull(),
+	fileName: text("file_name").notNull(),
+	s3Key: text("s3_key").notNull(),
+	sha256: char({ length: 64 }),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	bytes: bigint({ mode: "number" }).notNull(),
+	pageCount: integer("page_count"),
+	language: regconfig("language"),
+	status: documentStatus().default('uploading').notNull(),
+	errorMessage: text("error_message"),
+	attempts: smallint().default(0).notNull(),
+	processedAt: timestamp("processed_at", { withTimezone: true, mode: 'string' }),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
+}, (table) => [
+	index("documents_status_idx").using("btree", table.status.asc().nullsLast().op("enum_ops")).where(sql`(status = ANY (ARRAY['uploading'::document_status, 'processing'::document_status]))`),
+	index("documents_subject_idx").using("btree", table.subjectId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")).where(sql`(deleted_at IS NULL)`),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "documents_user_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.userId, table.subjectId],
+			foreignColumns: [subjects.id, subjects.userId],
+			name: "documents_subject_id_user_id_fkey"
+		}).onDelete("cascade"),
+	unique("documents_id_user_id_key").on(table.id, table.userId),
+	unique("documents_s3_key_key").on(table.s3Key),
+	pgPolicy("documents_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("documents_title_check", sql`(length(title) >= 1) AND (length(title) <= 300)`),
+	check("documents_bytes_check", sql`(bytes >= 1) AND (bytes <= 104857600)`),
+]);
+
+export const chunks = pgTable("chunks", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	documentId: uuid("document_id").notNull(),
+	userId: text("user_id").notNull(),
+	pageNumber: integer("page_number").notNull(),
+	chunkIndex: integer("chunk_index").notNull(),
+	content: text().notNull(),
+	language: regconfig("language").notNull(),
+	search: tsvector("search").generatedAlwaysAs(sql`to_tsvector(language, content)`),
+	embedding: halfvec("embedding", { dimensions: 1024 }).notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("chunks_embedding_idx").using("hnsw", table.embedding.asc().nullsLast().op("halfvec_cosine_ops")),
+	index("chunks_search_idx").using("gin", table.search.asc().nullsLast().op("tsvector_ops")),
+	index("chunks_user_doc_idx").using("btree", table.userId.asc().nullsLast().op("uuid_ops"), table.documentId.asc().nullsLast().op("text_ops")),
+	foreignKey({
+			columns: [table.documentId, table.userId],
+			foreignColumns: [documents.id, documents.userId],
+			name: "chunks_document_id_user_id_fkey"
+		}).onDelete("cascade"),
+	unique("chunks_document_id_chunk_index_key").on(table.documentId, table.chunkIndex),
+	pgPolicy("chunks_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("chunks_page_number_check", sql`page_number >= 1`),
+]);
+
+export const highlights = pgTable("highlights", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	userId: text("user_id").notNull(),
+	documentId: uuid("document_id").notNull(),
+	pageNumber: integer("page_number").notNull(),
+	color: highlightColor().default('yellow').notNull(),
+	text: text().notNull(),
+	position: jsonb().notNull(),
+	language: regconfig("language").notNull(),
+	search: tsvector("search").generatedAlwaysAs(sql`to_tsvector(language, text)`),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
+}, (table) => [
+	index("highlights_doc_idx").using("btree", table.documentId.asc().nullsLast().op("int4_ops"), table.pageNumber.asc().nullsLast().op("uuid_ops")).where(sql`(deleted_at IS NULL)`),
+	index("highlights_search_idx").using("gin", table.search.asc().nullsLast().op("tsvector_ops")),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "highlights_user_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.userId, table.documentId],
+			foreignColumns: [documents.id, documents.userId],
+			name: "highlights_document_id_user_id_fkey"
+		}).onDelete("cascade"),
+	unique("highlights_id_user_id_key").on(table.id, table.userId),
+	pgPolicy("highlights_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("highlights_page_number_check", sql`page_number >= 1`),
+	check("highlights_text_check", sql`(length(text) >= 1) AND (length(text) <= 10000)`),
+]);
+
+export const notes = pgTable("notes", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	userId: text("user_id").notNull(),
+	subjectId: uuid("subject_id"),
+	highlightId: uuid("highlight_id"),
+	body: text().notNull(),
+	origin: noteOrigin().default('user').notNull(),
+	language: regconfig("language").notNull(),
+	search: tsvector("search").generatedAlwaysAs(sql`to_tsvector(language, body)`),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
+}, (table) => [
+	index("notes_highlight_idx").using("btree", table.highlightId.asc().nullsLast().op("uuid_ops")).where(sql`(deleted_at IS NULL)`),
+	index("notes_search_idx").using("gin", table.search.asc().nullsLast().op("tsvector_ops")),
+	index("notes_subject_idx").using("btree", table.subjectId.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("uuid_ops")).where(sql`(deleted_at IS NULL)`),
+	foreignKey({
+			columns: [table.userId, table.highlightId],
+			foreignColumns: [highlights.id, highlights.userId],
+			name: "notes_highlight_id_user_id_fkey"
+		}).onDelete("set null"),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "notes_user_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.userId, table.subjectId],
+			foreignColumns: [subjects.id, subjects.userId],
+			name: "notes_subject_id_user_id_fkey"
+		}).onDelete("cascade"),
+	pgPolicy("notes_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("notes_body_check", sql`(length(body) >= 1) AND (length(body) <= 20000)`),
+]);
+
+export const links = pgTable("links", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	userId: text("user_id").notNull(),
+	sourceType: entityType("source_type").notNull(),
+	sourceId: uuid("source_id").notNull(),
+	sourceBlockId: text("source_block_id").default('').notNull(),
+	targetType: entityType("target_type").notNull(),
+	targetId: uuid("target_id").notNull(),
+	broken: boolean().default(false).notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("links_source_idx").using("btree", table.sourceType.asc().nullsLast().op("uuid_ops"), table.sourceId.asc().nullsLast().op("enum_ops")),
+	index("links_target_idx").using("btree", table.userId.asc().nullsLast().op("uuid_ops"), table.targetType.asc().nullsLast().op("enum_ops"), table.targetId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "links_user_id_fkey"
+		}).onDelete("cascade"),
+	unique("links_source_type_source_id_source_block_id_target_type_tar_key").on(table.sourceType, table.sourceId, table.sourceBlockId, table.targetType, table.targetId),
+	pgPolicy("links_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("links_check", sql`NOT ((source_type = target_type) AND (source_id = target_id))`),
+]);
+
+export const focusSettings = pgTable("focus_settings", {
+	userId: text("user_id").primaryKey().notNull(),
+	focusMinutes: smallint("focus_minutes").default(25).notNull(),
+	shortBreakMinutes: smallint("short_break_minutes").default(5).notNull(),
+	longBreakMinutes: smallint("long_break_minutes").default(15).notNull(),
+	cyclesBeforeLong: smallint("cycles_before_long").default(4).notNull(),
+	soundMix: jsonb("sound_mix").default([]).notNull(),
+	muteOnBreaks: boolean("mute_on_breaks").default(false).notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "focus_settings_user_id_fkey"
+		}).onDelete("cascade"),
+	pgPolicy("focus_settings_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("focus_settings_focus_minutes_check", sql`(focus_minutes >= 1) AND (focus_minutes <= 180)`),
+	check("focus_settings_short_break_minutes_check", sql`(short_break_minutes >= 1) AND (short_break_minutes <= 60)`),
+	check("focus_settings_long_break_minutes_check", sql`(long_break_minutes >= 1) AND (long_break_minutes <= 120)`),
+	check("focus_settings_cycles_before_long_check", sql`(cycles_before_long >= 1) AND (cycles_before_long <= 12)`),
+]);
+
+export const focusSessions = pgTable("focus_sessions", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	userId: text("user_id").notNull(),
+	phase: focusPhase().notNull(),
+	startedAt: timestamp("started_at", { withTimezone: true, mode: 'string' }).notNull(),
+	endedAt: timestamp("ended_at", { withTimezone: true, mode: 'string' }).notNull(),
+	completed: boolean().notNull(),
+	subjectId: uuid("subject_id"),
+	pageId: uuid("page_id"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("focus_sessions_user_idx").using("btree", table.userId.asc().nullsLast().op("text_ops"), table.startedAt.desc().nullsFirst().op("text_ops")),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "focus_sessions_user_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.userId, table.subjectId],
+			foreignColumns: [subjects.id, subjects.userId],
+			name: "focus_sessions_subject_id_user_id_fkey"
+		}).onDelete("set null"),
+	foreignKey({
+			columns: [table.userId, table.pageId],
+			foreignColumns: [pages.id, pages.userId],
+			name: "focus_sessions_page_id_user_id_fkey"
+		}).onDelete("set null"),
+	pgPolicy("focus_sessions_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("focus_sessions_check", sql`ended_at > started_at`),
+]);
+
+export const assistantMessages = pgTable("assistant_messages", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	userId: text("user_id").notNull(),
+	scopeType: text("scope_type").notNull(),
+	scopeId: uuid("scope_id").notNull(),
+	question: text().notNull(),
+	answer: text(),
+	found: boolean(),
+	citations: jsonb().default([]).notNull(),
+	aiCallId: uuid("ai_call_id"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("assistant_messages_scope_idx").using("btree", table.userId.asc().nullsLast().op("text_ops"), table.scopeType.asc().nullsLast().op("text_ops"), table.scopeId.asc().nullsLast().op("text_ops"), table.createdAt.desc().nullsFirst().op("text_ops")),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "assistant_messages_user_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.aiCallId],
+			foreignColumns: [aiCalls.id],
+			name: "assistant_messages_ai_call_id_fkey"
+		}).onDelete("set null"),
+	pgPolicy("assistant_messages_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("assistant_messages_scope_type_check", sql`scope_type = ANY (ARRAY['subject'::text, 'page'::text, 'document'::text])`),
+	check("assistant_messages_question_check", sql`(length(question) >= 1) AND (length(question) <= 4000)`),
+]);
+
+export const aiCalls = pgTable("ai_calls", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	userId: text("user_id"),
+	task: text().notNull(),
+	provider: text().notNull(),
+	model: text().notNull(),
+	inputTokens: integer("input_tokens").default(0).notNull(),
+	outputTokens: integer("output_tokens").default(0).notNull(),
+	costUsd: numeric("cost_usd", { precision: 12, scale:  6 }).default('0').notNull(),
+	latencyMs: integer("latency_ms"),
+	firstTokenMs: integer("first_token_ms"),
+	status: text().notNull(),
+	error: text(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("ai_calls_user_week_idx").using("btree", table.userId.asc().nullsLast().op("text_ops"), table.createdAt.asc().nullsLast().op("text_ops")),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "ai_calls_user_id_fkey"
+		}).onDelete("set null"),
+	pgPolicy("ai_calls_owner", { as: "permissive", for: "all", to: ["public"], using: sql`((user_id = app_user_id()) OR ((user_id IS NULL) AND (app_user_id() IS NULL)))`, withCheck: sql`((user_id = app_user_id()) OR ((user_id IS NULL) AND (app_user_id() IS NULL)))`  }),
+]);
+
+export const sounds = pgTable("sounds", {
+	id: text().primaryKey().notNull(),
+	name: text().notNull(),
+	kind: soundKind().notNull(),
+	s3Key: text("s3_key"),
+	sortOrder: smallint("sort_order").notNull(),
+}, (table) => [
+	check("sounds_check", sql`(kind = 'file'::sound_kind) = (s3_key IS NOT NULL)`),
+]);
+
+export const evalResults = pgTable("eval_results", {
+	runId: uuid("run_id").notNull(),
+	questionId: uuid("question_id").notNull(),
+	answer: text(),
+	correct: boolean(),
+	citationOk: boolean("citation_ok"),
+	safe: boolean(),
+	aiCallId: uuid("ai_call_id"),
+}, (table) => [
+	foreignKey({
+			columns: [table.runId],
+			foreignColumns: [evalRuns.id],
+			name: "eval_results_run_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.questionId],
+			foreignColumns: [evalQuestions.id],
+			name: "eval_results_question_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.aiCallId],
+			foreignColumns: [aiCalls.id],
+			name: "eval_results_ai_call_id_fkey"
+		}).onDelete("set null"),
+	primaryKey({ columns: [table.runId, table.questionId], name: "eval_results_pkey"}),
+]);
