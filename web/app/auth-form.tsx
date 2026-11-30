@@ -34,12 +34,12 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         {mode === "signup" && (
           <label className="flex flex-col gap-1">
             Nombre
-            <input name="name" required autoComplete="name" className="rounded border px-3 py-2" />
+            <input name="name" required autoComplete="name" className="rounded-control border border-line bg-sheet px-3 py-2" />
           </label>
         )}
         <label className="flex flex-col gap-1">
           Correo
-          <input name="email" type="email" required autoComplete="email" className="rounded border px-3 py-2" />
+          <input name="email" type="email" required autoComplete="email" className="rounded-control border border-line bg-sheet px-3 py-2" />
         </label>
         <label className="flex flex-col gap-1">
           Contraseña
@@ -49,7 +49,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
             required
             minLength={8}
             autoComplete={mode === "signup" ? "new-password" : "current-password"}
-            className="rounded border px-3 py-2"
+            className="rounded-control border border-line bg-sheet px-3 py-2"
           />
         </label>
         {error && (
@@ -57,7 +57,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
             {error}
           </p>
         )}
-        <button disabled={pending} className="rounded bg-black px-3 py-2 text-white disabled:opacity-50 dark:bg-white dark:text-black">
+        <button disabled={pending} className="rounded-control bg-accent px-3 py-2 font-medium text-on-accent disabled:opacity-50">
           {mode === "signup" ? "Crear cuenta" : "Entrar"}
         </button>
       </form>

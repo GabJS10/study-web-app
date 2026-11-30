@@ -51,6 +51,17 @@ Reglas comunes de 00.2:
 - Mismo `POST` con el mismo ID → devuelve lo ya creado; mismo ID con otros datos → `409 id_conflict`.
 - Validación de entrada en el servidor (es la frontera de confianza) → `400 validation_error` con `details.fields`.
 
+## Diseño visual (aprobado el 30 nov. 2026)
+
+- **Lienzo:** https://claude.ai/artifact/4tucnGYqC2EUs7wwwzaMa8 (página «Diseño combinado»: página de apuntes, tema oscuro con ⌘K, lector PDF, Hoy, login y móvil).
+- **Combina tres propuestas:**
+  - De Grafito: barra lateral densa, ⌘K y datos secundarios en mono.
+  - De Papel: la página como hoja blanca sobre un fondo gris cálido.
+  - De Enfoque: pomodoro en la barra superior, vista dividida PDF/apuntes y colores de subrayado.
+- **Variables:** en `web/app/globals.css`. Los componentes usan `bg-app`, `bg-sheet`, `border-line`, `text-ink`, `text-ink-2`, `text-muted`, `bg-accent`/`text-on-accent`, `bg-accent-soft`/`text-accent-ink`, `focus-*` (pomodoro), `hl-*` (subrayados) y `rounded-sheet/block/control`. No hace falta `dark:`.
+- **Tema:** el del sistema, salvo que `<html data-theme>` lo fije. El interruptor va en ⌘K.
+- **Tipografía:** Geist para la interfaz y la lectura; Geist Mono para metadatos (versión, páginas citadas, atajos).
+
 ## Interfaz
 
 - **`/app`** (protegida; sin sesión redirige a `/login`): barra lateral con las materias y el árbol de páginas.

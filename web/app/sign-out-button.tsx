@@ -11,7 +11,7 @@ export function SignOutButton() {
         await authClient.signOut();
         router.refresh();
       }}
-      className="rounded border px-3 py-2"
+      className="rounded-control border border-line bg-sheet px-3 py-2"
     >
       Cerrar sesión
     </button>

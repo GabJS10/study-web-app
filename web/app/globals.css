@@ -1,26 +1,92 @@
 @import "tailwindcss";
 
+/* Diseño combinado (Grafito + Papel + Enfoque). Lienzo: https://claude.ai/artifact/4tucnGYqC2EUs7wwwzaMa8
+   Los colores son variables: los componentes usan bg-app, text-ink, etc. y no necesitan `dark:`.
+   Tema: el del sistema, salvo que <html data-theme="light|dark"> lo fije. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --app: #f4f4f2;
+  --sheet: #ffffff;
+  --line: #e5e5e1;
+  --ink: #18181b;
+  --ink-2: #3f3f46;
+  --muted: #5b5b63;
+  --accent: #4f46e5;
+  --accent-soft: #eef0ff;
+  --accent-ink: #4338ca;
+  --on-accent: #ffffff;
+  /* Pomodoro */
+  --focus-bg: #fff4eb;
+  --focus-line: #fcd9bd;
+  --focus-ink: #9a3412;
+  --focus-solid: #c2410c;
+}
+
+/* Oscuro: se repite para el sistema y para data-theme="dark" (CSS no comparte bloques). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --app: #0b0b0d;
+    --sheet: #121216;
+    --line: #22232a;
+    --ink: #ececef;
+    --ink-2: #c9cad1;
+    --muted: #9c9ea8;
+    --accent: #8b93ff;
+    --accent-soft: #1e2040;
+    --accent-ink: #a5abff;
+    --on-accent: #0b0b0d;
+    --focus-bg: #2a1a10;
+    --focus-line: #4a2a15;
+    --focus-ink: #fdba8c;
+    --focus-solid: #f97316;
+  }
+}
+
+:root[data-theme="dark"] {
+  --app: #0b0b0d;
+  --sheet: #121216;
+  --line: #22232a;
+  --ink: #ececef;
+  --ink-2: #c9cad1;
+  --muted: #9c9ea8;
+  --accent: #8b93ff;
+  --accent-soft: #1e2040;
+  --accent-ink: #a5abff;
+  --on-accent: #0b0b0d;
+  --focus-bg: #2a1a10;
+  --focus-line: #4a2a15;
+  --focus-ink: #fdba8c;
+  --focus-solid: #f97316;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-app: var(--app);
+  --color-sheet: var(--sheet);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-ink);
+  --color-on-accent: var(--on-accent);
+  --color-focus-bg: var(--focus-bg);
+  --color-focus-line: var(--focus-line);
+  --color-focus-ink: var(--focus-ink);
+  --color-focus-solid: var(--focus-solid);
+  /* Colores del subrayado: fijos en los dos temas (van sobre la página blanca del PDF) */
+  --color-hl-definicion: #fef08a;
+  --color-hl-formula: #bbf7d0;
+  --color-hl-ejemplo: #bfdbfe;
+  --color-hl-duda: #fecaca;
+  --radius-sheet: 14px;
+  --radius-block: 12px;
+  --radius-control: 8px;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--app);
+  color: var(--ink);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
