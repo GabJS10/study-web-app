@@ -1,0 +1,63 @@
+// Servicio de imágenes de las páginas (00.2): subida directa a S3 con enlace firmado (PUT) y lectura con 302.
+import { isDeepStrictEqual } from "node:util";
+import { HeadObjectCommand } from "@aws-sdk/client-s3";
+import { and, eq, isNull } from "drizzle-orm";
+import { images, pages } from "../db/schema";
+import type { ImageComplete, ImageMime, ImageUpload } from "./api-types";
+import { withUser } from "./db";
+import { ApiErr, check, notFound } from "./http";
+import { BUCKET, s3, urlLectura, urlSubida } from "./storage";
+
+const MIMES: readonly ImageMime[] = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+const MAX_BYTES = 10 * 1024 * 1024;
+
+export async function createUpload(userId: string, body: unknown): Promise<ImageUpload> {
+  const v = check(body);
+  const id = v.uuid("id");
+  const pageId = v.uuid("page_id");
+  const mimeType = v.oneOf("mime_type", MIMES);
+  const bytes = v.int("bytes", 1, Number.MAX_SAFE_INTEGER);
+  v.done();
+  if (bytes > MAX_BYTES) throw new ApiErr(413, "too_large", "La imagen supera los 10 MB.");
+  const s3Key = `images/${id}`;
+  await withUser(userId, async (tx) => {
+    const [page] = await tx.select({ id: pages.id }).from(pages).where(and(eq(pages.id, pageId), isNull(pages.deletedAt)));
+    if (!page) throw notFound();
+    const values = { id, userId, pageId, s3Key, mimeType, bytes };
+    const [row] = await tx.insert(images).values(values).onConflictDoNothing({ target: images.id }).returning();
+    if (row) return;
+    // Reintento: mismo id con los mismos datos, todavía sin confirmar.
+    const [prev] = await tx.select().from(images).where(eq(images.id, id));
+    const same = prev && !prev.uploaded && isDeepStrictEqual({ pageId: prev.pageId, mimeType: prev.mimeType, bytes: prev.bytes }, { pageId, mimeType, bytes });
+    if (!same) throw new ApiErr(409, "id_conflict", "Ese ID ya existe con otros datos.");
+  });
+  return {
+    upload_url: await urlSubida(s3Key, mimeType),
+    method: "PUT",
+    headers: { "Content-Type": mimeType },
+    expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+  };
+}
+
+export function complete(userId: string, id: string): Promise<ImageComplete> {
+  return withUser(userId, async (tx) => {
+    const [img] = await tx.select().from(images).where(eq(images.id, id));
+    if (!img) throw notFound();
+    try {
+      await s3.send(new HeadObjectCommand({ Bucket: BUCKET, Key: img.s3Key }));
+    } catch {
+      throw new ApiErr(409, "invalid_state", "La imagen todavía no se subió.");
+    }
+    await tx.update(images).set({ uploaded: true }).where(eq(images.id, id));
+    return { id, src: `/api/v1/images/${id}` };
+  });
+}
+
+/** Enlace firmado de lectura (vence en 15 min), para responder con 302. */
+export function readUrl(userId: string, id: string) {
+  return withUser(userId, async (tx) => {
+    const [img] = await tx.select().from(images).where(and(eq(images.id, id), eq(images.uploaded, true)));
+    if (!img) throw notFound();
+    return urlLectura(img.s3Key);
+  });
+}
