@@ -26,7 +26,8 @@ El PC de desarrollo tiene 7,2 GB de RAM (solo 1,6 GB libres) y GPU integrada, as
 - OpenRouter para respuestas **y** vectores (bge-m3, 1.024 dim.). `llamarIA()` sigue siendo el único punto de entrada, así que agregar otro proveedor después no cambia el resto del código.
 - En desarrollo se usan modelos `:free` (con límite diario bajo; usar PDFs no sensibles). En las evals, modelos de pago.
 - Las evals comparan 2 o 3 modelos de OpenRouter (en lugar de caro, barato y local).
-- **Primero hay que confirmar** que bge-m3 está disponible en la API de embeddings de OpenRouter. Si no está, elegir otro modelo multilingüe de 1.024 dim. antes de crear `chunks`.
+- ✅ Confirmado (30 nov. 2026): `baai/bge-m3` en la API de embeddings de OpenRouter devuelve 1.024 dimensiones, a $0,01 por millón de tokens (proveedor Parasail). Similitud español-inglés de la misma frase: 0,71; con una frase sin relación: 0,38.
+- ✅ AWS Emulator 1.0.665 en Docker (27 nov. 2026): unos 320 MiB de RAM; pasan CORS, presigned PUT/GET en path-style y SQS → DLQ tras 3 recepciones.
 
 ## Validación del `schema.sql` que me pasaste
 
