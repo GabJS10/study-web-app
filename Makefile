@@ -22,7 +22,7 @@ test:
 	PGPASSWORD="$$APP_DB_PASSWORD" docker compose exec -T -e PGPASSWORD postgres \
 	  psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U study_app -d study_test < web/db/test/schema.sql
 	@echo "vitest (como study_app sobre study_test)"
-	@cd web && APP_DATABASE_URL=$(TEST_APP_URL) pnpm exec vitest run
+	@cd web && $(AWS) APP_DATABASE_URL=$(TEST_APP_URL) pnpm exec vitest run
 
 TEST_APP_URL = postgres://study_app:$(APP_DB_PASSWORD)@127.0.0.1:5433/study_test
 
