@@ -11,3 +11,6 @@ __pycache__/
 
 # Configuración local de Claude Code (las skills sí se versionan)
 .claude/settings.local.json
+
+# Worktrees de subagentes
+.claude/worktrees/

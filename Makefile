@@ -1,7 +1,7 @@
 include .env
 export
 
-.PHONY: dev down db-reset db-pull test
+.PHONY: dev down db-reset db-pull test seed smoke worker
 
 # psql dentro del contenedor de Postgres. -e pasa APP_DB_PASSWORD (de .env) a 0002_roles.sql.
 PSQL = docker compose exec -T -e APP_DB_PASSWORD postgres psql -X -q -v ON_ERROR_STOP=1 -U study_owner
@@ -42,11 +42,29 @@ db-pull:
 	  $$t/schema.ts > db/schema.ts && cp $$t/relations.ts db/relations.ts && rm -rf $$t
 	! grep -n 'unknown(' web/db/schema.ts
 
-# Levanta Postgres, Redis y el AWS Emulator (espera a que estén sanos) y luego la app.
+# Apunta el SDK de AWS (Node y Python) al AWS Emulator, sin credenciales reales de AWS.
+# El emulador reescribe config, credenciales y ca.pem en esta carpeta en cada arranque.
+EMU := $(HOME)/.aws/emulator/9297
+AWS := env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN -u AWS_PROFILE -u AWS_DEFAULT_PROFILE \
+	AWS_ENDPOINT_URL=https://127.0.0.1:9297 AWS_REGION=us-east-1 AWS_EC2_METADATA_DISABLED=true \
+	AWS_SHARED_CREDENTIALS_FILE=$(EMU)/emulator_credentials AWS_CONFIG_FILE=$(EMU)/config \
+	AWS_CA_BUNDLE=$(EMU)/ca.pem NODE_EXTRA_CA_CERTS=$(EMU)/ca.pem
+
+# Levanta Postgres, Redis y el AWS Emulator (espera a que estén sanos), crea bucket y colas, y luego la app.
 dev:
-	mkdir -p $(HOME)/.aws/emulator/9297
+	mkdir -p $(EMU)
 	docker compose up -d --wait
-	cd web && pnpm dev
+	$(MAKE) seed
+	cd web && $(AWS) pnpm dev
 
 down:
 	docker compose down
+
+seed:
+	cd web && $(AWS) pnpm exec tsx scripts/seed.mts
+
+smoke:
+	cd web && $(AWS) pnpm exec tsx scripts/smoke.mts
+
+worker:
+	cd worker && $(AWS) uv run worker
