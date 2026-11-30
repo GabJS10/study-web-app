@@ -1,0 +1,196 @@
+-- Pruebas del esquema. Se corren conectadas como study_app (el rol de la app), sobre study_test,
+-- con `make test`. Cada bloque DO es una transacción: set_config(..., true) vale solo dentro de él.
+-- Si un ASSERT falla, psql se detiene (ON_ERROR_STOP) y `make test` falla.
+
+\set QUIET on
+SET client_min_messages = notice;
+
+-- Datos base: dos usuarios. "user" no tiene RLS (lo maneja Better Auth).
+INSERT INTO "user" (id, name, email, "emailVerified") VALUES
+  ('ua', 'Ana',   'ana@test.local',   false),
+  ('ub', 'Bruno', 'bruno@test.local', false);
+
+DO $$
+BEGIN
+  ASSERT current_user = 'study_app', 'las pruebas deben correr como study_app';
+  ASSERT NOT (SELECT rolbypassrls OR rolsuper FROM pg_roles WHERE rolname = current_user),
+    'study_app no debe saltarse RLS';
+  RAISE NOTICE 'ok: rol study_app sin BYPASSRLS';
+END $$;
+
+DO $$
+DECLARE u text := uuid_v7()::text;
+BEGIN
+  ASSERT substr(u, 15, 1) = '7', 'uuid_v7 debe ser versión 7: ' || u;
+  ASSERT substr(u, 20, 1) IN ('8', '9', 'a', 'b'), 'uuid_v7 debe tener variante RFC 4122: ' || u;
+  RAISE NOTICE 'ok: uuid_v7';
+END $$;
+
+-- Datos de Ana (con su usuario en la sesión).
+DO $$
+BEGIN
+  PERFORM set_config('app.user_id', 'ua', true);
+  INSERT INTO subjects (id, user_id, name, position) VALUES
+    ('00000000-0000-7000-8000-00000000a001', 'ua', 'Costos', 'a0');
+  INSERT INTO pages (id, user_id, subject_id, title, position, plain_text, language) VALUES
+    ('00000000-0000-7000-8000-00000000a101', 'ua', '00000000-0000-7000-8000-00000000a001',
+     'Punto de equilibrio', 'a0', 'Los subrayados del capítulo cuatro', 'spanish'),
+    ('00000000-0000-7000-8000-00000000a102', 'ua', '00000000-0000-7000-8000-00000000a001',
+     'Exam notes', 'a1', 'Studying fixed costs for the exam', 'english');
+  INSERT INTO documents (id, user_id, subject_id, title, file_name, s3_key, bytes) VALUES
+    ('00000000-0000-7000-8000-00000000a201', 'ua', '00000000-0000-7000-8000-00000000a001',
+     'Capítulo 4', 'cap4.pdf', 'pdfs/ua/cap4.pdf', 1000);
+END $$;
+
+DO $$
+DECLARE v int;
+BEGIN
+  PERFORM set_config('app.user_id', 'ua', true);
+  UPDATE pages SET title = 'Punto de equilibrio (v2)' WHERE id = '00000000-0000-7000-8000-00000000a101'
+    RETURNING version INTO v;
+  ASSERT v = 2, 'la versión debe subir de 1 a 2 al cambiar el título, quedó ' || v;
+  UPDATE pages SET icon = '📘' WHERE id = '00000000-0000-7000-8000-00000000a101' RETURNING version INTO v;
+  ASSERT v = 2, 'cambiar solo el icono no debe subir la versión';
+  RAISE NOTICE 'ok: versión de página';
+END $$;
+
+DO $$
+DECLARE n int;
+BEGIN
+  PERFORM set_config('app.user_id', 'ua', true);
+  -- La consulta de búsqueda de 00.1: diccionarios de español e inglés a la vez.
+  SELECT count(*) INTO n FROM pages,
+    (SELECT websearch_to_tsquery('spanish', 'subrayado') || websearch_to_tsquery('english', 'subrayado') AS q) s
+  WHERE deleted_at IS NULL AND search @@ q;
+  ASSERT n = 1, '"subrayado" debe encontrar el texto en español con "subrayados", encontró ' || n;
+  SELECT count(*) INTO n FROM pages,
+    (SELECT websearch_to_tsquery('spanish', 'study') || websearch_to_tsquery('english', 'study') AS q) s
+  WHERE deleted_at IS NULL AND search @@ q;
+  ASSERT n = 1, '"study" debe encontrar el texto en inglés con "Studying", encontró ' || n;
+  RAISE NOTICE 'ok: búsqueda en español e inglés';
+END $$;
+
+DO $$
+DECLARE b boolean;
+BEGIN
+  PERFORM set_config('app.user_id', 'ua', true);
+  INSERT INTO links (user_id, source_type, source_id, target_type, target_id) VALUES
+    ('ua', 'page', '00000000-0000-7000-8000-00000000a101', 'page', '00000000-0000-7000-8000-00000000a102');
+  UPDATE pages SET deleted_at = now() WHERE id = '00000000-0000-7000-8000-00000000a102';
+  SELECT broken INTO b FROM links WHERE target_id = '00000000-0000-7000-8000-00000000a102';
+  ASSERT b, 'al borrar la página destino el enlace debe quedar roto';
+  UPDATE pages SET deleted_at = NULL WHERE id = '00000000-0000-7000-8000-00000000a102';
+  SELECT broken INTO b FROM links WHERE target_id = '00000000-0000-7000-8000-00000000a102';
+  ASSERT NOT b, 'al restaurar la página el enlace debe dejar de estar roto';
+  RAISE NOTICE 'ok: enlaces rotos al borrar y restaurar';
+END $$;
+
+-- Aislamiento: Bruno no ve ni escribe nada de Ana.
+DO $$
+DECLARE n int;
+BEGIN
+  PERFORM set_config('app.user_id', 'ub', true);
+  SELECT count(*) INTO n FROM pages;
+  ASSERT n = 0, 'Bruno no debe ver páginas de Ana, ve ' || n;
+  SELECT count(*) INTO n FROM links;
+  ASSERT n = 0, 'Bruno no debe ver enlaces de Ana';
+  BEGIN
+    INSERT INTO subjects (user_id, name, position) VALUES ('ua', 'Intruso', 'z0');
+    ASSERT false, 'Bruno no debe poder insertar filas a nombre de Ana';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;  -- 42501: viola la política de RLS
+  END;
+  UPDATE pages SET title = 'hackeado' WHERE id = '00000000-0000-7000-8000-00000000a101';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  ASSERT n = 0, 'Bruno no debe poder modificar páginas de Ana';
+  RAISE NOTICE 'ok: RLS entre usuarios';
+END $$;
+
+DO $$
+DECLARE n int;
+BEGIN
+  PERFORM set_config('app.user_id', '', true);
+  SELECT count(*) INTO n FROM subjects;
+  ASSERT n = 0, 'sin usuario en la sesión no se debe ver nada';
+  RAISE NOTICE 'ok: sin app.user_id no se ve nada';
+END $$;
+
+-- FK compuestas: Bruno conoce el UUID de la materia de Ana, pero no puede colgarle filas suyas.
+DO $$
+BEGIN
+  PERFORM set_config('app.user_id', 'ub', true);
+  INSERT INTO subjects (id, user_id, name, position) VALUES
+    ('00000000-0000-7000-8000-00000000b001', 'ub', 'Propia', 'a0');
+  BEGIN
+    INSERT INTO pages (user_id, subject_id, position) VALUES
+      ('ub', '00000000-0000-7000-8000-00000000a001', 'a0');
+    ASSERT false, 'una página de Bruno no debe poder apuntar a la materia de Ana';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO pages (user_id, subject_id, parent_page_id, position) VALUES
+      ('ub', '00000000-0000-7000-8000-00000000b001', '00000000-0000-7000-8000-00000000a101', 'a0');
+    ASSERT false, 'una página de Bruno no debe poder tener como padre una página de Ana';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO chunks (document_id, user_id, page_number, chunk_index, content, embedding) VALUES
+      ('00000000-0000-7000-8000-00000000a201', 'ub', 1, 0, 'x', array_fill(0.1::real, ARRAY[1024])::halfvec);
+    ASSERT false, 'un fragmento no debe poder tener un user_id distinto al dueño del documento';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  RAISE NOTICE 'ok: FK entre usuarios rechazadas';
+END $$;
+
+DO $$
+BEGIN
+  PERFORM set_config('app.user_id', 'ub', true);
+  BEGIN
+    INSERT INTO sounds (id, name, kind, sort_order) VALUES ('x', 'x', 'generated', 9);
+    ASSERT false, 'la app no debe poder escribir en sounds';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  ASSERT (SELECT count(*) FROM sounds WHERE s3_key LIKE '%.m4a') = 3, 'las 3 grabaciones deben ser .m4a';
+  RAISE NOTICE 'ok: sounds de solo lectura para la app';
+END $$;
+
+-- RAG: HNSW real con filtro por usuario y escaneo iterativo.
+DO $$
+DECLARE
+  plan text := '';
+  r record;
+  first_page int;
+  n int;
+BEGIN
+  PERFORM set_config('app.user_id', 'ua', true);
+  -- 300 fragmentos de Ana con vectores distintos; el de chunk_index 42 es el que se busca.
+  INSERT INTO chunks (document_id, user_id, page_number, chunk_index, content, embedding)
+  SELECT '00000000-0000-7000-8000-00000000a201', 'ua', 1 + k / 10, k, 'fragmento ' || k,
+         (SELECT array_agg(sin(k * 0.37 + i * 0.011)::real ORDER BY i) FROM generate_series(1, 1024) i)::halfvec
+  FROM generate_series(0, 299) k;
+
+  PERFORM set_config('hnsw.iterative_scan', 'relaxed_order', true);
+  -- Con 300 filas sin ANALYZE (study_app no es dueño y no puede correrlo) el planificador prefiere
+  -- ordenar a mano; se apagan esas rutas para comprobar que el HNSW sirve con el filtro de RLS.
+  PERFORM set_config('enable_seqscan', 'off', true);
+  PERFORM set_config('enable_sort', 'off', true);
+
+  FOR r IN EXECUTE $q$
+    EXPLAIN SELECT c.id FROM chunks c JOIN documents d ON d.id = c.document_id
+    WHERE d.subject_id = '00000000-0000-7000-8000-00000000a001' AND d.deleted_at IS NULL
+    ORDER BY c.embedding <=> (SELECT embedding FROM chunks WHERE chunk_index = 42) LIMIT 30 $q$
+  LOOP plan := plan || r."QUERY PLAN" || E'\n'; END LOOP;
+  ASSERT plan LIKE '%chunks_embedding_idx%', E'la consulta RAG debe usar el índice HNSW:\n' || plan;
+
+  SELECT c.page_number INTO first_page FROM chunks c JOIN documents d ON d.id = c.document_id
+  WHERE d.subject_id = '00000000-0000-7000-8000-00000000a001' AND d.deleted_at IS NULL
+  ORDER BY c.embedding <=> (SELECT embedding FROM chunks WHERE chunk_index = 42) LIMIT 1;
+  ASSERT first_page = 5, 'el fragmento más parecido debe ser el mismo (página 5), dio ' || first_page;
+
+  PERFORM set_config('app.user_id', 'ub', true);
+  SELECT count(*) INTO n FROM (
+    SELECT 1 FROM chunks ORDER BY embedding <=> array_fill(0.1::real, ARRAY[1024])::halfvec LIMIT 30) x;
+  ASSERT n = 0, 'Bruno no debe recibir fragmentos de Ana en la búsqueda vectorial';
+  RAISE NOTICE 'ok: búsqueda HNSW con filtro y escaneo iterativo';
+END $$;
+
+\echo 'schema.sql: todas las pruebas pasaron'

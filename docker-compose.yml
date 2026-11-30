@@ -1,4 +1,6 @@
 # Entorno local. Todos los puertos solo en 127.0.0.1. Levantar con `make dev`.
+# Nombre fijo: así `docker compose` desde un git worktree usa los mismos contenedores, no duplicados.
+name: study-web-app
 services:
   postgres:
     image: pgvector/pgvector:pg17
