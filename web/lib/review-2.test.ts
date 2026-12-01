@@ -3,6 +3,9 @@
 import { describe, expect, it } from "vitest";
 import { dropInColumn, moveInColumn } from "./agenda";
 
+/** Aplica las posiciones devueltas por moveInColumn. */
+const aplicar = (items: { id: string; position: string }[], ups: { id: string; position: string }[] | null) =>
+  items.map((x) => ({ ...x, position: ups?.find((u) => u.id === x.id)?.position ?? x.position }));
 const orden = (items: { id: string; position: string }[]) =>
   [...items].sort((a, b) => (a.position < b.position ? -1 : a.position > b.position ? 1 : a.id < b.id ? -1 : 1)).map((x) => x.id);
 
@@ -23,9 +26,9 @@ describe("tablero", () => {
       { id: "B", position: "a0" },
       { id: "C", position: "a0" },
     ];
-    const p = moveInColumn(col, "A", 1);
-    expect(p).not.toBeNull();
-    expect(orden(col.map((x) => (x.id === "A" ? { ...x, position: p! } : x)))).toEqual(["B", "A", "C"]);
+    const ups = moveInColumn(col, "A", 1);
+    expect(ups).not.toBeNull();
+    expect(orden(aplicar(col, ups))).toEqual(["B", "A", "C"]);
   });
 
   it("[R6-7] Alt+↑ con posiciones repetidas sube la tarjeta un solo lugar", () => {
@@ -34,7 +37,6 @@ describe("tablero", () => {
       { id: "B", position: "a0" },
       { id: "C", position: "a1" },
     ];
-    const p = moveInColumn(col, "C", -1);
-    expect(orden(col.map((x) => (x.id === "C" ? { ...x, position: p! } : x)))).toEqual(["A", "C", "B"]);
+    expect(orden(aplicar(col, moveInColumn(col, "C", -1)))).toEqual(["A", "C", "B"]);
   });
 });

@@ -37,8 +37,9 @@ async function assertDocument(tx: Tx, id: string | null | undefined) {
 }
 
 /** Páginas coherentes; al pasar a "leída" sin páginas leídas, se completan con el total. */
-function settlePages(r: Pick<Row, "totalPages" | "pagesRead" | "status">) {
-  if (r.status === "done" && r.pagesRead === 0 && r.totalPages) r.pagesRead = r.totalPages;
+/** `fill`: la lectura pasa a «leída» sin páginas leídas → se completan con el total (solo en esa transición). */
+function settlePages(r: Pick<Row, "totalPages" | "pagesRead" | "status">, fill: boolean) {
+  if (fill && r.status === "done" && r.pagesRead === 0 && r.totalPages) r.pagesRead = r.totalPages;
   if (r.totalPages !== null && r.pagesRead > r.totalPages) throw invalid({ pages_read: "no puede pasar de total_pages" });
 }
 
@@ -83,7 +84,7 @@ export async function create(userId: string, body: unknown): Promise<{ reading: 
     targetDate: v.dateOrNull("target_date") ?? null,
   };
   v.done();
-  settlePages(values);
+  settlePages(values, values.pagesRead === 0);
   return withUser(userId, async (tx) => {
     await assertSubject(tx, values.subjectId);
     await assertDocument(tx, values.documentId);
@@ -113,12 +114,13 @@ export async function update(userId: string, id: string, body: unknown) {
   v.done();
   const set = Object.fromEntries(Object.entries(patch).filter(([, x]) => x !== undefined)) as Partial<Row>;
   return withUser(userId, async (tx) => {
-    const [cur] = await tx.select().from(readings).where(and(eq(readings.id, id), alive));
+    // FOR UPDATE: dos PATCH simultáneos se validan uno tras otro contra el valor real (sin 500 ni cambios perdidos).
+    const [cur] = await tx.select().from(readings).where(and(eq(readings.id, id), alive)).for("update");
     if (!cur) throw notFound();
     if (!Object.keys(set).length) return toReading(cur); // PATCH {}: sin cambios
     const next = { totalPages: cur.totalPages, pagesRead: cur.pagesRead, status: cur.status, ...set };
-    settlePages(next);
-    set.pagesRead = next.pagesRead;
+    settlePages(next, set.status === "done" && cur.status !== "done" && set.pagesRead === undefined);
+    if (next.pagesRead !== cur.pagesRead) set.pagesRead = next.pagesRead; // solo si cambia: no pisar con un valor viejo
     if (set.subjectId) await assertSubject(tx, set.subjectId);
     if (set.documentId) await assertDocument(tx, set.documentId);
     const [row] = await tx.update(readings).set(set).where(eq(readings.id, id)).returning();

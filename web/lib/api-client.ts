@@ -81,13 +81,12 @@ export const api = {
   focusStats: (from: string, to: string, tz: string) =>
     call<FocusStats>(`/focus-sessions/stats?${new URLSearchParams({ from, to, tz })}`),
 
-  // shortcut: se pide la primera página sin cursor (todo lo de un estudiante cabe); paginar si alguien pasa de cientos.
-  listTasks: () => call<List<Task>>("/tasks"),
+  listTasks: (cursor?: string) => call<List<Task>>(cursor ? `/tasks?${new URLSearchParams({ cursor })}` : "/tasks"),
   createTask: (b: CreateTask) => call<Task>("/tasks", "POST", b),
   updateTask: (id: Id, b: UpdateTask) => call<Task>(`/tasks/${id}`, "PATCH", b),
   deleteTask: (id: Id) => call<void>(`/tasks/${id}`, "DELETE"),
 
-  listReadings: () => call<List<Reading>>("/readings"),
+  listReadings: (cursor?: string) => call<List<Reading>>(cursor ? `/readings?${new URLSearchParams({ cursor })}` : "/readings"),
   createReading: (b: CreateReading) => call<Reading>("/readings", "POST", b),
   updateReading: (id: Id, b: UpdateReading) => call<Reading>(`/readings/${id}`, "PATCH", b),
   deleteReading: (id: Id) => call<void>(`/readings/${id}`, "DELETE"),

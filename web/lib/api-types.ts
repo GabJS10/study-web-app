@@ -64,7 +64,7 @@ export type CreateImageUpload = { id: Id; page_id: Id; mime_type: ImageMime; byt
 export type ImageUpload = { upload_url: string; method: "PUT"; headers: Record<string, string>; expires_at: string };
 export type ImageComplete = { id: Id; src: string }; // src = /api/v1/images/{id}
 
-export type List<T> = { items: T[] };
+export type List<T> = { items: T[]; next_cursor?: string | null };
 
 // ---- Pomodoro (fase 1b, 00.2) ----
 

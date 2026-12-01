@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { v7 } from "uuid";
 import { api } from "@/lib/api-client";
 import type { Id, LocalDate, Reading, ReadingStatus, Subject, Task, TaskStatus, UpdateReading, UpdateTask } from "@/lib/api-types";
-import { addMonths, dropInColumn, groupByDay, localDay, monthGrid, moveInColumn } from "@/lib/agenda";
+import { addMonths, byPosition, dropInColumn, groupByDay, localDay, monthGrid, moveInColumn } from "@/lib/agenda";
 import { positionAtEnd } from "@/lib/tree";
 
 type View = "table" | "calendar" | "board";
@@ -13,6 +13,18 @@ type Kind = "task" | "exam" | "reading";
 type Ref = { kind: "task" | "reading"; id: Id };
 
 const VIEW_KEY = "estudio:agenda:vista";
+
+/** Todas las páginas de un listado (la API devuelve de 50 en 50 con next_cursor). */
+async function allPages<T>(list: (cursor?: string) => Promise<{ items: T[]; next_cursor?: string | null }>) {
+  const out: T[] = [];
+  let cursor: string | undefined;
+  do {
+    const r = await list(cursor);
+    out.push(...r.items);
+    cursor = r.next_cursor ?? undefined;
+  } while (cursor);
+  return out;
+}
 const DRAG = "application/x-estudio-agenda";
 const VIEWS: [View, string][] = [
   ["table", "Tabla"],
@@ -66,13 +78,13 @@ export function Agenda() {
   const [editing, setEditing] = useState<Ref | null>(null);
   const [error, setError] = useState("");
 
+  // Recarga desde el servidor. No borra el aviso de error: si se recarga tras un fallo, el aviso tiene que seguir visible.
   const load = useCallback(async () => {
     try {
-      const [t, r, s] = await Promise.all([api.listTasks(), api.listReadings(), api.listSubjects()]);
-      setTasks(t.items);
-      setReadings(r.items);
+      const [t, r, s] = await Promise.all([allPages(api.listTasks), allPages(api.listReadings), api.listSubjects()]);
+      setTasks(t);
+      setReadings(r);
       setSubjects(s.items);
-      setError("");
     } catch (e) {
       setError((e as Error).message);
     }
@@ -93,24 +105,37 @@ export function Agenda() {
     }
   };
 
-  // Cambio optimista: se ve al instante y, si la API falla, se recarga lo que hay en el servidor.
+  // Cambio optimista: se ve al instante; al responder, manda lo que guardó el servidor (que puede completar campos).
+  // Si la API falla, se muestra el error y se recarga lo que hay en el servidor.
   const patchTask = useCallback(
     (id: Id, b: UpdateTask) => {
       setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, ...b } as Task : t)));
-      api.updateTask(id, b).catch((e: Error) => {
-        setError(e.message);
-        load();
-      });
+      api.updateTask(id, b).then(
+        (saved) => {
+          setTasks((ts) => ts.map((t) => (t.id === id ? saved : t)));
+          setError("");
+        },
+        (e: Error) => {
+          setError(e.message);
+          load();
+        },
+      );
     },
     [load],
   );
   const patchReading = useCallback(
     (id: Id, b: UpdateReading) => {
       setReadings((rs) => rs.map((r) => (r.id === id ? { ...r, ...b } as Reading : r)));
-      api.updateReading(id, b).catch((e: Error) => {
-        setError(e.message);
-        load();
-      });
+      api.updateReading(id, b).then(
+        (saved) => {
+          setReadings((rs) => rs.map((r) => (r.id === id ? saved : r)));
+          setError("");
+        },
+        (e: Error) => {
+          setError(e.message);
+          load();
+        },
+      );
     },
     [load],
   );
@@ -394,7 +419,7 @@ function Calendar(props: {
                       {Number(day.slice(8))}
                     </span>
                     <div className="flex flex-col gap-0.5">
-                      {(open ? all.get(day)!.shown : (g?.shown ?? [])).map((x) => (
+                      {((open ? all.get(day)?.shown : g?.shown) ?? []).map((x) => (
                         <Chip key={x.id} x={x} subjectById={subjectById} onOpen={() => onOpen(x)} />
                       ))}
                       {g && g.more > 0 && (
@@ -453,6 +478,7 @@ function Board<S extends string>(props: {
     const x = r && items.find((i) => i.id === r.id);
     if (!x) return; // de otro tablero (lectura en el de tareas o al revés)
     const position = dropInColumn(colOf(s), x.id, beforeId);
+    if (x.status === s && position === x.position) return; // soltada sobre sí misma: no cambia nada
     onMove(x.id, x.status === s ? { position } : { status: s, position });
   };
 
@@ -468,7 +494,7 @@ function Board<S extends string>(props: {
             </h3>
             <ul aria-label={label} className="flex flex-col gap-1.5">
               {[...colOf(s)]
-                .sort((a, b) => (a.position < b.position ? -1 : a.position > b.position ? 1 : 0))
+                .sort(byPosition)
                 .map((x) => (
                   <li
                     key={x.id}
@@ -484,8 +510,7 @@ function Board<S extends string>(props: {
                     onKeyDown={(e) => {
                       if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
                       e.preventDefault();
-                      const p = moveInColumn(colOf(s), x.id, e.key === "ArrowUp" ? -1 : 1);
-                      if (p) onMove(x.id, { position: p });
+                      for (const u of moveInColumn(colOf(s), x.id, e.key === "ArrowUp" ? -1 : 1) ?? []) onMove(u.id, { position: u.position });
                     }}
                     className="rounded-control border border-line bg-sheet p-2 text-sm focus:outline-2 focus:outline-accent"
                   >
@@ -630,14 +655,24 @@ function Panel(props: {
   const [draft, setDraft] = useState(item);
   const pending = useRef<Record<string, unknown>>({});
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // La última onSave: el padre crea una nueva en cada render y eso no debe disparar un guardado.
+  const save = useRef(onSave);
+  useEffect(() => {
+    save.current = onSave;
+  }, [onSave]);
 
-  // Guarda 600 ms después del último cambio; al cerrar, lo pendiente se guarda al instante.
+  // Lo que guardó el servidor (p. ej. páginas completadas al pasar a «leída») se ve si no hay cambios sin enviar.
+  useEffect(() => {
+    if (!Object.keys(pending.current).length) setDraft(item);
+  }, [item]);
+
+  // Guarda 600 ms después del último cambio; al cerrar el panel, lo pendiente se guarda al instante.
   const flush = useCallback(() => {
     clearTimeout(timer.current);
     const b = pending.current;
     pending.current = {};
-    if (Object.keys(b).length) onSave(b);
-  }, [onSave]);
+    if (Object.keys(b).length) save.current(b);
+  }, []);
   useEffect(() => flush, [flush]);
 
   function set(patch: Record<string, unknown>) {
@@ -775,7 +810,15 @@ function Panel(props: {
         </>
       )}
 
-      <button onClick={props.onDelete} className="mt-auto self-start rounded-control border border-line px-3 py-1.5 text-sm text-ink-2">
+      <button
+        onClick={() => {
+          // Lo que estaba por guardarse ya no importa: no se envía un PATCH a lo que se manda a la papelera.
+          clearTimeout(timer.current);
+          pending.current = {};
+          props.onDelete();
+        }}
+        className="mt-auto self-start rounded-control border border-line px-3 py-1.5 text-sm text-ink-2"
+      >
         Mandar a la papelera
       </button>
     </aside>

@@ -77,8 +77,8 @@ describe("posición al soltar en una columna", () => {
   });
 
   it("Alt+↑ sube una tarjeta un lugar; en el borde no cambia", () => {
-    const p = moveInColumn(col, "C", -1)!;
-    expect(p > "a0" && p < "a1").toBe(true);
+    const [u] = moveInColumn(col, "C", -1)!;
+    expect(u.id === "C" && u.position > "a0" && u.position < "a1").toBe(true);
     expect(moveInColumn(col, "A", -1)).toBeNull();
     expect(moveInColumn(col, "C", 1)).toBeNull();
   });

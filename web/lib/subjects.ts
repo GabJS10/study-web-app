@@ -1,6 +1,6 @@
 // Servicio de materias (00.2). Todo pasa por withUser(): RLS limita cada consulta al usuario.
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import { documents, pages, subjects } from "../db/schema";
+import { documents, pages, readings, subjects, tasks } from "../db/schema";
 import type { CreateSubject, Subject, UpdateSubject } from "./api-types";
 import { withUser } from "./db";
 import { ApiErr, check, notFound } from "./http";
@@ -88,5 +88,7 @@ export function remove(userId: string, id: string) {
     if (!row) throw notFound();
     await tx.update(pages).set({ deletedAt: now }).where(and(eq(pages.subjectId, id), isNull(pages.deletedAt)));
     await tx.update(documents).set({ deletedAt: now }).where(and(eq(documents.subjectId, id), isNull(documents.deletedAt)));
+    await tx.update(tasks).set({ deletedAt: now }).where(and(eq(tasks.subjectId, id), isNull(tasks.deletedAt)));
+    await tx.update(readings).set({ deletedAt: now }).where(and(eq(readings.subjectId, id), isNull(readings.deletedAt)));
   });
 }

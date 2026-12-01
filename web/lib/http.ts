@@ -23,7 +23,8 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Año 1–9999 (Postgres no tiene año 0) y día que existe en ese mes (rechaza el 30 de febrero). */
 export function realDate(y: string, mo: string, d: string) {
-  const dt = new Date(Date.UTC(+y, +mo - 1, +d));
+  const dt = new Date(0);
+  dt.setUTCFullYear(+y, +mo - 1, +d); // Date.UTC tomaría los años 0–99 como 1900–1999
   return +y >= 1 && dt.getUTCFullYear() === +y && dt.getUTCMonth() === +mo - 1 && dt.getUTCDate() === +d;
 }
 
@@ -48,8 +49,9 @@ function isOrderKey(key: string) {
 
 /** Validador mínimo: acumula los campos inválidos y lanza un solo 400 con details.fields. */
 export function check(body: unknown) {
-  const b = (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
-  const fields: Record<string, string> = {};
+  const isObject = !!body && typeof body === "object" && !Array.isArray(body);
+  const b = (isObject ? body : {}) as Record<string, unknown>;
+  const fields: Record<string, string> = isObject ? {} : { body: "debe ser un objeto JSON" };
   const has = (k: string) => b[k] !== undefined;
   const uuid = (k: string) => {
     if (typeof b[k] !== "string" || !UUID.test(b[k] as string)) fields[k] = "debe ser un UUID";
