@@ -1,4 +1,4 @@
-import { halfvec, pgTable, unique, text, boolean, timestamp, index, foreignKey, uuid, numeric, integer, pgPolicy, check, jsonb, char, bigint, smallint, date, time, primaryKey, pgEnum } from "drizzle-orm/pg-core"
+import { halfvec, pgTable, unique, text, boolean, timestamp, index, foreignKey, uuid, integer, pgPolicy, check, jsonb, char, bigint, smallint, date, time, numeric, primaryKey, pgEnum } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 import { regconfig, tsvector } from "./types"
 
@@ -78,20 +78,6 @@ export const verification = pgTable("verification", {
 }, (table) => [
 	index("verification_identifier_idx").using("btree", table.identifier.asc().nullsLast().op("text_ops")),
 ]);
-
-export const evalRuns = pgTable("eval_runs", {
-	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
-	model: text().notNull(),
-	embeddingModel: text("embedding_model").notNull(),
-	notes: text(),
-	startedAt: timestamp("started_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	finishedAt: timestamp("finished_at", { withTimezone: true, mode: 'string' }),
-	accuracy: numeric({ precision: 5, scale:  2 }),
-	citationRate: numeric("citation_rate", { precision: 5, scale:  2 }),
-	safeRate: numeric("safe_rate", { precision: 5, scale:  2 }),
-	totalCostUsd: numeric("total_cost_usd", { precision: 12, scale:  6 }),
-	avgLatencyMs: integer("avg_latency_ms"),
-});
 
 export const evalQuestions = pgTable("eval_questions", {
 	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
@@ -432,30 +418,6 @@ export const assistantMessages = pgTable("assistant_messages", {
 	check("assistant_messages_question_check", sql`(length(question) >= 1) AND (length(question) <= 4000)`),
 ]);
 
-export const aiCalls = pgTable("ai_calls", {
-	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
-	userId: text("user_id"),
-	task: text().notNull(),
-	provider: text().notNull(),
-	model: text().notNull(),
-	inputTokens: integer("input_tokens").default(0).notNull(),
-	outputTokens: integer("output_tokens").default(0).notNull(),
-	costUsd: numeric("cost_usd", { precision: 12, scale:  6 }).default('0').notNull(),
-	latencyMs: integer("latency_ms"),
-	firstTokenMs: integer("first_token_ms"),
-	status: text().notNull(),
-	error: text(),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-}, (table) => [
-	index("ai_calls_user_week_idx").using("btree", table.userId.asc().nullsLast().op("text_ops"), table.createdAt.asc().nullsLast().op("text_ops")),
-	foreignKey({
-			columns: [table.userId],
-			foreignColumns: [user.id],
-			name: "ai_calls_user_id_fkey"
-		}).onDelete("set null"),
-	pgPolicy("ai_calls_owner", { as: "permissive", for: "all", to: ["public"], using: sql`((user_id = app_user_id()) OR ((user_id IS NULL) AND (app_user_id() IS NULL)))`, withCheck: sql`((user_id = app_user_id()) OR ((user_id IS NULL) AND (app_user_id() IS NULL)))`  }),
-]);
-
 export const sounds = pgTable("sounds", {
 	id: text().primaryKey().notNull(),
 	name: text().notNull(),
@@ -539,6 +501,44 @@ export const readings = pgTable("readings", {
 	check("readings_pages_read_check", sql`pages_read >= 0`),
 	check("readings_check", sql`(total_pages IS NULL) OR (pages_read <= total_pages)`),
 ]);
+
+export const aiCalls = pgTable("ai_calls", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	userId: text("user_id"),
+	task: text().notNull(),
+	provider: text().notNull(),
+	model: text().notNull(),
+	inputTokens: integer("input_tokens").default(0).notNull(),
+	outputTokens: integer("output_tokens").default(0).notNull(),
+	costUsd: numeric("cost_usd", { precision: 16, scale:  10 }).default('0').notNull(),
+	latencyMs: integer("latency_ms"),
+	firstTokenMs: integer("first_token_ms"),
+	status: text().notNull(),
+	error: text(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("ai_calls_user_week_idx").using("btree", table.userId.asc().nullsLast().op("text_ops"), table.createdAt.asc().nullsLast().op("text_ops")),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "ai_calls_user_id_fkey"
+		}).onDelete("set null"),
+	pgPolicy("ai_calls_owner", { as: "permissive", for: "all", to: ["public"], using: sql`((user_id = app_user_id()) OR ((user_id IS NULL) AND (app_user_id() IS NULL)))`, withCheck: sql`((user_id = app_user_id()) OR ((user_id IS NULL) AND (app_user_id() IS NULL)))`  }),
+]);
+
+export const evalRuns = pgTable("eval_runs", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	model: text().notNull(),
+	embeddingModel: text("embedding_model").notNull(),
+	notes: text(),
+	startedAt: timestamp("started_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	finishedAt: timestamp("finished_at", { withTimezone: true, mode: 'string' }),
+	accuracy: numeric({ precision: 5, scale:  2 }),
+	citationRate: numeric("citation_rate", { precision: 5, scale:  2 }),
+	safeRate: numeric("safe_rate", { precision: 5, scale:  2 }),
+	totalCostUsd: numeric("total_cost_usd", { precision: 16, scale:  10 }),
+	avgLatencyMs: integer("avg_latency_ms"),
+});
 
 export const evalResults = pgTable("eval_results", {
 	runId: uuid("run_id").notNull(),

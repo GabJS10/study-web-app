@@ -21,9 +21,9 @@ export const userRelations = relations(user, ({many}) => ({
 	focusSettings: many(focusSettings),
 	focusSessions: many(focusSessions),
 	assistantMessages: many(assistantMessages),
-	aiCalls: many(aiCalls),
 	tasks: many(tasks),
 	readings: many(readings),
+	aiCalls: many(aiCalls),
 }));
 
 export const accountRelations = relations(account, ({one}) => ({
