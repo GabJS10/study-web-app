@@ -100,3 +100,70 @@ export type FocusStats = {
   by_day: { date: string; focus_minutes: number }[]; // date = YYYY-MM-DD en la zona `tz`
   by_subject: { subject_id: Id | null; focus_minutes: number }[];
 };
+
+// ---- Agenda: tareas, exámenes y lecturas (fase 2) ----
+
+/** Día local sin zona horaria: "YYYY-MM-DD". Hora local opcional: "HH:MM". */
+export type LocalDate = string;
+export type LocalTime = string;
+
+export type TaskKind = "task" | "exam";
+export type TaskStatus = "todo" | "doing" | "done";
+
+export type Task = {
+  id: Id;
+  subject_id: Id | null;
+  kind: TaskKind;
+  title: string; // 1–300
+  notes: string;
+  due_date: LocalDate | null;
+  due_time: LocalTime | null; // solo si hay due_date
+  status: TaskStatus;
+  position: string; // índice fraccional dentro de su columna del tablero
+  created_at: string;
+  updated_at: string;
+};
+
+export type CreateTask = {
+  id: Id;
+  kind: TaskKind;
+  title: string;
+  position: string;
+  subject_id?: Id | null;
+  notes?: string;
+  due_date?: LocalDate | null;
+  due_time?: LocalTime | null;
+  status?: TaskStatus; // por defecto "todo"
+};
+export type UpdateTask = Partial<Omit<CreateTask, "id">>;
+
+export type ReadingStatus = "to_read" | "reading" | "done";
+
+export type Reading = {
+  id: Id;
+  subject_id: Id | null;
+  document_id: Id | null;
+  title: string; // 1–300
+  author: string | null;
+  total_pages: number | null; // ≥ 1
+  pages_read: number; // 0..total_pages
+  status: ReadingStatus;
+  target_date: LocalDate | null;
+  position: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CreateReading = {
+  id: Id;
+  title: string;
+  position: string;
+  subject_id?: Id | null;
+  document_id?: Id | null;
+  author?: string | null;
+  total_pages?: number | null;
+  pages_read?: number;
+  status?: ReadingStatus; // por defecto "to_read"; al pasar a "done" sin páginas leídas, pages_read = total_pages
+  target_date?: LocalDate | null;
+};
+export type UpdateReading = Partial<Omit<CreateReading, "id">>;
