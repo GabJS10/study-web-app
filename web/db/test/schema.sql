@@ -193,4 +193,50 @@ BEGIN
   RAISE NOTICE 'ok: búsqueda HNSW con filtro y escaneo iterativo';
 END $$;
 
+-- Agenda (0003): RLS, FK compuestas y reglas de tareas y lecturas.
+DO $$
+DECLARE n int;
+BEGIN
+  PERFORM set_config('app.user_id', 'ua', true);
+  INSERT INTO tasks (id, user_id, subject_id, kind, title, due_date, position) VALUES
+    ('00000000-0000-7000-8000-00000000a301', 'ua', '00000000-0000-7000-8000-00000000a001', 'exam', 'Parcial 2', '2026-12-03', 'a0');
+  INSERT INTO readings (id, user_id, document_id, title, total_pages, pages_read, position) VALUES
+    ('00000000-0000-7000-8000-00000000a401', 'ua', '00000000-0000-7000-8000-00000000a201', 'Cap. 4', 38, 12, 'a0');
+  BEGIN
+    INSERT INTO tasks (user_id, kind, title, due_time, position) VALUES ('ua', 'task', 'Sin día', '10:00', 'a1');
+    ASSERT false, 'due_time sin due_date debe fallar';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE readings SET pages_read = 39 WHERE id = '00000000-0000-7000-8000-00000000a401';
+    ASSERT false, 'pages_read mayor que total_pages debe fallar';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  PERFORM set_config('app.user_id', 'ub', true);
+  SELECT (SELECT count(*) FROM tasks) + (SELECT count(*) FROM readings) INTO n;
+  ASSERT n = 0, 'Bruno no debe ver tareas ni lecturas de Ana';
+  UPDATE tasks SET title = 'hackeado' WHERE id = '00000000-0000-7000-8000-00000000a301';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  ASSERT n = 0, 'Bruno no debe poder cambiar una tarea de Ana';
+  BEGIN
+    INSERT INTO tasks (user_id, kind, title, position) VALUES ('ua', 'task', 'a nombre de Ana', 'a0');
+    ASSERT false, 'Bruno no debe poder insertar tareas a nombre de Ana';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO tasks (user_id, subject_id, kind, title, position) VALUES
+      ('ub', '00000000-0000-7000-8000-00000000a001', 'task', 'x', 'a0');
+    ASSERT false, 'una tarea de Bruno no debe poder apuntar a la materia de Ana';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO readings (user_id, document_id, title, position) VALUES
+      ('ub', '00000000-0000-7000-8000-00000000a201', 'x', 'a0');
+    ASSERT false, 'una lectura de Bruno no debe poder apuntar al documento de Ana';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  RAISE NOTICE 'ok: agenda (RLS, FK entre usuarios, due_time y pages_read)';
+END $$;
+
 \echo 'schema.sql: todas las pruebas pasaron'

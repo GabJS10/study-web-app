@@ -1,4 +1,4 @@
-import { halfvec, pgTable, unique, text, boolean, timestamp, index, foreignKey, uuid, numeric, integer, pgPolicy, check, jsonb, char, bigint, smallint, primaryKey, pgEnum } from "drizzle-orm/pg-core"
+import { halfvec, pgTable, unique, text, boolean, timestamp, index, foreignKey, uuid, numeric, integer, pgPolicy, check, jsonb, char, bigint, smallint, date, time, primaryKey, pgEnum } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 import { regconfig, tsvector } from "./types"
 
@@ -8,7 +8,10 @@ export const evalKind = pgEnum("eval_kind", ['normal', 'not_in_docs', 'injection
 export const focusPhase = pgEnum("focus_phase", ['focus', 'short_break', 'long_break'])
 export const highlightColor = pgEnum("highlight_color", ['yellow', 'green', 'blue', 'red', 'purple'])
 export const noteOrigin = pgEnum("note_origin", ['user', 'ai'])
+export const readingStatus = pgEnum("reading_status", ['to_read', 'reading', 'done'])
 export const soundKind = pgEnum("sound_kind", ['generated', 'file'])
+export const taskKind = pgEnum("task_kind", ['task', 'exam'])
+export const taskStatus = pgEnum("task_status", ['todo', 'doing', 'done'])
 
 
 export const user = pgTable("user", {
@@ -461,6 +464,80 @@ export const sounds = pgTable("sounds", {
 	sortOrder: smallint("sort_order").notNull(),
 }, (table) => [
 	check("sounds_check", sql`(kind = 'file'::sound_kind) = (s3_key IS NOT NULL)`),
+]);
+
+export const tasks = pgTable("tasks", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	userId: text("user_id").notNull(),
+	subjectId: uuid("subject_id"),
+	kind: taskKind().notNull(),
+	title: text().notNull(),
+	notes: text().default('').notNull(),
+	dueDate: date("due_date"),
+	dueTime: time("due_time"),
+	status: taskStatus().default('todo').notNull(),
+	position: text().notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
+}, (table) => [
+	index("tasks_board_idx").using("btree", table.userId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("enum_ops"), table.position.asc().nullsLast().op("enum_ops")).where(sql`(deleted_at IS NULL)`),
+	index("tasks_due_idx").using("btree", table.userId.asc().nullsLast().op("text_ops"), table.dueDate.asc().nullsLast().op("date_ops")).where(sql`(deleted_at IS NULL)`),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "tasks_user_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.userId, table.subjectId],
+			foreignColumns: [subjects.id, subjects.userId],
+			name: "tasks_subject_id_user_id_fkey"
+		}).onDelete("set null"),
+	pgPolicy("tasks_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("tasks_title_check", sql`(length(title) >= 1) AND (length(title) <= 300)`),
+	check("tasks_notes_check", sql`length(notes) <= 20000`),
+	check("tasks_check", sql`(due_time IS NULL) OR (due_date IS NOT NULL)`),
+]);
+
+export const readings = pgTable("readings", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	userId: text("user_id").notNull(),
+	subjectId: uuid("subject_id"),
+	documentId: uuid("document_id"),
+	title: text().notNull(),
+	author: text(),
+	totalPages: integer("total_pages"),
+	pagesRead: integer("pages_read").default(0).notNull(),
+	status: readingStatus().default('to_read').notNull(),
+	targetDate: date("target_date"),
+	position: text().notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
+}, (table) => [
+	index("readings_board_idx").using("btree", table.userId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("enum_ops"), table.position.asc().nullsLast().op("enum_ops")).where(sql`(deleted_at IS NULL)`),
+	index("readings_target_idx").using("btree", table.userId.asc().nullsLast().op("text_ops"), table.targetDate.asc().nullsLast().op("date_ops")).where(sql`(deleted_at IS NULL)`),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "readings_user_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.userId, table.subjectId],
+			foreignColumns: [subjects.id, subjects.userId],
+			name: "readings_subject_id_user_id_fkey"
+		}).onDelete("set null"),
+	foreignKey({
+			columns: [table.userId, table.documentId],
+			foreignColumns: [documents.id, documents.userId],
+			name: "readings_document_id_user_id_fkey"
+		}).onDelete("set null"),
+	pgPolicy("readings_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("readings_title_check", sql`(length(title) >= 1) AND (length(title) <= 300)`),
+	check("readings_author_check", sql`length(author) <= 300`),
+	check("readings_total_pages_check", sql`total_pages >= 1`),
+	check("readings_pages_read_check", sql`pages_read >= 0`),
+	check("readings_check", sql`(total_pages IS NULL) OR (pages_read <= total_pages)`),
 ]);
 
 export const evalResults = pgTable("eval_results", {

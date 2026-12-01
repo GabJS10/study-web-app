@@ -4,7 +4,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { focusSessions, focusSettings, pages, sounds, subjects } from "../db/schema";
 import type { CreateFocusSession, FocusPhase, FocusSettings, FocusStats, Sound, SoundMixEntry } from "./api-types";
 import { withUser } from "./db";
-import { ApiErr, check, invalid, notFound } from "./http";
+import { ApiErr, check, day, invalid, notFound, realDate } from "./http";
 
 const DEFAULTS: FocusSettings = {
   focus_minutes: 25,
@@ -16,7 +16,6 @@ const DEFAULTS: FocusSettings = {
 };
 const PHASES: readonly FocusPhase[] = ["focus", "short_break", "long_break"];
 const ISO = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/; // hasta milisegundos
-const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const CLOCK_SKEW_MS = 5 * 60_000; // tolerancia entre el reloj del dispositivo y el del servidor
 const MAX_SESSION_MS = 12 * 3600_000;
 
@@ -175,18 +174,6 @@ function timestamp(s: unknown): number | null {
   if (!m || !realDate(m[1], m[2], m[3]) || +m[4] > 23 || +m[5] > 59 || +m[6] > 59) return null;
   const t = Date.parse(s as string);
   return Number.isNaN(t) ? null : t;
-}
-
-/** Año 1–9999 (Postgres no tiene año 0) y día que existe en ese mes (rechaza el 30 de febrero). */
-function realDate(y: string, mo: string, d: string) {
-  const dt = new Date(Date.UTC(+y, +mo - 1, +d));
-  return +y >= 1 && dt.getUTCFullYear() === +y && dt.getUTCMonth() === +mo - 1 && dt.getUTCDate() === +d;
-}
-
-/** "YYYY-MM-DD" válido (rechaza 2026-02-30); devuelve los ms UTC de ese día. */
-function day(s: unknown): number | null {
-  const m = typeof s === "string" ? DAY.exec(s) : null;
-  return m && realDate(m[1], m[2], m[3]) ? Date.parse(`${s}T00:00:00Z`) : null;
 }
 
 /** Minutos de enfoque por día (en la zona `tz`) y por materia, entre `from` y `to` incluidos.

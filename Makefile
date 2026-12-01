@@ -34,7 +34,7 @@ TEST_APP_URL = postgres://study_app:$(APP_DB_PASSWORD)@127.0.0.1:5433/$(TEST_DB)
 # También corrige un error de drizzle-kit: DEFAULT '' sale como .default(') y no compila.
 db-pull:
 	cd web && t=$$(mktemp -d) && pnpm exec drizzle-kit pull --dialect postgresql \
-	  --url postgres://study_owner:$(POSTGRES_PASSWORD)@127.0.0.1:5433/study_test --out $$t && \
+	  --url postgres://study_owner:$(POSTGRES_PASSWORD)@127.0.0.1:5433/$(TEST_DB) --out $$t && \
 	sed -e '/TODO: failed to parse database type/d' \
 	  -e "s/\.default(')/.default('')/" \
 	  -e 's/language: unknown(/language: regconfig(/' \

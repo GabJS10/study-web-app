@@ -18,6 +18,21 @@ export const notFound = () => new ApiErr(404, "not_found", "No existe o no es tu
 export const invalid = (fields: Record<string, string>) =>
   new ApiErr(400, "validation_error", "Datos inválidos.", { fields });
 
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Año 1–9999 (Postgres no tiene año 0) y día que existe en ese mes (rechaza el 30 de febrero). */
+export function realDate(y: string, mo: string, d: string) {
+  const dt = new Date(Date.UTC(+y, +mo - 1, +d));
+  return +y >= 1 && dt.getUTCFullYear() === +y && dt.getUTCMonth() === +mo - 1 && dt.getUTCDate() === +d;
+}
+
+/** "YYYY-MM-DD" válido (rechaza 2026-02-30); devuelve los ms UTC de ese día. */
+export function day(s: unknown): number | null {
+  const m = typeof s === "string" ? DAY.exec(s) : null;
+  return m && realDate(m[1], m[2], m[3]) ? Date.parse(`${s}T00:00:00Z`) : null;
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const POSITION = /^[0-9A-Za-z]{1,64}$/; // claves de fractional-indexing
 
@@ -66,6 +81,18 @@ export function check(body: unknown) {
       const n = b[k];
       if (!Number.isInteger(n) || (n as number) < min || (n as number) > max) fields[k] = `entero de ${min} a ${max}`;
       return n as number;
+    },
+    /** Día local "YYYY-MM-DD", null o ausente (undefined). */
+    dateOrNull(k: string) {
+      if (!has(k) || b[k] === null) return b[k] as null | undefined;
+      if (day(b[k]) === null) fields[k] = "fecha YYYY-MM-DD real";
+      return b[k] as string;
+    },
+    /** Hora local "HH:MM", null o ausente (undefined). */
+    timeOrNull(k: string) {
+      if (!has(k) || b[k] === null) return b[k] as null | undefined;
+      if (typeof b[k] !== "string" || !TIME.test(b[k] as string)) fields[k] = "hora HH:MM";
+      return b[k] as string;
     },
     bool(k: string) {
       if (typeof b[k] !== "boolean") fields[k] = "debe ser true o false";

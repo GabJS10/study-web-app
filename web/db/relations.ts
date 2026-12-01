@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm/relations";
-import { user, session, account, subjects, pages, images, documents, chunks, highlights, notes, links, focusSettings, focusSessions, assistantMessages, aiCalls, evalRuns, evalResults, evalQuestions } from "./schema";
+import { user, session, account, subjects, pages, images, documents, chunks, highlights, notes, links, focusSettings, focusSessions, assistantMessages, aiCalls, tasks, readings, evalRuns, evalResults, evalQuestions } from "./schema";
 
 export const sessionRelations = relations(session, ({one}) => ({
 	user: one(user, {
@@ -22,6 +22,8 @@ export const userRelations = relations(user, ({many}) => ({
 	focusSessions: many(focusSessions),
 	assistantMessages: many(assistantMessages),
 	aiCalls: many(aiCalls),
+	tasks: many(tasks),
+	readings: many(readings),
 }));
 
 export const accountRelations = relations(account, ({one}) => ({
@@ -40,6 +42,8 @@ export const subjectsRelations = relations(subjects, ({one, many}) => ({
 	documents: many(documents),
 	notes: many(notes),
 	focusSessions: many(focusSessions),
+	tasks: many(tasks),
+	readings: many(readings),
 }));
 
 export const pagesRelations = relations(pages, ({one, many}) => ({
@@ -85,6 +89,7 @@ export const documentsRelations = relations(documents, ({one, many}) => ({
 	}),
 	chunks: many(chunks),
 	highlights: many(highlights),
+	readings: many(readings),
 }));
 
 export const chunksRelations = relations(chunks, ({one}) => ({
@@ -168,6 +173,32 @@ export const aiCallsRelations = relations(aiCalls, ({one, many}) => ({
 		references: [user.id]
 	}),
 	evalResults: many(evalResults),
+}));
+
+export const tasksRelations = relations(tasks, ({one}) => ({
+	user: one(user, {
+		fields: [tasks.userId],
+		references: [user.id]
+	}),
+	subject: one(subjects, {
+		fields: [tasks.userId],
+		references: [subjects.id]
+	}),
+}));
+
+export const readingsRelations = relations(readings, ({one}) => ({
+	user: one(user, {
+		fields: [readings.userId],
+		references: [user.id]
+	}),
+	subject: one(subjects, {
+		fields: [readings.userId],
+		references: [subjects.id]
+	}),
+	document: one(documents, {
+		fields: [readings.userId],
+		references: [documents.id]
+	}),
 }));
 
 export const evalResultsRelations = relations(evalResults, ({one}) => ({
