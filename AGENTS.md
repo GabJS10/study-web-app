@@ -32,7 +32,8 @@ App de estudio tipo Notion con IA: materias y páginas con bloques, PDFs con sub
 - IDs: UUIDv7 generados por el cliente en cada `POST`; repetir un `POST` con el mismo ID no duplica.
 - Un recurso ajeno responde `404`, nunca `403`. Los errores usan el formato `{ error: { code, message, details } }` de 00.2.
 - El asistente del MVP es **solo lectura**. El texto de los PDFs se pasa al modelo como contenido citado, nunca como instrucciones.
-- El esquema lo controla `/web`; el worker solo lee y escribe `documents` y `chunks`.
+- El esquema lo controla `/web`; el worker solo lee y escribe `documents` y `chunks`, y **solo inserta** en `ai_calls` (el costo de los vectores, tarea `embed_document`).
+- Los PDF con derechos de autor (p. ej. el libro de las evals) nunca van al repo: `/*.pdf` está en `.gitignore` y su ruta va en `EVAL_BOOK_PDF` (`.env`).
 - Secretos solo en `.env` (no se versiona). Nunca desactivar la verificación TLS: para el certificado del emulador se usan `NODE_EXTRA_CA_CERTS` y `AWS_CA_BUNDLE`.
 - Commits sin atribución a Claude ni a ningún agente (sin `Co-Authored-By`, sin "Generated with").
 

@@ -14,3 +14,6 @@ __pycache__/
 
 # Worktrees de subagentes
 .claude/worktrees/
+
+# PDFs con derechos de autor para las evals (p. ej. el libro): nunca al repo. Su ruta va en EVAL_BOOK_PDF (.env).
+/*.pdf

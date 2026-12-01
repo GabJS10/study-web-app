@@ -145,13 +145,12 @@ Las rutas son las de 00.2 (Documentos y Asistente), con las reglas de siempre:
 - **Una corrida de evals** (20 preguntas, unos 4.500 tokens cada una, más el juez) con un modelo barato: **unos centavos**. Con uno más fuerte: **decenas de centavos**.
 - El registro en `ai_calls` permite ver el gasto real de cada corrida.
 
-## Decisiones abiertas
+## Decisiones (resueltas el 1 dic. 2026)
 
-1. **¿Puede el worker escribir en `ai_calls`?** `AGENTS.md` dice que el worker solo toca `documents` y `chunks`, pero los vectores de los documentos también cuestan.
-   - **Propuesta:** permitirle **solo insertar** en `ai_calls` (tarea `embed_document`) y actualizar la regla.
-   - **Alternativa:** no registrar ese costo, que es muy bajo.
-2. **Modelo del juez de evals.** Propuesta: uno más fuerte que el del asistente, para que el juez no sea más débil que lo que califica. Cuesta unos centavos por corrida.
-3. **Zona horaria para el reinicio semanal del cupo:** la manda el cliente en cada pregunta. Alternativa: guardarla en el perfil, lo que implica una migración.
+1. **El worker puede insertar en `ai_calls`** (tarea `embed_document`), solo insertar. Regla actualizada en `AGENTS.md`.
+2. **El juez de las evals es un modelo más fuerte que el del asistente.**
+3. **La zona horaria del reinicio semanal la manda el cliente** en cada pregunta (campo `tz`, zona IANA validada como en el pomodoro).
+4. **El libro** está copiado en la raíz del repo, pero **no se versiona** (`/*.pdf` en `.gitignore`). Su ruta está en `EVAL_BOOK_PDF` en `.env`.
 
 ## Riesgos
 
