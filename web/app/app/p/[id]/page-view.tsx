@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiRequestError, notifyPagesChanged } from "@/lib/api-client";
 import type { Page, PageContent, UpdatePage } from "@/lib/api-types";
+import { notifyPageOpen } from "../../pomodoro";
 
 // BlockNote solo corre en el navegador.
 const Editor = dynamic(() => import("./editor"), { ssr: false, loading: () => <p className="text-muted">Cargando editor…</p> });
@@ -43,6 +44,14 @@ export function PageView({ id }: { id: string }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
+
+  // El pomodoro liga cada sesión a la página y materia abiertas.
+  const subjectId = page?.subject_id;
+  useEffect(() => {
+    if (!subjectId) return;
+    notifyPageOpen({ subject_id: subjectId, page_id: id });
+    return () => notifyPageOpen(null);
+  }, [subjectId, id]);
 
   async function flush(baseVersion?: number) {
     clearTimeout(timer.current);

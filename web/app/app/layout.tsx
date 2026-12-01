@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { auth } from "@/lib/auth";
+import { Pomodoro } from "./pomodoro";
 import { Sidebar } from "./sidebar";
 
 // cacheComponents está activo: la lectura de la sesión (cookies) va dentro de <Suspense>.
@@ -11,7 +12,12 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
       <RequireSession>
         <div className="flex min-h-dvh flex-wrap bg-app text-ink">
           <Sidebar />
-          <main className="flex min-w-0 flex-[999_1_560px] flex-col">{children}</main>
+          <main className="flex min-w-0 flex-[999_1_560px] flex-col">
+            <div className="flex justify-end px-3.5 pt-2">
+              <Pomodoro />
+            </div>
+            {children}
+          </main>
         </div>
       </RequireSession>
     </Suspense>

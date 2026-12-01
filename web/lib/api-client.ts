@@ -2,9 +2,12 @@
 import { v7 } from "uuid";
 import type {
   ApiError,
+  CreateFocusSession,
   CreatePage,
   CreateSubject,
   ErrorCode,
+  FocusSettings,
+  FocusStats,
   Id,
   ImageComplete,
   ImageMime,
@@ -13,6 +16,7 @@ import type {
   MovePage,
   Page,
   PageSummary,
+  Sound,
   Subject,
   UpdatePage,
   UpdatePageResult,
@@ -63,6 +67,13 @@ export const api = {
   updatePage: (id: Id, b: UpdatePage) => call<UpdatePageResult>(`/pages/${id}`, "PATCH", b),
   movePage: (id: Id, b: MovePage) => call<PageSummary>(`/pages/${id}/move`, "POST", b),
   deletePage: (id: Id) => call<void>(`/pages/${id}`, "DELETE"),
+
+  getFocusSettings: () => call<FocusSettings>("/focus/settings"),
+  putFocusSettings: (b: FocusSettings) => call<FocusSettings>("/focus/settings", "PUT", b),
+  listSounds: () => call<List<Sound>>("/sounds"),
+  createFocusSession: (b: CreateFocusSession) => call<unknown>("/focus-sessions", "POST", b),
+  focusStats: (from: string, to: string, tz: string) =>
+    call<FocusStats>(`/focus-sessions/stats?${new URLSearchParams({ from, to, tz })}`),
 };
 
 const IMAGE_TYPES: readonly string[] = ["image/png", "image/jpeg", "image/webp", "image/gif"];
