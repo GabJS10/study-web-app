@@ -65,3 +65,37 @@ export type ImageUpload = { upload_url: string; method: "PUT"; headers: Record<s
 export type ImageComplete = { id: Id; src: string }; // src = /api/v1/images/{id}
 
 export type List<T> = { items: T[] };
+
+// ---- Pomodoro (fase 1b, 00.2) ----
+
+export type FocusPhase = "focus" | "short_break" | "long_break";
+export type SoundId = "white" | "brown" | "rain" | "cafe" | "forest";
+
+export type SoundMixEntry = { sound_id: SoundId; volume: number }; // volume entre 0 y 1
+
+export type FocusSettings = {
+  focus_minutes: number; // 1–180
+  short_break_minutes: number; // 1–60
+  long_break_minutes: number; // 1–120
+  cycles_before_long: number; // 1–12
+  sound_mix: SoundMixEntry[]; // máx. 5, sin repetir sound_id
+  mute_on_breaks: boolean;
+};
+
+/** url solo para kind "file" (p. ej. /sounds/rain.m4a); los "generated" se crean en el navegador. */
+export type Sound = { id: SoundId; name: string; kind: "generated" | "file"; url?: string };
+
+export type CreateFocusSession = {
+  id: Id;
+  phase: FocusPhase;
+  started_at: string;
+  ended_at: string;
+  completed: boolean; // false si se detuvo antes de tiempo
+  subject_id?: Id | null;
+  page_id?: Id | null;
+};
+
+export type FocusStats = {
+  by_day: { date: string; focus_minutes: number }[]; // date = YYYY-MM-DD en la zona `tz`
+  by_subject: { subject_id: Id | null; focus_minutes: number }[];
+};
