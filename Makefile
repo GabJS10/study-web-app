@@ -16,15 +16,18 @@ endef
 db-reset:
 	$(call recreate_db,study)
 
+# TEST_DB permite que varios worktrees prueben en paralelo sin pisarse: make test TEST_DB=study_test_a
+TEST_DB ?= study_test
+
 # Recrea study_test y corre las pruebas del esquema como study_app (por TCP, para usar su contraseña).
 test:
-	$(call recreate_db,study_test)
+	$(call recreate_db,$(TEST_DB))
 	PGPASSWORD="$$APP_DB_PASSWORD" docker compose exec -T -e PGPASSWORD postgres \
-	  psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U study_app -d study_test < web/db/test/schema.sql
-	@echo "vitest (como study_app sobre study_test)"
+	  psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U study_app -d $(TEST_DB) < web/db/test/schema.sql
+	@echo "vitest (como study_app sobre $(TEST_DB))"
 	@cd web && $(AWS) APP_DATABASE_URL=$(TEST_APP_URL) pnpm exec vitest run
 
-TEST_APP_URL = postgres://study_app:$(APP_DB_PASSWORD)@127.0.0.1:5433/study_test
+TEST_APP_URL = postgres://study_app:$(APP_DB_PASSWORD)@127.0.0.1:5433/$(TEST_DB)
 
 # Regenera web/db/schema.ts y relations.ts desde study_test (correr `make test` antes, tras cada migración nueva).
 # drizzle-kit no reconoce regconfig, tsvector ni halfvec: sed los cambia por los tipos de db/types.ts y halfvec.
