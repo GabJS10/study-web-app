@@ -96,6 +96,18 @@ export function Sidebar() {
         </Link>
       </div>
 
+      <Link
+        href="/app/agenda"
+        aria-current={pathname === "/app/agenda" ? "page" : undefined}
+        className={`flex h-8 items-center gap-2.5 rounded-control px-2.5 ${pathname === "/app/agenda" ? "border border-line bg-sheet font-medium" : "hover:bg-sheet"}`}
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="17" rx="2" />
+          <path d="M3 9h18M8 2v4M16 2v4" />
+        </svg>
+        Agenda
+      </Link>
+
       <div className="flex items-center justify-between px-2.5 pt-1">
         <span className="font-mono text-[11px] tracking-[0.06em] text-muted">MATERIAS</span>
       </div>

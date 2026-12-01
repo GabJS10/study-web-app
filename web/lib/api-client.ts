@@ -4,7 +4,9 @@ import type {
   ApiError,
   CreateFocusSession,
   CreatePage,
+  CreateReading,
   CreateSubject,
+  CreateTask,
   ErrorCode,
   FocusSettings,
   FocusStats,
@@ -16,11 +18,15 @@ import type {
   MovePage,
   Page,
   PageSummary,
+  Reading,
   Sound,
   Subject,
+  Task,
   UpdatePage,
   UpdatePageResult,
+  UpdateReading,
   UpdateSubject,
+  UpdateTask,
 } from "./api-types";
 
 /** Error de la API con su código del contrato. `offline` = no hubo respuesta (red caída). */
@@ -74,6 +80,17 @@ export const api = {
   createFocusSession: (b: CreateFocusSession) => call<unknown>("/focus-sessions", "POST", b),
   focusStats: (from: string, to: string, tz: string) =>
     call<FocusStats>(`/focus-sessions/stats?${new URLSearchParams({ from, to, tz })}`),
+
+  // shortcut: se pide la primera página sin cursor (todo lo de un estudiante cabe); paginar si alguien pasa de cientos.
+  listTasks: () => call<List<Task>>("/tasks"),
+  createTask: (b: CreateTask) => call<Task>("/tasks", "POST", b),
+  updateTask: (id: Id, b: UpdateTask) => call<Task>(`/tasks/${id}`, "PATCH", b),
+  deleteTask: (id: Id) => call<void>(`/tasks/${id}`, "DELETE"),
+
+  listReadings: () => call<List<Reading>>("/readings"),
+  createReading: (b: CreateReading) => call<Reading>("/readings", "POST", b),
+  updateReading: (id: Id, b: UpdateReading) => call<Reading>(`/readings/${id}`, "PATCH", b),
+  deleteReading: (id: Id) => call<void>(`/readings/${id}`, "DELETE"),
 };
 
 const IMAGE_TYPES: readonly string[] = ["image/png", "image/jpeg", "image/webp", "image/gif"];
