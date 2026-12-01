@@ -14,3 +14,5 @@ Orden de la tabla «Plan por fases» de Notion. Estado al 30 nov. 2026.
 | 6 | Comandos `/` con IA | ⏳ Pendiente | — |
 | 7 | Memoria y página Hoy | ⏳ Pendiente | — |
 | 8 | MCP y comparar modelos | ⏳ Pendiente | — |
+
+Deuda técnica conocida: [pendientes.md](pendientes.md).

@@ -1,11 +1,11 @@
 // Servicio de imágenes de las páginas (00.2): subida directa a S3 con enlace firmado (PUT) y lectura con 302.
 import { isDeepStrictEqual } from "node:util";
-import { HeadObjectCommand } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { and, eq, isNull } from "drizzle-orm";
 import { images, pages } from "../db/schema";
 import type { ImageComplete, ImageMime, ImageUpload } from "./api-types";
 import { withUser } from "./db";
-import { ApiErr, check, notFound } from "./http";
+import { ApiErr, check, invalid, notFound } from "./http";
 import { BUCKET, paraNavegador, s3, urlLectura, urlSubida } from "./storage";
 
 const MIMES: readonly ImageMime[] = ["image/png", "image/jpeg", "image/webp", "image/gif"];
@@ -19,7 +19,7 @@ export async function createUpload(userId: string, body: unknown): Promise<Image
   const bytes = v.int("bytes", 1, Number.MAX_SAFE_INTEGER);
   v.done();
   if (bytes > MAX_BYTES) throw new ApiErr(413, "too_large", "La imagen supera los 10 MB.");
-  const s3Key = `images/${id}`;
+  const s3Key = `images/${id.toLowerCase()}`; // el mismo id en mayúsculas o minúsculas es la misma clave
   await withUser(userId, async (tx) => {
     const [page] = await tx.select({ id: pages.id }).from(pages).where(and(eq(pages.id, pageId), isNull(pages.deletedAt)));
     if (!page) throw notFound();
@@ -43,10 +43,22 @@ export function complete(userId: string, id: string): Promise<ImageComplete> {
   return withUser(userId, async (tx) => {
     const [img] = await tx.select().from(images).where(eq(images.id, id));
     if (!img) throw notFound();
+    let head;
     try {
-      await s3.send(new HeadObjectCommand({ Bucket: BUCKET, Key: img.s3Key }));
+      head = await s3.send(new HeadObjectCommand({ Bucket: BUCKET, Key: img.s3Key }));
     } catch {
       throw new ApiErr(409, "invalid_state", "La imagen todavía no se subió.");
+    }
+    // La URL firmada no ata tipo ni tamaño: se comprueba lo que de verdad se subió y se borra si no cuadra.
+    const bad =
+      head.ContentType !== img.mimeType
+        ? invalid({ mime_type: "el archivo subido no es del tipo declarado" })
+        : (head.ContentLength ?? Infinity) > Math.min(img.bytes, MAX_BYTES)
+          ? new ApiErr(413, "too_large", "La imagen subida es más grande de lo declarado o supera los 10 MB.")
+          : null;
+    if (bad) {
+      await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: img.s3Key }));
+      throw bad;
     }
     await tx.update(images).set({ uploaded: true }).where(eq(images.id, id));
     return { id, src: `/api/v1/images/${id}` };

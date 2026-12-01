@@ -1,4 +1,5 @@
 // Errores, validación y envoltura de los route handlers de /api/v1 (formato de error de Notion 00.2).
+import { generateKeyBetween } from "fractional-indexing";
 import type { ErrorCode } from "./api-types";
 import { auth } from "./auth";
 
@@ -20,6 +21,16 @@ export const invalid = (fields: Record<string, string>) =>
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const POSITION = /^[0-9A-Za-z]{1,64}$/; // claves de fractional-indexing
 
+/** ¿Clave que fractional-indexing acepta? La UI la usa para calcular posiciones nuevas. */
+function isOrderKey(key: string) {
+  try {
+    generateKeyBetween(key, null);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Validador mínimo: acumula los campos inválidos y lanza un solo 400 con details.fields. */
 export function check(body: unknown) {
   const b = (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
@@ -32,10 +43,12 @@ export function check(body: unknown) {
   const str = (k: string, min: number, max: number) => {
     const s = b[k];
     if (typeof s !== "string" || s.length < min || s.length > max) fields[k] = `texto de ${min} a ${max} caracteres`;
+    // Postgres no guarda NUL y reemplaza los surrogates sueltos: rechazarlos evita 500 y reintentos no idempotentes.
+    else if (s.includes("\u0000") || !s.isWellFormed()) fields[k] = "texto con caracteres inválidos";
     return s as string;
   };
   const position = (k: string) => {
-    if (typeof b[k] !== "string" || !POSITION.test(b[k] as string)) fields[k] = "posición inválida";
+    if (typeof b[k] !== "string" || !POSITION.test(b[k] as string) || !isOrderKey(b[k] as string)) fields[k] = "posición inválida";
     return b[k] as string;
   };
   const v = {
@@ -88,9 +101,21 @@ export async function readJson(req: Request): Promise<unknown> {
 
 export const json = (data: unknown, status = 200) => Response.json(data, { status });
 
+/** Contra CSRF en las escrituras: el Origin (si el navegador lo manda) debe ser la propia app, y el cuerpo, JSON.
+ * Un formulario de otro sitio solo puede mandar text/plain o form-data sin preflight. */
+function sameOrigin(req: Request) {
+  if (req.method === "GET" || req.method === "HEAD") return;
+  const origin = req.headers.get("origin");
+  const allowed = [new URL(req.url).origin, process.env.BETTER_AUTH_URL && new URL(process.env.BETTER_AUTH_URL).origin];
+  if (origin && !allowed.includes(origin)) throw new ApiErr(403, "forbidden", "Origen no permitido.");
+  const type = req.headers.get("content-type");
+  if (type && !type.startsWith("application/json")) throw new ApiErr(403, "forbidden", "El cuerpo debe ser JSON.");
+}
+
 /** Corre `fn` con el usuario de la sesión; traduce ApiErr y errores inesperados al formato de 00.2. */
 export async function handle(req: Request, fn: (userId: string) => Promise<Response>): Promise<Response> {
   try {
+    sameOrigin(req);
     const session = await auth.api.getSession({ headers: req.headers });
     if (!session) throw new ApiErr(401, "unauthenticated", "Inicia sesión.");
     return await fn(session.user.id);
