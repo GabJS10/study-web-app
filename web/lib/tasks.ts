@@ -125,7 +125,8 @@ export async function update(userId: string, id: string, body: unknown) {
   v.done();
   const set = Object.fromEntries(Object.entries(patch).filter(([, x]) => x !== undefined)) as Partial<Row>;
   return withUser(userId, async (tx) => {
-    const [cur] = await tx.select().from(tasks).where(and(eq(tasks.id, id), alive));
+    // FOR UPDATE: la regla «hora solo con día» se valida contra el valor real aunque haya otro PATCH a la vez.
+    const [cur] = await tx.select().from(tasks).where(and(eq(tasks.id, id), alive)).for("update");
     if (!cur) throw notFound();
     if (!Object.keys(set).length) return toTask(cur); // PATCH {}: sin cambios
     if (set.dueDate === null && set.dueTime === undefined) set.dueTime = null; // quitar el día quita la hora

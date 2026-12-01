@@ -115,8 +115,9 @@ describe("sesiones", () => {
 
   it("fechas inválidas: fin antes del inicio, en el futuro, más de 12 h o no ISO → 400", async () => {
     const u = await usuario();
+    const mismo = hace(5); // una sola lectura del reloj: con dos, un ms de diferencia haría la sesión válida
     for (const extra of [
-      { started_at: hace(5), ended_at: hace(5) },
+      { started_at: mismo, ended_at: mismo },
       { started_at: hace(5), ended_at: hace(10) },
       { started_at: hace(5), ended_at: new Date(Date.now() + 10 * 60_000).toISOString() },
       { started_at: hace(13 * 60), ended_at: hace(5) },

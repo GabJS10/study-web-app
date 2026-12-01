@@ -1,6 +1,6 @@
 // Lógica pura de la agenda (fase 2): días locales, cuadrícula del mes, agrupar por día y posiciones del tablero.
 // Los días son texto "YYYY-MM-DD" (sin zona horaria): nunca se sacan con toISOString(), que usa UTC.
-import { generateKeyBetween } from "fractional-indexing";
+import { generateKeyBetween, generateNKeysBetween } from "fractional-indexing";
 import type { LocalDate } from "./api-types";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -45,11 +45,15 @@ export function groupByDay<T>(items: T[], dayOf: (x: T) => LocalDate | null, max
 }
 
 type Ordered = { id: string; position: string };
-// Comparación por código de carácter, como la columna `position COLLATE "C"`.
-const byPosition = (a: Ordered, b: Ordered) => (a.position < b.position ? -1 : a.position > b.position ? 1 : 0);
+// Comparación por código de carácter, como la columna `position COLLATE "C"`; a igual posición, por id (orden estable).
+export const byPosition = (a: Ordered, b: Ordered) =>
+  a.position < b.position ? -1 : a.position > b.position ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
 /** Posición de `dragged` al soltarla antes de `beforeId` (o al final si es null) en una columna. */
 export function dropInColumn(items: Ordered[], dragged: string, beforeId: string | null): string {
+  // Soltar una tarjeta sobre sí misma no la mueve.
+  const self = beforeId === dragged ? items.find((x) => x.id === dragged) : undefined;
+  if (self) return self.position;
   const others = items.filter((x) => x.id !== dragged).sort(byPosition);
   const i = beforeId === null ? others.length : others.findIndex((x) => x.id === beforeId);
   const hi = i >= 0 && i < others.length ? others[i].position : null;
@@ -58,12 +62,20 @@ export function dropInColumn(items: Ordered[], dragged: string, beforeId: string
   return generateKeyBetween(lo, hi);
 }
 
-/** Alt+↑/↓: nueva posición al mover `id` un lugar (`delta` = -1 o 1); null si ya está en el borde. */
-export function moveInColumn(items: Ordered[], id: string, delta: -1 | 1): string | null {
+/**
+ * Alt+↑/↓: mueve `id` un lugar (`delta` = -1 o 1). Devuelve las posiciones a guardar, o null si ya está en el borde.
+ * Normalmente es una sola; si los vecinos tienen la misma posición no hay clave entre ellos y se renumera la columna.
+ */
+export function moveInColumn(items: Ordered[], id: string, delta: -1 | 1): Ordered[] | null {
   const sorted = [...items].sort(byPosition);
   const i = sorted.findIndex((x) => x.id === id);
   const j = i + delta;
   if (i < 0 || j < 0 || j >= sorted.length) return null;
-  // Subir: soltar antes del de arriba. Bajar: soltar antes del que sigue al de abajo.
-  return dropInColumn(sorted, id, delta === -1 ? sorted[j].id : (sorted[j + 1]?.id ?? null));
+  const order = sorted.filter((x) => x.id !== id);
+  order.splice(j, 0, sorted[i]);
+  const lo = order[j - 1]?.position ?? null;
+  const hi = order[j + 1]?.position ?? null;
+  if (lo === null || hi === null || lo < hi) return [{ id, position: generateKeyBetween(lo, hi) }];
+  const keys = generateNKeysBetween(null, null, order.length);
+  return order.map((x, k) => ({ id: x.id, position: keys[k] }));
 }
