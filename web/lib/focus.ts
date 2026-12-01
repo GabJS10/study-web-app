@@ -4,7 +4,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { focusSessions, focusSettings, pages, sounds, subjects } from "../db/schema";
 import type { CreateFocusSession, FocusPhase, FocusSettings, FocusStats, Sound, SoundMixEntry } from "./api-types";
 import { withUser } from "./db";
-import { ApiErr, check, day, invalid, notFound, realDate } from "./http";
+import { ApiErr, assertTimeZone, check, day, invalid, notFound, realDate } from "./http";
 
 const DEFAULTS: FocusSettings = {
   focus_minutes: 25,
@@ -189,11 +189,9 @@ export async function stats(userId: string, q: { from?: unknown; to?: unknown; t
   else if (from !== null && (to - from) / 86_400_000 + 1 > 366) fields.to = "el rango es de 366 días como máximo";
   if (typeof tz !== "string") fields.tz = "zona horaria IANA, p. ej. America/Bogota";
   if (Object.keys(fields).length) throw invalid(fields);
+  await assertTimeZone(tz);
 
   return withUser(userId, async (tx) => {
-    // La zona la interpreta Postgres: se valida contra sus nombres (Intl acepta "+05:00" y Postgres le invierte el signo).
-    const { rows } = await tx.execute(sql`select 1 from pg_timezone_names where name = ${tz} and name !~ '^[+-]'`);
-    if (!rows.length) throw invalid({ tz: "zona horaria IANA, p. ej. America/Bogota" });
     const localDay = sql`(${focusSessions.startedAt} AT TIME ZONE ${tz})::date`;
     const minutes = sql<number>`round(sum(extract(epoch from ${focusSessions.endedAt} - ${focusSessions.startedAt})) / 60)::int`;
     const where = and(

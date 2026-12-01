@@ -1,7 +1,9 @@
 // Errores, validación y envoltura de los route handlers de /api/v1 (formato de error de Notion 00.2).
+import { sql } from "drizzle-orm";
 import { generateKeyBetween } from "fractional-indexing";
 import type { ErrorCode } from "./api-types";
 import { auth } from "./auth";
+import { db } from "./db";
 
 export class ApiErr extends Error {
   constructor(
@@ -122,6 +124,15 @@ export const isUuid = (s: string) => UUID.test(s);
 export function pathId(id: string) {
   if (!UUID.test(id)) throw notFound();
   return id;
+}
+
+/** Zona horaria IANA que conoce Postgres (Intl acepta "+05:00" y Postgres le invierte el signo); si no, 400 en `field`. */
+export async function assertTimeZone(tz: unknown, field = "tz"): Promise<string> {
+  const ok =
+    typeof tz === "string" &&
+    (await db.execute(sql`select 1 from pg_timezone_names where name = ${tz} and name !~ '^[+-]'`)).rows.length > 0;
+  if (!ok) throw invalid({ [field]: "zona horaria IANA, p. ej. America/Bogota" });
+  return tz as string;
 }
 
 export async function readJson(req: Request): Promise<unknown> {

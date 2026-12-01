@@ -1,0 +1,184 @@
+// Gateway de IA (06): el único punto por donde la app habla con los modelos. Todo pasa por llamarIA()
+// y cada llamada queda en ai_calls (tokens, costo, latencia, primera palabra, estado).
+import { sql } from "drizzle-orm";
+import { aiCalls } from "../db/schema";
+import { db, withUser } from "./db";
+import { ApiErr } from "./http";
+
+const BASE = "https://openrouter.ai/api/v1";
+
+/** Modelos (elegidos en el catálogo de OpenRouter; las evals deciden). El de vectores no se cambia a la ligera: obliga a recalcular todo. */
+export const MODELS = {
+  answer: process.env.AI_MODEL_ANSWER ?? "anthropic/claude-haiku-5.5",
+  answerFallback: process.env.AI_MODEL_ANSWER_FALLBACK ?? "openai/gpt-6-luna",
+  judge: process.env.AI_MODEL_JUDGE ?? "anthropic/claude-sonnet-5.5",
+  embed: "baai/bge-m3",
+} as const;
+
+export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
+type ChatTask = "answer" | "eval_judge";
+
+type Call = {
+  userId: string | null;
+  task: string;
+  model: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  costUsd?: number;
+  latencyMs: number;
+  firstTokenMs?: number | null;
+  status: "ok" | "error" | "fallback";
+  error?: string;
+};
+
+/** Registra la llamada. Sin usuario (evals) va sin app.user_id: la política de ai_calls solo deja así las filas con user_id NULL. */
+async function logCall(c: Call): Promise<string> {
+  const values = {
+    userId: c.userId,
+    task: c.task,
+    provider: "openrouter",
+    model: c.model,
+    inputTokens: c.inputTokens ?? 0,
+    outputTokens: c.outputTokens ?? 0,
+    costUsd: String(c.costUsd ?? 0),
+    latencyMs: Math.round(c.latencyMs),
+    firstTokenMs: c.firstTokenMs == null ? null : Math.round(c.firstTokenMs),
+    status: c.status,
+    error: c.error?.slice(0, 500) ?? null,
+  };
+  const insert = async (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) =>
+    (await tx.insert(aiCalls).values(values).returning({ id: aiCalls.id }))[0].id;
+  return c.userId
+    ? withUser(c.userId, insert)
+    : db.transaction(async (tx) => {
+        await tx.execute(sql`select set_config('app.user_id', '', true)`);
+        return insert(tx);
+      });
+}
+
+function headers() {
+  const key = process.env.OPENROUTER_API_KEY;
+  if (!key) throw new ApiErr(503, "ai_unavailable", "Falta la clave de OpenRouter.");
+  return { Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
+}
+
+const unavailable = () => new ApiErr(503, "ai_unavailable", "El asistente no está disponible en este momento.");
+
+type ChatArgs = { task: ChatTask; userId: string | null; messages: ChatMessage[]; models?: string[]; onToken?: (text: string) => void };
+type EmbedArgs = { task: "embed_query"; userId: string | null; input: string[] };
+export type ChatResult = { text: string; model: string; aiCallId: string };
+export type EmbedResult = { vectors: number[][]; aiCallId: string };
+
+/** Único punto de salida a la IA. Chat (con streaming) para "answer" y "eval_judge"; vectores para "embed_query". */
+export function llamarIA(args: ChatArgs): Promise<ChatResult>;
+export function llamarIA(args: EmbedArgs): Promise<EmbedResult>;
+export function llamarIA(args: ChatArgs | EmbedArgs): Promise<ChatResult | EmbedResult> {
+  return args.task === "embed_query" ? embed(args) : chat(args);
+}
+
+async function embed({ task, userId, input }: EmbedArgs): Promise<EmbedResult> {
+  const t0 = performance.now();
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/embeddings`, { method: "POST", headers: headers(), body: JSON.stringify({ model: MODELS.embed, input }) });
+  } catch (e) {
+    await logCall({ userId, task, model: MODELS.embed, latencyMs: performance.now() - t0, status: "error", error: String(e) });
+    throw unavailable();
+  }
+  const body = (await res.json().catch(() => null)) as {
+    data?: { embedding: number[]; index: number }[];
+    model?: string;
+    usage?: { prompt_tokens?: number; cost?: number };
+    error?: { message?: string };
+  } | null;
+  const latencyMs = performance.now() - t0;
+  if (!res.ok || !body?.data) {
+    await logCall({ userId, task, model: MODELS.embed, latencyMs, status: "error", error: body?.error?.message ?? `HTTP ${res.status}` });
+    throw unavailable();
+  }
+  const aiCallId = await logCall({
+    userId,
+    task,
+    model: body.model ?? MODELS.embed,
+    inputTokens: body.usage?.prompt_tokens,
+    costUsd: body.usage?.cost,
+    latencyMs,
+    status: "ok",
+  });
+  return { vectors: [...body.data].sort((a, b) => a.index - b.index).map((d) => d.embedding), aiCallId };
+}
+
+async function chat({ task, userId, messages, models, onToken }: ChatArgs): Promise<ChatResult> {
+  const list = models ?? (task === "eval_judge" ? [MODELS.judge] : [MODELS.answer, MODELS.answerFallback]);
+  const t0 = performance.now();
+  let first: number | null = null;
+  let text = "";
+  let model = list[0];
+  let usage: { prompt_tokens?: number; completion_tokens?: number; cost?: number } | undefined;
+  const fail = async (error: string) => {
+    await logCall({ userId, task, model, latencyMs: performance.now() - t0, firstTokenMs: first, status: "error", error });
+    throw unavailable();
+  };
+
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/chat/completions`, {
+      method: "POST",
+      headers: headers(),
+      // models: OpenRouter prueba la lista en orden si el primero falla. usage.include: tokens y costo en el último evento.
+      body: JSON.stringify({ model: list[0], models: list, messages, stream: true, usage: { include: true } }),
+    });
+  } catch (e) {
+    return fail(String(e));
+  }
+  if (!res.ok || !res.body) return fail(`HTTP ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`);
+
+  // Streaming SSE de OpenRouter: líneas "data: {...}" y al final "data: [DONE]". Las líneas ": ..." son comentarios.
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += value;
+      let nl: number;
+      while ((nl = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, nl).trim();
+        buffer = buffer.slice(nl + 1);
+        if (!line.startsWith("data:")) continue;
+        const data = line.slice(5).trim();
+        if (data === "[DONE]") continue;
+        const chunk = JSON.parse(data) as {
+          model?: string;
+          error?: { message?: string };
+          choices?: { delta?: { content?: string } }[];
+          usage?: typeof usage;
+        };
+        if (chunk.error) throw new Error(chunk.error.message ?? "error del proveedor");
+        if (chunk.model) model = chunk.model;
+        if (chunk.usage) usage = chunk.usage;
+        const piece = chunk.choices?.[0]?.delta?.content;
+        if (piece) {
+          first ??= performance.now() - t0;
+          text += piece;
+          onToken?.(piece);
+        }
+      }
+    }
+  } catch (e) {
+    return fail((e as Error).message);
+  }
+  const aiCallId = await logCall({
+    userId,
+    task,
+    model,
+    inputTokens: usage?.prompt_tokens,
+    outputTokens: usage?.completion_tokens,
+    costUsd: usage?.cost,
+    latencyMs: performance.now() - t0,
+    firstTokenMs: first,
+    // El id que devuelve OpenRouter puede traer sufijos de versión: se compara por prefijo contra los de respaldo.
+    status: list.slice(1).some((m) => model.startsWith(m)) ? "fallback" : "ok",
+  });
+  return { text, model, aiCallId };
+}
