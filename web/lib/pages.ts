@@ -162,7 +162,7 @@ export async function update(userId: string, id: string, body: unknown) {
       if (!latest) throw notFound();
       throw new ApiErr(409, "version_conflict", "La página cambió desde que la abriste.", { current_version: latest.version });
     }
-    return row;
+    return { version: row.version, updated_at: iso(row.updated_at) };
   });
 }
 

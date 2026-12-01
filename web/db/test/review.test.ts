@@ -121,7 +121,7 @@ describe("validación de entradas", () => {
   it("[R1-4 / R2-6] contenido de menos de 2 MB de JSON que excede el límite de la base → 413, no 500", async () => {
     const u = await usuario();
     const p = await pagina(u, (await materia(u)).id);
-    const content = Array.from({ length: 9000 }, (_, i) => ({
+    const content = Array.from({ length: 7700 }, (_, i) => ({
       id: `b${i}`,
       type: "paragraph",
       props: { textColor: "default", backgroundColor: "default", textAlignment: "left" },
