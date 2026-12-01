@@ -6,7 +6,7 @@ Orden de la tabla «Plan por fases» de Notion. Estado al 30 nov. 2026.
 |---|---|---|---|
 | Sprint 0 | Preparación: repo, entorno local, esquema, login, S3/SQS, evals | ✅ Hecha | [plan-sprint0.md](plan-sprint0.md) |
 | 1 | Editor y páginas | ✅ Hecha | [plan-fase1.md](plan-fase1.md) |
-| 1b | Pomodoro y ruidos de fondo | ⏳ Pendiente | — |
+| 1b | Pomodoro y ruidos de fondo | 📝 Planeada | [plan-fase1b.md](plan-fase1b.md) |
 | 2 | Bases de datos (tareas, exámenes, lecturas) | ⏳ Pendiente | — |
 | 3 | Examen de evals | ⏳ Pendiente (las 20 preguntas ya están en `evals/questions.json`) | — |
 | 4 | RAG con citas | ⏳ Pendiente | — |
