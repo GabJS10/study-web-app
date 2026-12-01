@@ -14,7 +14,7 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
           <Sidebar />
           <main className="flex min-w-0 flex-[999_1_560px] flex-col">
             <div className="flex justify-end px-3.5 pt-2">
-              <Pomodoro />
+              <PomodoroDeLaCuenta />
             </div>
             {children}
           </main>
@@ -28,4 +28,10 @@ async function RequireSession({ children }: { children: React.ReactNode }) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/login");
   return children;
+}
+
+// El pomodoro guarda su estado por cuenta: necesita saber de quién es la sesión.
+async function PomodoroDeLaCuenta() {
+  const session = await auth.api.getSession({ headers: await headers() });
+  return session ? <Pomodoro userId={session.user.id} /> : null;
 }

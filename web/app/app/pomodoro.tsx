@@ -8,8 +8,10 @@ import type { CreateFocusSession, FocusPhase, FocusSettings, FocusStats, Sound, 
 import { SoundEngine } from "@/lib/audio";
 import * as pomo from "@/lib/pomodoro";
 
-const STATE_KEY = "estudio:pomodoro";
-const PENDING_KEY = "estudio:pomodoro:pending";
+// Por cuenta: el pomodoro y las sesiones pendientes de una cuenta no pasan a otra en el mismo navegador.
+const stateKey = (user: string) => `estudio:${user}:pomodoro`;
+const pendingKey = (user: string) => `estudio:${user}:pomodoro:pending`;
+const LEGACY_KEYS = ["estudio:pomodoro", "estudio:pomodoro:pending"]; // sin dueño: de antes de separar por cuenta
 const CHANNEL = "estudio-pomodoro";
 const PAGE_OPEN = "estudio:page-open";
 
@@ -27,6 +29,8 @@ const LIMITS = {
   long_break_minutes: [1, 120, "Descanso largo"],
   cycles_before_long: [1, 12, "Ciclos antes del largo"],
 } as const;
+// Rechazos por los datos (no se arreglan reintentando): validación, inexistente, id en conflicto, demasiado grande.
+const DISCARD = new Set([400, 404, 409, 413]);
 const PHASE: Record<FocusPhase, string> = { focus: "Enfoque", short_break: "Descanso corto", long_break: "Descanso largo" };
 
 // La página abierta, para ligar cada sesión a su materia y página (la publica PageView).
@@ -61,8 +65,12 @@ const clock = (ms: number) => {
 const nowMs = () => Date.now();
 const ymd = (d: Date, tz: string) => d.toLocaleDateString("en-CA", { timeZone: tz }); // YYYY-MM-DD
 
-export function Pomodoro() {
+export function Pomodoro({ userId }: { userId: string }) {
+  const STATE_KEY = stateKey(userId);
+  const PENDING_KEY = pendingKey(userId);
   const [settings, setSettings] = useState<FocusSettings>(DEFAULTS);
+  const [loaded, setLoaded] = useState(false); // hasta tener los ajustes del usuario no se inicia ni se avanza de fase
+  const [drafts, setDrafts] = useState<Partial<Record<keyof typeof LIMITS, string>>>({});
   const [sounds, setSounds] = useState<Sound[]>([]);
   const [state, setState] = useState<pomo.PomoState | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -81,7 +89,7 @@ export function Pomodoro() {
   const save = useCallback((s: pomo.PomoState | null) => {
     write(STATE_KEY, s);
     setState(s);
-  }, []);
+  }, [STATE_KEY]);
 
   // Sesiones pendientes de registrar: se guardan antes de enviarlas para no perderlas sin conexión.
   const flushPending = useCallback(async () => {
@@ -90,10 +98,11 @@ export function Pomodoro() {
     try {
       for (let pending = read<CreateFocusSession[]>(PENDING_KEY, []); pending.length; pending = read(PENDING_KEY, [])) {
         try {
-          await api.createFocusSession(pending[0]);
+          await api.createFocusSession({ ...pending[0], client_now: new Date().toISOString() });
         } catch (e) {
-          // Sin conexión o error del servidor: se reintenta después. Datos rechazados (4xx): no tiene arreglo, se descarta.
-          if (!(e instanceof ApiRequestError) || e.code === "offline" || e.status >= 500) return;
+          // Solo se descarta lo que el servidor rechaza por los datos; lo demás (sin conexión, sesión vencida,
+          // límite de peticiones, error del servidor) se reintenta después.
+          if (!(e instanceof ApiRequestError) || !DISCARD.has(e.status)) return;
           console.error("Sesión de pomodoro rechazada", e);
         }
         write(PENDING_KEY, read<CreateFocusSession[]>(PENDING_KEY, []).filter((s) => s.id !== pending[0].id));
@@ -101,7 +110,7 @@ export function Pomodoro() {
     } finally {
       flushing.current = false;
     }
-  }, []);
+  }, [PENDING_KEY]);
 
   const record = useCallback(
     (s: CreateFocusSession | null) => {
@@ -109,25 +118,41 @@ export function Pomodoro() {
       write(PENDING_KEY, [...read<CreateFocusSession[]>(PENDING_KEY, []).filter((p) => p.id !== s.id), s]);
       flushPending();
     },
-    [flushPending],
+    [flushPending, PENDING_KEY],
   );
 
   // Carga inicial: estado guardado, ajustes y sonidos.
   useEffect(() => {
+    for (const k of LEGACY_KEYS) write(k, null);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setState(read<pomo.PomoState | null>(STATE_KEY, null));
-    api.getFocusSettings().then(setSettings, () => setNotice("No se pudieron cargar tus ajustes del pomodoro."));
+    api.getFocusSettings().then(
+      (s) => {
+        setSettings(s);
+        setLoaded(true);
+      },
+      () => {
+        setNotice("No se pudieron cargar tus ajustes del pomodoro.");
+        setLoaded(true);
+      },
+    );
     api.listSounds().then((r) => setSounds(r.items), () => {});
     flushPending();
     window.addEventListener("online", flushPending);
+    // Otra pestaña cambió el estado (pausa, fase nueva): se sigue el mismo, no uno propio.
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STATE_KEY) setState(read<pomo.PomoState | null>(STATE_KEY, null));
+    };
+    window.addEventListener("storage", onStorage);
     const ch = new BroadcastChannel(CHANNEL);
     channel.current = ch;
     ch.postMessage("ping");
     return () => {
       window.removeEventListener("online", flushPending);
+      window.removeEventListener("storage", onStorage);
       ch.close();
     };
-  }, [flushPending]);
+  }, [flushPending, STATE_KEY]);
 
   // Aviso si hay otro pomodoro corriendo en otra pestaña.
   useEffect(() => {
@@ -141,11 +166,11 @@ export function Pomodoro() {
 
   // El reloj: calcula con la hora de fin; al vencer, registra la fase y pasa a la siguiente.
   useEffect(() => {
-    if (!state || state.pausedAt !== null) return;
+    if (!loaded || !state || state.pausedAt !== null) return;
     const tick = () => {
       const t = Date.now();
       setNow(t);
-      const r = pomo.advance(state, settings, t, v7(), openPage);
+      const r = pomo.advance(state, settings, t, openPage);
       if (!r.finished) return;
       record(r.finished);
       save(r.state);
@@ -156,7 +181,7 @@ export function Pomodoro() {
     tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
-  }, [state, settings, record, save]);
+  }, [loaded, state, settings, record, save]);
 
   // El audio sigue la mezcla, la fase y el «silencio en descansos». Solo después de un gesto.
   const syncAudio = useCallback(() => {
@@ -173,6 +198,7 @@ export function Pomodoro() {
   };
 
   function startPomodoro() {
+    if (!loaded) return;
     gesture();
     if (typeof Notification !== "undefined" && Notification.permission === "default") Notification.requestPermission();
     const t = nowMs();
@@ -188,7 +214,7 @@ export function Pomodoro() {
     if (kind === "pause") save(pomo.pause(state, t));
     if (kind === "resume") save(pomo.resume(state, t));
     if (kind === "skip") {
-      const r = pomo.skip(state, settings, t, v7(), openPage);
+      const r = pomo.skip(state, settings, t, openPage);
       record(r.finished);
       save(r.state);
     }
@@ -262,7 +288,7 @@ export function Pomodoro() {
           <span className="max-w-48 truncate text-xs">{mixNames ? `${label} · ${mixNames}` : label}</span>
         </button>
         {!state ? (
-          <IconButton label="Iniciar pomodoro" onClick={startPomodoro} icon="play" />
+          <IconButton label="Iniciar pomodoro" onClick={startPomodoro} icon="play" disabled={!loaded} />
         ) : state.pausedAt !== null ? (
           <IconButton label="Seguir pomodoro" onClick={() => act("resume")} icon="play" />
         ) : (
@@ -282,7 +308,7 @@ export function Pomodoro() {
             <span className="font-mono text-2xl font-medium">{clock(left)}</span>
           </div>
           <div className="flex flex-wrap gap-2">
-            {!state && <PanelButton onClick={startPomodoro} primary>Iniciar</PanelButton>}
+            {!state && <PanelButton onClick={startPomodoro} primary disabled={!loaded}>Iniciar</PanelButton>}
             {state && state.pausedAt === null && <PanelButton onClick={() => act("pause")}>Pausar</PanelButton>}
             {state && state.pausedAt !== null && <PanelButton onClick={() => act("resume")} primary>Seguir</PanelButton>}
             {state && <PanelButton onClick={() => act("skip")}>Saltar fase</PanelButton>}
@@ -304,11 +330,15 @@ export function Pomodoro() {
                   min={LIMITS[k][0]}
                   max={LIMITS[k][1]}
                   step={1}
-                  value={settings[k]}
+                  // Borrador mientras se escribe: vaciar el campo no lo fuerza a 1 (escribir "30" daba 130).
+                  value={drafts[k] ?? settings[k]}
                   onChange={(e) => {
-                    const v = Math.round(Number(e.target.value));
-                    if (Number.isFinite(v)) change({ [k]: Math.min(LIMITS[k][1], Math.max(LIMITS[k][0], v)) });
+                    const raw = e.target.value;
+                    setDrafts((d) => ({ ...d, [k]: raw }));
+                    const v = Number(raw);
+                    if (raw !== "" && Number.isInteger(v) && v >= LIMITS[k][0] && v <= LIMITS[k][1]) change({ [k]: v });
                   }}
+                  onBlur={() => setDrafts((d) => ({ ...d, [k]: undefined }))}
                   className="rounded-control border border-line bg-sheet px-2 py-1 text-sm text-ink"
                 />
               </label>
@@ -375,9 +405,9 @@ export function Pomodoro() {
   );
 }
 
-function IconButton({ label, onClick, icon }: { label: string; onClick: () => void; icon: "play" | "pause" }) {
+function IconButton({ label, onClick, icon, disabled }: { label: string; onClick: () => void; icon: "play" | "pause"; disabled?: boolean }) {
   return (
-    <button aria-label={label} onClick={onClick} className="flex size-6 items-center justify-center rounded-full bg-focus-solid text-on-accent">
+    <button aria-label={label} onClick={onClick} disabled={disabled} className="flex size-6 items-center justify-center rounded-full bg-focus-solid text-on-accent disabled:opacity-50">
       <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
         {icon === "pause" ? (
           <>
@@ -392,14 +422,15 @@ function IconButton({ label, onClick, icon }: { label: string; onClick: () => vo
   );
 }
 
-function PanelButton({ children, onClick, primary }: { children: React.ReactNode; onClick: () => void; primary?: boolean }) {
+function PanelButton({ children, onClick, primary, disabled }: { children: React.ReactNode; onClick: () => void; primary?: boolean; disabled?: boolean }) {
   return (
     <button
       onClick={onClick}
+      disabled={disabled}
       className={
-        primary
+        (primary
           ? "rounded-control bg-focus-solid px-3 py-1.5 font-medium text-on-accent"
-          : "rounded-control border border-line bg-sheet px-3 py-1.5 text-ink"
+          : "rounded-control border border-line bg-sheet px-3 py-1.5 text-ink") + " disabled:opacity-50"
       }
     >
       {children}

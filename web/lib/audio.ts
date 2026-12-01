@@ -34,6 +34,7 @@ type Voice = { gain: GainNode; source: AudioBufferSourceNode };
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private voices = new Map<SoundId, Voice>();
+  private gen = 0; // sube con cada apply() y stopAll(); invalida las descargas en curso
   private buffers = new Map<SoundId, Promise<AudioBuffer>>();
 
   constructor(private makeContext: () => AudioContext = () => new AudioContext()) {}
@@ -64,6 +65,7 @@ export class SoundEngine {
 
   /** Deja sonando exactamente la mezcla pedida (volumen 0 si `muted`). Llamar tras un gesto del usuario. */
   async apply(mix: SoundMixEntry[], sounds: Sound[], muted: boolean) {
+    const gen = ++this.gen;
     const ctx = this.context();
     if (ctx.state === "suspended") await ctx.resume();
     const wanted = new Map(mix.filter((m) => m.volume > 0).map((m) => [m.sound_id, m.volume]));
@@ -83,7 +85,9 @@ export class SoundEngine {
       const sound = sounds.find((s) => s.id === id);
       if (!sound) continue;
       const buffer = await this.buffer(sound);
-      if (this.voices.has(id)) continue; // otra llamada lo creó mientras se decodificaba
+      // Mientras se descargaba llegó otra mezcla o un stopAll(): manda la llamada más reciente.
+      if (gen !== this.gen) return;
+      if (this.voices.has(id)) continue;
       const gain = ctx.createGain();
       gain.gain.value = target;
       gain.connect(ctx.destination);
@@ -97,6 +101,7 @@ export class SoundEngine {
   }
 
   stopAll() {
+    this.gen++;
     for (const v of this.voices.values()) {
       v.source.stop();
       v.gain.disconnect();
