@@ -12,6 +12,8 @@ export type ErrorCode =
   | "id_conflict" // 409: el ID ya existe con otros datos
   | "invalid_state" // 409
   | "too_large" // 413
+  | "rate_limited" // 429; details: retry_after_seconds, weekly_used, weekly_limit, resets_at
+  | "ai_unavailable" // 503: proveedor de IA caído y sin respaldo
   | "internal_error"; // 500
 
 export type ApiError = {
@@ -167,3 +169,51 @@ export type CreateReading = {
   target_date?: LocalDate | null;
 };
 export type UpdateReading = Partial<Omit<CreateReading, "id">>;
+
+// ---- Documentos (PDF) y asistente con RAG (fases 3 y 4, 00.2) ----
+
+export type DocumentStatus = "uploading" | "processing" | "ready" | "error";
+
+export type Document = {
+  id: Id;
+  subject_id: Id;
+  title: string;
+  file_name: string;
+  bytes: number;
+  page_count: number | null;
+  status: DocumentStatus;
+  error_message: string | null;
+  created_at: string;
+  processed_at: string | null;
+};
+
+/** bytes ≤ 100 MB; sha256 = 64 hex en minúsculas. */
+export type CreateDocumentUpload = { id: Id; subject_id: Id; title: string; file_name: string; bytes: number; sha256: string };
+export type DocumentUpload = { upload_url: string; method: "PUT"; headers: Record<string, string>; expires_at: string };
+
+export type AskScope = { type: "subject" | "page" | "document"; id: Id };
+/** question: 1–4000 caracteres. tz: zona IANA del dispositivo (reinicio semanal del cupo, el lunes a las 00:00). */
+export type AskRequest = { id: Id; scope: AskScope; question: string; tz: string };
+
+export type Citation = { n: number; document_id: Id; page_number: number; chunk_id: Id; quote: string };
+
+export type Quota = { weekly_limit: number; weekly_used: number; resets_at: string };
+
+/** Eventos SSE de POST /assistant/ask (text/event-stream), en este orden: status* → token* → citations → done; o error. */
+export type AskEvent =
+  | { event: "status"; data: { stage: "searching" | "answering" } }
+  | { event: "token"; data: { text: string } }
+  | { event: "citations"; data: { items: Citation[] } }
+  | { event: "done"; data: { message_id: Id; found: boolean; quota: Pick<Quota, "weekly_used" | "weekly_limit"> } }
+  | { event: "error"; data: { code: ErrorCode; message: string } };
+
+export type AssistantMessage = {
+  id: Id;
+  scope_type: AskScope["type"];
+  scope_id: Id;
+  question: string;
+  answer: string | null;
+  found: boolean | null;
+  citations: Citation[];
+  created_at: string;
+};
