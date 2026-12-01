@@ -67,6 +67,10 @@ export function check(body: unknown) {
       if (!Number.isInteger(n) || (n as number) < min || (n as number) > max) fields[k] = `entero de ${min} a ${max}`;
       return n as number;
     },
+    bool(k: string) {
+      if (typeof b[k] !== "boolean") fields[k] = "debe ser true o false";
+      return b[k] as boolean;
+    },
     arrayOpt(k: string) {
       if (!has(k)) return undefined;
       if (!Array.isArray(b[k])) fields[k] = "debe ser una lista";
