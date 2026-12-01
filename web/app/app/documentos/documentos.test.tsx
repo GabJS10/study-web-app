@@ -1,0 +1,65 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Document } from "@/lib/api-types";
+
+const h = vi.hoisted(() => ({
+  api: {
+    listSubjects: vi.fn(),
+    listDocuments: vi.fn(),
+    retryDocument: vi.fn(async () => ({ status: "processing" })),
+    deleteDocument: vi.fn(async () => undefined),
+  },
+}));
+vi.mock("@/lib/api-client", () => ({ api: h.api, uploadDocument: vi.fn() }));
+
+const { Documentos } = await import("./documentos");
+
+const doc = (extra: Partial<Document>): Document => ({
+  id: "d1",
+  subject_id: "s1",
+  title: "Capítulo 4",
+  file_name: "cap4.pdf",
+  bytes: 2 * 1024 * 1024,
+  page_count: null,
+  status: "processing",
+  error_message: null,
+  created_at: "2026-12-01T00:00:00.000Z",
+  processed_at: null,
+  ...extra,
+});
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.clearAllMocks();
+  h.api.listSubjects.mockResolvedValue({ items: [{ id: "s1", name: "Costos" }] });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("documentos", () => {
+  it("mientras procesa consulta cada 3 s hasta que queda listo", async () => {
+    h.api.listDocuments
+      .mockResolvedValueOnce({ items: [doc({})] })
+      .mockResolvedValue({ items: [doc({ status: "ready", page_count: 30, processed_at: "2026-12-01T00:01:00.000Z" })] });
+    render(<Documentos />);
+    expect((await screen.findByRole("status")).textContent).toBe("Procesando");
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    const lista = screen.getByRole("list", { name: "PDFs de la materia" });
+    expect(await within(lista).findByText("Listo")).toBeTruthy();
+    expect(within(lista).getByText(/30 páginas/)).toBeTruthy();
+    const llamadas = h.api.listDocuments.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(6000));
+    expect(h.api.listDocuments.mock.calls.length).toBe(llamadas); // listo: deja de consultar
+  });
+
+  it("un documento con error muestra el motivo y se puede reintentar", async () => {
+    h.api.listDocuments.mockResolvedValue({ items: [doc({ status: "error", error_message: "PDF escaneado: sin texto (el OCR llega después)" })] });
+    render(<Documentos />);
+    expect(await screen.findByText(/PDF escaneado/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    await vi.waitFor(() => expect(h.api.retryDocument).toHaveBeenCalledWith("d1"));
+  });
+});

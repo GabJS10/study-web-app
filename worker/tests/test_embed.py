@@ -1,0 +1,55 @@
+import io
+import json
+import urllib.error
+import urllib.request
+
+import pytest
+
+from worker import embed
+
+
+class _Resp(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def _http(code, headers=None):
+    return urllib.error.HTTPError("u", code, "x", headers or {}, io.BytesIO(b"{}"))
+
+
+def test_429_se_reintenta_con_espera_y_luego_responde(monkeypatch):
+    respuestas = [_http(429, {"Retry-After": "1"}), _http(503), _Resp(json.dumps({"ok": 1}).encode())]
+
+    def urlopen(req, timeout):
+        r = respuestas.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    esperas = []
+    assert embed._pedir(urllib.request.Request("http://x"), dormir=esperas.append) == {"ok": 1}
+    assert esperas == [1.0, 4]  # Retry-After del 429; luego 2**2
+
+
+def test_se_agotan_los_reintentos_y_es_transitorio(monkeypatch):
+    def urlopen(req, timeout):
+        raise _http(429)
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    esperas = []
+    with pytest.raises(embed.Transitorio, match="429"):
+        embed._pedir(urllib.request.Request("http://x"), dormir=esperas.append)
+    assert len(esperas) == embed.REINTENTOS - 1
+
+
+def test_400_no_se_reintenta(monkeypatch):
+    def urlopen(req, timeout):
+        raise _http(400)
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    with pytest.raises(RuntimeError, match="400"):
+        embed._pedir(urllib.request.Request("http://x"), dormir=lambda s: pytest.fail("no debía esperar"))

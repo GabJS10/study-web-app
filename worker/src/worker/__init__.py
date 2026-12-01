@@ -1,16 +1,25 @@
-"""Worker de PDFs. Sprint 0: lee la cola, valida el mensaje y lo borra.
+"""Worker de PDFs: lee la cola, procesa cada documento (texto, fragmentos, vectores) y borra el mensaje.
 
 Un mensaje inválido no se borra: SQS lo reintenta y, tras maxReceiveCount (3), lo mueve a la DLQ.
-La extracción de texto y los vectores llegan en las fases siguientes.
+Un fallo transitorio (red, 5xx, 429) tampoco: vuelve a la cola; al tercer intento el documento queda en error.
 """
 
 import json
+import os
 import logging
 import uuid
 
 import boto3
+from botocore.config import Config
+import psycopg
+
+from .embed import Transitorio, openrouter
+from .proceso import procesar_documento
 
 QUEUE = "pdf-jobs"
+BUCKET = os.environ.get("S3_BUCKET", "study-files")
+VISIBILIDAD_S = 300  # mientras se procesa, el mensaje no vuelve a la cola (un PDF grande tarda más de 30 s)
+REINTENTO_S = 30  # tras un fallo transitorio, el mensaje vuelve antes
 log = logging.getLogger("worker")
 
 
@@ -34,8 +43,9 @@ def validar(body: str) -> dict:
     return {"document_id": doc, "user_id": user, "s3_key": key}
 
 
-def procesar(sqs, queue_url: str) -> int:
-    """Una ronda de long polling. Devuelve cuántos mensajes se borraron."""
+def procesar(sqs, queue_url: str, manejar=None) -> int:
+    """Una ronda de long polling. `manejar(msg)` procesa un mensaje válido (si es None, solo se valida).
+    Devuelve cuántos mensajes se borraron."""
     borrados = 0
     for m in sqs.receive_message(QueueUrl=queue_url, MaxNumberOfMessages=10, WaitTimeSeconds=20).get("Messages", []):
         try:
@@ -43,7 +53,19 @@ def procesar(sqs, queue_url: str) -> int:
         except ValueError as e:
             log.warning("mensaje inválido %s: %s (no se borra; irá a la DLQ)", m["MessageId"], e)
             continue
-        log.info("documento %s de %s listo para procesar (%s)", msg["document_id"], msg["user_id"], msg["s3_key"])
+        if manejar is not None:
+            sqs.change_message_visibility(QueueUrl=queue_url, ReceiptHandle=m["ReceiptHandle"], VisibilityTimeout=VISIBILIDAD_S)
+            try:
+                manejar(msg)
+            except Transitorio as e:
+                log.warning("documento %s: %s (vuelve a la cola en %d s)", msg["document_id"], e, REINTENTO_S)
+                sqs.change_message_visibility(QueueUrl=queue_url, ReceiptHandle=m["ReceiptHandle"], VisibilityTimeout=REINTENTO_S)
+                continue
+            except Exception:
+                log.exception("documento %s: error inesperado (vuelve a la cola)", msg["document_id"])
+                continue
+        else:
+            log.info("documento %s de %s válido (%s)", msg["document_id"], msg["user_id"], msg["s3_key"])
         sqs.delete_message(QueueUrl=queue_url, ReceiptHandle=m["ReceiptHandle"])
         borrados += 1
     return borrados
@@ -52,7 +74,17 @@ def procesar(sqs, queue_url: str) -> int:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     sqs = boto3.client("sqs")
+    # El AWS Emulator no soporta direcciones virtual-hosted: con endpoint local va path-style.
+    path = {"s3": {"addressing_style": "path"}} if os.environ.get("AWS_ENDPOINT_URL") else {}
+    s3 = boto3.client("s3", config=Config(**path))
     url = sqs.get_queue_url(QueueName=QUEUE)["QueueUrl"]
+    leer_pdf = lambda key: s3.get_object(Bucket=BUCKET, Key=key)["Body"].read()  # noqa: E731
+
+    def manejar(msg: dict) -> None:
+        # Una conexión por documento: si Postgres se reinicia, el siguiente mensaje se recupera solo.
+        with psycopg.connect(os.environ["APP_DATABASE_URL"], autocommit=True) as conn:
+            procesar_documento(conn, msg, leer_pdf, openrouter)
+
     log.info("escuchando %s", url)
     while True:
-        procesar(sqs, url)
+        procesar(sqs, url, manejar)

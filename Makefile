@@ -26,6 +26,8 @@ test:
 	  psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U study_app -d $(TEST_DB) < web/db/test/schema.sql
 	@echo "vitest (como study_app sobre $(TEST_DB))"
 	@cd web && $(AWS) APP_DATABASE_URL=$(TEST_APP_URL) pnpm exec vitest run
+	@echo "pytest del worker (sobre $(TEST_DB))"
+	@cd worker && TEST_DB=$(TEST_DB) uv run -q pytest -q
 
 TEST_APP_URL = postgres://study_app:$(APP_DB_PASSWORD)@127.0.0.1:5433/$(TEST_DB)
 
@@ -69,5 +71,6 @@ seed:
 smoke:
 	cd web && $(AWS) pnpm exec tsx scripts/smoke.mts
 
+# APP_DATABASE_URL (study_app, RLS) y OPENROUTER_API_KEY llegan de .env (include + export de arriba).
 worker:
 	cd worker && $(AWS) uv run worker

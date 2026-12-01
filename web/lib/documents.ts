@@ -1,0 +1,151 @@
+// Servicio de documentos PDF (fases 3 y 4, 00.2): subida directa a S3 con enlace firmado (PUT), confirmación que
+// deja el trabajo en la cola de PDFs, estado, lectura con 302, reintento y papelera. El worker de Python procesa.
+import { isDeepStrictEqual } from "node:util";
+import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
+import { and, desc, eq, isNull } from "drizzle-orm";
+import { documents } from "../db/schema";
+import type { Document, DocumentUpload } from "./api-types";
+import { type Tx, withUser } from "./db";
+import { ApiErr, check, invalid, notFound } from "./http";
+import { enviar, PDF_QUEUE } from "./queue";
+import { BUCKET, paraNavegador, s3, urlLectura, urlSubida } from "./storage";
+import { iso } from "./subjects";
+import { assertSubject } from "./tasks";
+
+const MAX_BYTES = 100 * 1024 * 1024; // 00.2: PDF de 100 MB como máximo
+const SHA256 = /^[0-9a-f]{64}$/;
+const PDF = "application/pdf";
+
+type Row = typeof documents.$inferSelect;
+const toDocument = (r: Row): Document => ({
+  id: r.id,
+  subject_id: r.subjectId,
+  title: r.title,
+  file_name: r.fileName,
+  bytes: r.bytes,
+  page_count: r.pageCount,
+  status: r.status,
+  error_message: r.errorMessage,
+  created_at: iso(r.createdAt),
+  processed_at: r.processedAt ? iso(r.processedAt) : null,
+});
+const alive = isNull(documents.deletedAt);
+
+async function aliveDoc(tx: Tx, id: string, lock = false) {
+  const q = tx.select().from(documents).where(and(eq(documents.id, id), alive));
+  const [doc] = await (lock ? q.for("update") : q);
+  if (!doc) throw notFound();
+  return doc;
+}
+
+const message = (d: Row) => ({ document_id: d.id, user_id: d.userId, s3_key: d.s3Key });
+
+export async function createUpload(userId: string, body: unknown): Promise<DocumentUpload> {
+  const v = check(body);
+  const id = v.uuid("id");
+  const subjectId = v.uuid("subject_id");
+  const title = v.str("title", 1, 300);
+  const fileName = v.str("file_name", 1, 255);
+  const bytes = v.int("bytes", 1, Number.MAX_SAFE_INTEGER);
+  const sha256 = (body as Record<string, unknown> | null)?.sha256;
+  v.done();
+  if (typeof sha256 !== "string" || !SHA256.test(sha256)) throw invalid({ sha256: "64 caracteres hexadecimales en minúsculas" });
+  if (bytes > MAX_BYTES) throw new ApiErr(413, "too_large", "El PDF supera los 100 MB.");
+  const s3Key = `pdfs/${userId}/${id.toLowerCase()}.pdf`; // mismo formato que valida el worker
+  await withUser(userId, async (tx) => {
+    await assertSubject(tx, subjectId);
+    const values = { id, userId, subjectId, title, fileName, s3Key, sha256, bytes };
+    const [row] = await tx.insert(documents).values(values).onConflictDoNothing({ target: documents.id }).returning();
+    if (row) return;
+    // Reintento: mismo id con los mismos datos, todavía sin confirmar.
+    const [prev] = await tx.select().from(documents).where(eq(documents.id, id));
+    const same =
+      prev &&
+      prev.status === "uploading" &&
+      isDeepStrictEqual(
+        [prev.subjectId, prev.title, prev.fileName, prev.bytes, prev.sha256],
+        [subjectId, title, fileName, bytes, sha256],
+      );
+    if (!same) throw new ApiErr(409, "id_conflict", "Ese ID ya existe con otros datos.");
+  });
+  return {
+    upload_url: paraNavegador(await urlSubida(s3Key, PDF)),
+    method: "PUT",
+    headers: { "Content-Type": PDF },
+    expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+  };
+}
+
+/** Confirma la subida: comprueba lo que de verdad se subió, pasa a «procesando» y deja el trabajo en la cola. */
+export function complete(userId: string, id: string) {
+  return withUser(userId, async (tx) => {
+    const doc = await aliveDoc(tx, id, true);
+    if (doc.status !== "uploading") throw new ApiErr(409, "invalid_state", "El documento ya se confirmó.");
+    let head;
+    try {
+      head = await s3.send(new HeadObjectCommand({ Bucket: BUCKET, Key: doc.s3Key }));
+    } catch {
+      throw new ApiErr(409, "invalid_state", "El PDF todavía no se subió.");
+    }
+    // La URL firmada no ata tipo ni tamaño: si no cuadra se borra y se rechaza (como las imágenes).
+    const bad =
+      head.ContentType !== PDF
+        ? invalid({ file: "el archivo subido no es un PDF" })
+        : (head.ContentLength ?? Infinity) > Math.min(doc.bytes, MAX_BYTES)
+          ? new ApiErr(413, "too_large", "El PDF subido es más grande de lo declarado o supera los 100 MB.")
+          : null;
+    if (bad) {
+      await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: doc.s3Key }));
+      throw bad;
+    }
+    await tx.update(documents).set({ status: "processing" }).where(eq(documents.id, id));
+    // Dentro de la transacción: si la cola falla, el documento sigue en «subiendo» y se puede confirmar de nuevo.
+    await enviar(PDF_QUEUE, message(doc));
+    return { status: "processing" as const };
+  });
+}
+
+/** Documentos de una materia (ajena → 404), los más nuevos primero. */
+export function list(userId: string, subjectId: string) {
+  return withUser(userId, async (tx) => {
+    await assertSubject(tx, subjectId);
+    const rows = await tx
+      .select()
+      .from(documents)
+      .where(and(eq(documents.subjectId, subjectId), alive))
+      .orderBy(desc(documents.createdAt));
+    return rows.map(toDocument);
+  });
+}
+
+export function get(userId: string, id: string) {
+  return withUser(userId, async (tx) => toDocument(await aliveDoc(tx, id)));
+}
+
+/** Enlace firmado de lectura (vence en 15 min), para responder con 302. */
+export function fileUrl(userId: string, id: string) {
+  return withUser(userId, async (tx) => {
+    const doc = await aliveDoc(tx, id);
+    if (doc.status === "uploading") throw new ApiErr(409, "invalid_state", "El PDF todavía no se subió.");
+    return paraNavegador(await urlLectura(doc.s3Key));
+  });
+}
+
+/** Reintento manual: solo desde «error»; vuelve a «procesando» y a la cola. */
+export function retry(userId: string, id: string) {
+  return withUser(userId, async (tx) => {
+    const doc = await aliveDoc(tx, id, true);
+    if (doc.status !== "error") throw new ApiErr(409, "invalid_state", "Solo se reintenta un documento con error.");
+    await tx.update(documents).set({ status: "processing", errorMessage: null, attempts: 0 }).where(eq(documents.id, id));
+    await enviar(PDF_QUEUE, message(doc));
+    return { status: "processing" as const };
+  });
+}
+
+/** Papelera. */
+export function remove(userId: string, id: string) {
+  return withUser(userId, async (tx) => {
+    await aliveDoc(tx, id);
+    await tx.update(documents).set({ deletedAt: new Date().toISOString() }).where(eq(documents.id, id));
+  });
+}

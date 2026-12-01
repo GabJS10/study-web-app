@@ -7,6 +7,8 @@ import type {
   CreateReading,
   CreateSubject,
   CreateTask,
+  Document,
+  DocumentUpload,
   ErrorCode,
   FocusSettings,
   FocusStats,
@@ -90,6 +92,11 @@ export const api = {
   createReading: (b: CreateReading) => call<Reading>("/readings", "POST", b),
   updateReading: (id: Id, b: UpdateReading) => call<Reading>(`/readings/${id}`, "PATCH", b),
   deleteReading: (id: Id) => call<void>(`/readings/${id}`, "DELETE"),
+
+  listDocuments: (subjectId: Id) => call<List<Document>>(`/subjects/${subjectId}/documents`),
+  getDocument: (id: Id) => call<Document>(`/documents/${id}`),
+  retryDocument: (id: Id) => call<{ status: "processing" }>(`/documents/${id}/retry`, "POST"),
+  deleteDocument: (id: Id) => call<void>(`/documents/${id}`, "DELETE"),
 };
 
 const IMAGE_TYPES: readonly string[] = ["image/png", "image/jpeg", "image/webp", "image/gif"];
@@ -109,3 +116,20 @@ export async function uploadImage(file: File, pageId: Id): Promise<string> {
 /** Aviso para que la barra lateral recargue el árbol tras crear, renombrar o mover páginas. */
 export const PAGES_CHANGED = "estudio:pages-changed";
 export const notifyPagesChanged = () => window.dispatchEvent(new Event(PAGES_CHANGED));
+
+const MAX_PDF_BYTES = 100 * 1024 * 1024;
+
+/** Sube un PDF: huella SHA-256, enlace firmado, PUT directo a S3 y confirmación (queda «procesando»). Devuelve su id. */
+export async function uploadDocument(file: File, subjectId: Id): Promise<Id> {
+  if (file.type !== "application/pdf") throw new Error("Solo se pueden subir archivos PDF.");
+  if (file.size > MAX_PDF_BYTES) throw new Error("El PDF pesa más de 100 MB.");
+  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  const sha256 = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const id = v7();
+  const title = file.name.replace(/\.pdf$/i, "").slice(0, 300) || "Documento";
+  const up = await call<DocumentUpload>("/documents/upload-url", "POST", { id, subject_id: subjectId, title, file_name: file.name.slice(0, 255), bytes: file.size, sha256 });
+  const put = await fetch(up.upload_url, { method: up.method, headers: up.headers, body: file });
+  if (!put.ok) throw new Error(`La subida del PDF falló (${put.status}).`);
+  await call(`/documents/${id}/complete`, "POST");
+  return id;
+}
