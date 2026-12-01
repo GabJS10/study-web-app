@@ -6,6 +6,7 @@ export type Id = string;
 export type ErrorCode =
   | "validation_error" // 400; details.fields dice cuáles
   | "unauthenticated" // 401
+  | "forbidden" // 403: escritura desde otro origen (CSRF) o cuerpo que no es JSON
   | "not_found" // 404: no existe o no es tuyo
   | "version_conflict" // 409; details.current_version
   | "id_conflict" // 409: el ID ya existe con otros datos

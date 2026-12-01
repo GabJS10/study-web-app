@@ -6,14 +6,16 @@ import { withUser } from "./db";
 import { ApiErr, check, notFound } from "./http";
 
 type Row = typeof subjects.$inferSelect;
+// Postgres devuelve "2026-11-30 23:22:13.84+00"; el contrato pide ISO 8601 UTC.
+export const iso = (ts: string) => new Date(ts).toISOString();
 const toSubject = (r: Row): Subject => ({
   id: r.id,
   name: r.name,
   color: r.color,
   icon: r.icon,
   position: r.position,
-  created_at: r.createdAt,
-  updated_at: r.updatedAt,
+  created_at: iso(r.createdAt),
+  updated_at: iso(r.updatedAt),
 });
 const alive = isNull(subjects.deletedAt);
 
@@ -60,12 +62,13 @@ export async function update(userId: string, id: string, body: unknown) {
     position: v.positionOpt(),
   };
   v.done();
+  const set = Object.fromEntries(Object.entries(patch).filter(([, x]) => x !== undefined));
   return withUser(userId, async (tx) => {
-    const [row] = await tx
-      .update(subjects)
-      .set(Object.fromEntries(Object.entries(patch).filter(([, x]) => x !== undefined)))
-      .where(and(eq(subjects.id, id), alive))
-      .returning();
+    const where = and(eq(subjects.id, id), alive);
+    // Sin campos no hay nada que cambiar: se devuelve la materia tal cual (o 404 si no es tuya).
+    const [row] = Object.keys(set).length
+      ? await tx.update(subjects).set(set).where(where).returning()
+      : await tx.select().from(subjects).where(where);
     if (!row) throw notFound();
     return toSubject(row);
   });

@@ -6,6 +6,7 @@ import { pages, subjects } from "../db/schema";
 import type { MovePage, Page, PageSummary } from "./api-types";
 import { type Tx, withUser } from "./db";
 import { ApiErr, check, invalid, notFound } from "./http";
+import { iso } from "./subjects";
 import { plainText as extractText } from "./blocks";
 import { detectLanguage } from "./page-text";
 
@@ -17,7 +18,7 @@ const toSummary = (r: Row): PageSummary => ({
   title: r.title,
   icon: r.icon,
   position: r.position,
-  updated_at: r.updatedAt,
+  updated_at: iso(r.updatedAt),
 });
 const toPage = (r: Row): Page => ({ ...toSummary(r), content: r.content as unknown[], version: r.version });
 const alive = isNull(pages.deletedAt);
