@@ -53,8 +53,12 @@ const AJUSTES: FocusSettings = {
   sound_mix: [],
   mute_on_breaks: false,
 };
+// Claves sin dueño: lo que quedaba de otra cuenta antes de separar por cuenta.
 const STATE_KEY = "estudio:pomodoro";
 const PENDING_KEY = "estudio:pomodoro:pending";
+// Claves de la cuenta u1.
+const STATE_U1 = "estudio:u1:pomodoro";
+const PENDING_U1 = "estudio:u1:pomodoro:pending";
 const sesion = {
   id: "0193f0aa-0000-7000-8000-000000000001",
   phase: "focus",
@@ -87,7 +91,7 @@ describe("ajustes del usuario", () => {
   it("[R3-3] al recargar con un enfoque vencido, el descanso usa los minutos del usuario (2), no 5", async () => {
     const ahora = Date.now();
     localStorage.setItem(
-      STATE_KEY,
+      STATE_U1,
       JSON.stringify({ id: sesion.id, phase: "focus", cycle: 1, startedAt: ahora - 26 * 60_000, endsAt: ahora - 60_000, pausedAt: null, subject_id: null, page_id: null }),
     );
     h.api.getFocusSettings.mockResolvedValue({ ...AJUSTES, short_break_minutes: 2 });
@@ -111,12 +115,12 @@ describe("sesiones pendientes", () => {
     [429, "rate_limited"],
   ] as const)
     it(`[R3-5 / R4-3] un ${status} no borra la sesión pendiente: se conserva para reintentar`, async () => {
-      localStorage.setItem(PENDING_KEY, JSON.stringify([sesion]));
+      localStorage.setItem(PENDING_U1, JSON.stringify([sesion]));
       h.api.createFocusSession.mockRejectedValue(new h.ApiRequestError(status, code));
       render(<PomodoroDe userId="u1" />);
       await waitFor(() => expect(h.api.createFocusSession).toHaveBeenCalled());
       await new Promise((r) => setTimeout(r, 50));
-      expect(JSON.parse(localStorage.getItem(PENDING_KEY) ?? "[]")).toHaveLength(1);
+      expect(JSON.parse(localStorage.getItem(PENDING_U1) ?? "[]")).toHaveLength(1);
     });
 
   it("[R4-4] el pomodoro y las sesiones pendientes de otra cuenta no pasan a la cuenta nueva", async () => {

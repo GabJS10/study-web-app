@@ -14,7 +14,7 @@ describe("pomodoro: duración registrada", () => {
   it("[R3-1 / R4-1] una pausa no cuenta como enfoque: 25 min con 10 de pausa se registran como 25", () => {
     let s = pomo.start(D, 0, "a", CTX);
     s = pomo.resume(pomo.pause(s, 5 * MIN), 15 * MIN);
-    const { finished } = pomo.advance(s, D, s.endsAt, "b", CTX);
+    const { finished } = pomo.advance(s, D, s.endsAt, CTX);
     expect(minutos(finished!)).toBe(25);
   });
 
@@ -28,7 +28,7 @@ describe("pomodoro: duración registrada", () => {
   it("[R3-1] saltar la fase tras una pausa registra solo el tiempo estudiado", () => {
     let s = pomo.start(D, 0, "a", CTX);
     s = pomo.resume(pomo.pause(s, 5 * MIN), 20 * MIN);
-    const { finished } = pomo.skip(s, D, 22 * MIN, "b", CTX);
+    const { finished } = pomo.skip(s, D, 22 * MIN, CTX);
     expect(minutos(finished!)).toBe(7);
   });
 });
@@ -36,8 +36,8 @@ describe("pomodoro: duración registrada", () => {
 describe("pomodoro: varias pestañas", () => {
   it("[R3-2 / R4-2] dos pestañas que avanzan el mismo estado llegan a la misma fase siguiente (mismo id)", () => {
     const s = pomo.start(D, 0, "fase-1", CTX);
-    const pestaña1 = pomo.advance(s, D, s.endsAt, "id-al-azar-1", CTX).state;
-    const pestaña2 = pomo.advance(s, D, s.endsAt + 150, "id-al-azar-2", CTX).state;
+    const pestaña1 = pomo.advance(s, D, s.endsAt, CTX).state;
+    const pestaña2 = pomo.advance(s, D, s.endsAt + 150, CTX).state;
     // Si los ids difieren, cada pestaña registra la fase siguiente por separado y se duplican los minutos.
     expect(pestaña2.id).toBe(pestaña1.id);
   });

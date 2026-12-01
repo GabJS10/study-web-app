@@ -1,5 +1,6 @@
 // Lógica pura del pomodoro (fase 1b). Sin React ni Date.now(): la hora llega como parámetro (ms).
 // El tiempo se calcula con la hora de fin, así no se desvía si la pestaña duerme.
+import { v5 } from "uuid";
 import type { CreateFocusSession, FocusPhase, FocusSettings, Id } from "./api-types";
 
 export type Durations = Pick<FocusSettings, "focus_minutes" | "short_break_minutes" | "long_break_minutes" | "cycles_before_long">;
@@ -18,6 +19,8 @@ export type PomoState = {
 export type Context = { subject_id: Id | null; page_id: Id | null };
 
 const MIN = 60_000;
+// Espacio fijo para derivar el id de la fase siguiente: dos pestañas con el mismo estado llegan al mismo id.
+const NEXT_NS = "6f1c2a4e-5d1b-4c8e-9a43-0b7e2f6d9c51";
 
 export function phaseMs(phase: FocusPhase, d: Durations) {
   const m = phase === "focus" ? d.focus_minutes : phase === "short_break" ? d.short_break_minutes : d.long_break_minutes;
@@ -35,7 +38,8 @@ export function remaining(s: PomoState, now: number) {
 export const pause = (s: PomoState, now: number): PomoState => (s.pausedAt === null ? { ...s, pausedAt: now } : s);
 
 export const resume = (s: PomoState, now: number): PomoState =>
-  s.pausedAt === null ? s : { ...s, endsAt: s.endsAt + (now - s.pausedAt), pausedAt: null };
+  // Se corren inicio y fin: la pausa no cuenta como tiempo de la fase.
+  s.pausedAt === null ? s : { ...s, startedAt: s.startedAt + (now - s.pausedAt), endsAt: s.endsAt + (now - s.pausedAt), pausedAt: null };
 
 function session(s: PomoState, endedAt: number, completed: boolean): CreateFocusSession {
   return {
@@ -50,7 +54,7 @@ function session(s: PomoState, endedAt: number, completed: boolean): CreateFocus
 }
 
 /** La fase que sigue, empezando en `at`. */
-function nextPhase(s: PomoState, d: Durations, at: number, id: Id, ctx: Context): PomoState {
+function nextPhase(s: PomoState, d: Durations, at: number, ctx: Context): PomoState {
   const cycles = Math.max(1, d.cycles_before_long);
   let phase: FocusPhase;
   let cycle = s.cycle;
@@ -59,6 +63,8 @@ function nextPhase(s: PomoState, d: Durations, at: number, id: Id, ctx: Context)
     phase = "focus";
     cycle = s.phase === "long_break" ? 1 : s.cycle + 1;
   }
+  // shortcut: id UUIDv5 (no v7) para que sea determinista; la API acepta cualquier UUID.
+  const id = v5(`${s.id}:siguiente`, NEXT_NS);
   return { id, phase, cycle, startedAt: at, endsAt: at + phaseMs(phase, d), pausedAt: null, ...ctx };
 }
 
@@ -66,15 +72,15 @@ function nextPhase(s: PomoState, d: Durations, at: number, id: Id, ctx: Context)
  * Si la fase terminó, la registra (una sola vez) y pasa a la siguiente, que empieza `now`.
  * Al recargar con una fase vencida hace una sola transición: no inventa sesiones mientras no estabas.
  */
-export function advance(s: PomoState, d: Durations, now: number, id: Id, ctx: Context): { state: PomoState; finished: CreateFocusSession | null } {
+export function advance(s: PomoState, d: Durations, now: number, ctx: Context): { state: PomoState; finished: CreateFocusSession | null } {
   if (s.pausedAt !== null || now < s.endsAt) return { state: s, finished: null };
-  return { state: nextPhase(s, d, now, id, ctx), finished: session(s, s.endsAt, true) };
+  return { state: nextPhase(s, d, now, ctx), finished: session(s, s.endsAt, true) };
 }
 
 /** Saltar: registra la fase como no completada y pasa a la siguiente. */
-export function skip(s: PomoState, d: Durations, now: number, id: Id, ctx: Context) {
+export function skip(s: PomoState, d: Durations, now: number, ctx: Context) {
   const end = Math.min(s.pausedAt ?? now, s.endsAt);
-  return { state: nextPhase(s, d, now, id, ctx), finished: end > s.startedAt ? session(s, end, false) : null };
+  return { state: nextPhase(s, d, now, ctx), finished: end > s.startedAt ? session(s, end, false) : null };
 }
 
 /** Detener: registra lo hecho (si duró algo) y no deja estado. */

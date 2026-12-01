@@ -1,6 +1,6 @@
 // Servicio del pomodoro (fase 1b, 00.2): ajustes, sonidos, sesiones terminadas y estadísticas.
 import { isDeepStrictEqual } from "node:util";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { focusSessions, focusSettings, pages, sounds, subjects } from "../db/schema";
 import type { CreateFocusSession, FocusPhase, FocusSettings, FocusStats, Sound, SoundMixEntry } from "./api-types";
 import { withUser } from "./db";
@@ -15,8 +15,8 @@ const DEFAULTS: FocusSettings = {
   mute_on_breaks: false,
 };
 const PHASES: readonly FocusPhase[] = ["focus", "short_break", "long_break"];
-const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const ISO = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/; // hasta milisegundos
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const CLOCK_SKEW_MS = 5 * 60_000; // tolerancia entre el reloj del dispositivo y el del servidor
 const MAX_SESSION_MS = 12 * 3600_000;
 
@@ -107,9 +107,15 @@ export async function createSession(userId: string, body: unknown): Promise<{ cr
     subject_id: v.uuidOrNull("subject_id") ?? null,
     page_id: v.uuidOrNull("page_id") ?? null,
   };
-  const start = timestamp(input.started_at);
-  const end = timestamp(input.ended_at);
+  // El cliente manda su hora (client_now): si su reloj va adelantado o atrasado, se corrige la sesión.
+  const rawNow = (body as Record<string, unknown> | null)?.client_now;
+  const clientNow = rawNow === undefined ? null : timestamp(rawNow);
+  const skew = clientNow === null ? 0 : Date.now() - clientNow;
+  const shift = (x: number | null) => (x === null ? null : x + skew);
+  const start = shift(timestamp(input.started_at));
+  const end = shift(timestamp(input.ended_at));
   const timeErrors: Record<string, string> = {};
+  if (rawNow !== undefined && clientNow === null) timeErrors.client_now = "fecha ISO 8601 con hora y zona";
   if (start === null) timeErrors.started_at = "fecha ISO 8601 con hora y zona";
   if (end === null) timeErrors.ended_at = "fecha ISO 8601 con hora y zona";
   else if (start !== null && end <= start) timeErrors.ended_at = "debe ser posterior a started_at";
@@ -125,13 +131,17 @@ export async function createSession(userId: string, body: unknown): Promise<{ cr
 
   return withUser(userId, async (tx) => {
     // RLS esconde lo ajeno: si no se ve, es 404.
-    if (input.subject_id) {
-      const [s] = await tx.select({ id: subjects.id }).from(subjects).where(and(eq(subjects.id, input.subject_id), isNull(subjects.deletedAt)));
-      if (!s) throw notFound();
-    }
+    // Lo ajeno no se ve (404). Lo propio que se mandó a la papelera durante la fase no anula la sesión: se guarda sin él.
     if (input.page_id) {
-      const [p] = await tx.select({ id: pages.id }).from(pages).where(and(eq(pages.id, input.page_id), isNull(pages.deletedAt)));
+      const [p] = await tx.select({ subjectId: pages.subjectId, deletedAt: pages.deletedAt }).from(pages).where(eq(pages.id, input.page_id));
       if (!p) throw notFound();
+      if (input.subject_id && p.subjectId !== input.subject_id) throw invalid({ page_id: "la página no es de esa materia" });
+      if (p.deletedAt) input.page_id = null;
+    }
+    if (input.subject_id) {
+      const [s] = await tx.select({ deletedAt: subjects.deletedAt }).from(subjects).where(eq(subjects.id, input.subject_id));
+      if (!s) throw notFound();
+      if (s.deletedAt) input.subject_id = null;
     }
     const values = {
       id: input.id,
@@ -147,12 +157,13 @@ export async function createSession(userId: string, body: unknown): Promise<{ cr
     if (row) return { created: true };
     // Reintento: mismo id, nuestro, con los mismos datos.
     const [prev] = await tx.select().from(focusSessions).where(eq(focusSessions.id, input.id));
+    // Con client_now la corrección varía unos ms entre reintentos: se toleran 60 s.
+    const near = (a: string, b: number) => Math.abs(Date.parse(a) - b) <= (clientNow === null ? 0 : 60_000);
     const same =
       prev &&
-      isDeepStrictEqual(
-        [prev.phase, Date.parse(prev.startedAt), Date.parse(prev.endedAt), prev.completed, prev.subjectId, prev.pageId],
-        [values.phase, start, end, values.completed, values.subjectId, values.pageId],
-      );
+      near(prev.startedAt, start!) &&
+      near(prev.endedAt, end!) &&
+      isDeepStrictEqual([prev.phase, prev.completed, prev.subjectId, prev.pageId], [values.phase, values.completed, values.subjectId, values.pageId]);
     if (!same) throw new ApiErr(409, "id_conflict", "Ese ID ya existe con otros datos.");
     return { created: false };
   });
@@ -160,25 +171,22 @@ export async function createSession(userId: string, body: unknown): Promise<{ cr
 
 /** Milisegundos de una fecha ISO 8601 con hora y zona; null si no lo es. */
 function timestamp(s: unknown): number | null {
-  if (typeof s !== "string" || !ISO.test(s)) return null;
-  const t = Date.parse(s);
+  const m = typeof s === "string" ? ISO.exec(s) : null;
+  if (!m || !realDate(m[1], m[2], m[3]) || +m[4] > 23 || +m[5] > 59 || +m[6] > 59) return null;
+  const t = Date.parse(s as string);
   return Number.isNaN(t) ? null : t;
+}
+
+/** Año 1–9999 (Postgres no tiene año 0) y día que existe en ese mes (rechaza el 30 de febrero). */
+function realDate(y: string, mo: string, d: string) {
+  const dt = new Date(Date.UTC(+y, +mo - 1, +d));
+  return +y >= 1 && dt.getUTCFullYear() === +y && dt.getUTCMonth() === +mo - 1 && dt.getUTCDate() === +d;
 }
 
 /** "YYYY-MM-DD" válido (rechaza 2026-02-30); devuelve los ms UTC de ese día. */
 function day(s: unknown): number | null {
-  if (typeof s !== "string" || !DAY.test(s)) return null;
-  const t = Date.parse(`${s}T00:00:00Z`);
-  return !Number.isNaN(t) && new Date(t).toISOString().startsWith(s) ? t : null;
-}
-
-function validTimeZone(tz: string) {
-  try {
-    new Intl.DateTimeFormat("en", { timeZone: tz });
-    return true;
-  } catch {
-    return false;
-  }
+  const m = typeof s === "string" ? DAY.exec(s) : null;
+  return m && realDate(m[1], m[2], m[3]) ? Date.parse(`${s}T00:00:00Z`) : null;
 }
 
 /** Minutos de enfoque por día (en la zona `tz`) y por materia, entre `from` y `to` incluidos.
@@ -192,10 +200,13 @@ export async function stats(userId: string, q: { from?: unknown; to?: unknown; t
   if (to === null) fields.to = "fecha YYYY-MM-DD";
   else if (from !== null && to < from) fields.to = "debe ser igual o posterior a from";
   else if (from !== null && (to - from) / 86_400_000 + 1 > 366) fields.to = "el rango es de 366 días como máximo";
-  if (typeof tz !== "string" || !validTimeZone(tz)) fields.tz = "zona horaria IANA, p. ej. America/Bogota";
+  if (typeof tz !== "string") fields.tz = "zona horaria IANA, p. ej. America/Bogota";
   if (Object.keys(fields).length) throw invalid(fields);
 
   return withUser(userId, async (tx) => {
+    // La zona la interpreta Postgres: se valida contra sus nombres (Intl acepta "+05:00" y Postgres le invierte el signo).
+    const { rows } = await tx.execute(sql`select 1 from pg_timezone_names where name = ${tz} and name !~ '^[+-]'`);
+    if (!rows.length) throw invalid({ tz: "zona horaria IANA, p. ej. America/Bogota" });
     const localDay = sql`(${focusSessions.startedAt} AT TIME ZONE ${tz})::date`;
     const minutes = sql<number>`round(sum(extract(epoch from ${focusSessions.endedAt} - ${focusSessions.startedAt})) / 60)::int`;
     const where = and(
@@ -208,12 +219,15 @@ export async function stats(userId: string, q: { from?: unknown; to?: unknown; t
       .where(where)
       .groupBy(sql`1`) // por posición: con parámetros, Postgres no ve iguales dos copias de la expresión
       .orderBy(sql`1`);
+    // Una materia en la papelera cuenta junto a las sesiones sin materia.
+    const subjectOrNull = sql<string | null>`case when ${subjects.deletedAt} is null then ${focusSessions.subjectId} end`;
     const bySubject = await tx
-      .select({ subject_id: focusSessions.subjectId, focus_minutes: minutes })
+      .select({ subject_id: subjectOrNull, focus_minutes: minutes })
       .from(focusSessions)
+      .leftJoin(subjects, eq(subjects.id, focusSessions.subjectId))
       .where(where)
-      .groupBy(focusSessions.subjectId)
-      .orderBy(focusSessions.subjectId);
+      .groupBy(sql`1`)
+      .orderBy(sql`1`);
     return { by_day: byDay, by_subject: bySubject };
   });
 }

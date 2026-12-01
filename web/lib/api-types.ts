@@ -93,6 +93,7 @@ export type CreateFocusSession = {
   completed: boolean; // false si se detuvo antes de tiempo
   subject_id?: Id | null;
   page_id?: Id | null;
+  client_now?: string; // hora del dispositivo al enviar: el servidor corrige un reloj adelantado o atrasado
 };
 
 export type FocusStats = {
