@@ -24,3 +24,9 @@ Cosas conocidas que no bloquean, pero que hay que resolver más adelante. Al cer
 - Bajar el candado a la materia (`pages:<subject_id>`). Hay que cuidar el `move` entre materias: tomar los dos candados en orden fijo para no bloquearse.
 - O, en su lugar, impedir los ciclos con un trigger en la base y bloquear con `SELECT … FOR UPDATE` solo las filas involucradas.
 - Mantener los tests de concurrencia de `review.test.ts` ([R1-3], [R2-3]) como garantía.
+
+## 3. El aviso de error de la agenda es genérico (anotado el 1 dic. 2026)
+
+**Qué pasa:** cuando un guardado falla por validación, la agenda (`web/app/app/agenda/agenda.tsx`, el `<p role="alert">`) muestra solo «Datos inválidos.», el `message` genérico de `invalid()` en `web/lib/http.ts`. El detalle llega en la respuesta (`details.fields`, p. ej. `pages_read: "no puede pasar de total_pages"`), pero la interfaz no lo muestra, así que el usuario no sabe qué corregir.
+
+**Qué hacer:** que el aviso muestre los mensajes de `details.fields` (el `ApiRequestError` de `web/lib/api-client.ts` ya los trae en `details`), con el nombre del campo en lenguaje normal («Páginas leídas no puede pasar de las páginas totales»). Conviene hacerlo en un solo lugar para que lo usen también el pomodoro y el editor de páginas.
