@@ -36,7 +36,15 @@ export function dropTarget(pages: PageSummary[], dragged: Id, target: Id, where:
   const sibs = siblingsOf(others, t.parent_page_id);
   const i = sibs.findIndex((p) => p.id === t.id);
   const [lo, hi] = where === "before" ? [sibs[i - 1], sibs[i]] : [sibs[i], sibs[i + 1]];
-  return { parent_page_id: t.parent_page_id, position: generateKeyBetween(lo?.position ?? null, hi?.position ?? null) };
+  const hiPos = hi?.position ?? null;
+  let loPos: string | null = lo?.position ?? null;
+  // Dos hermanas con la misma posición (dos pestañas crearon al final): no hay clave entre ellas,
+  // así que se usa la anterior hermana con posición menor.
+  if (loPos !== null && hiPos !== null && loPos >= hiPos) {
+    const top = hiPos;
+    loPos = sibs.filter((p) => p.position < top).at(-1)?.position ?? null;
+  }
+  return { parent_page_id: t.parent_page_id, position: generateKeyBetween(loPos, hiPos) };
 }
 
 /** Posición para agregar al final de una lista de hermanas (materias o páginas). */
