@@ -8,7 +8,7 @@ import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/TextLayer.css";
 import type { Highlight, HighlightColor, HighlightLabels, HighlightPosition } from "@/lib/api-types";
 import { toPosition } from "@/lib/highlight-geometry";
-import { COLOR_BG } from "@/lib/reader-client";
+import { COLOR_BG } from "@/lib/highlight-colors";
 import { ColorMenu } from "./menus";
 
 // El worker sale del bundle (misma versión que fija react-pdf), sin CDN.

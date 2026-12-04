@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { v7 } from "uuid";
 import { api } from "@/lib/api-client";
 import type { Document, Highlight, HighlightColor, HighlightLabels, HighlightPosition, Id } from "@/lib/api-types";
-import { COLOR_BG, COLORS, DEFAULT_LABELS, reader } from "@/lib/reader-client";
+import { COLOR_BG, COLORS, DEFAULT_LABELS } from "@/lib/highlight-colors";
 import type { Jump } from "./pdf-view";
 
 const PdfView = dynamic(() => import("./pdf-view"), { ssr: false, loading: () => <p className="p-6 text-muted">Cargando PDF…</p> });
@@ -33,7 +33,7 @@ export function Reader({ id, onNote, onLink }: { id: Id; onNote?: (h: Highlight)
   }));
 
   useEffect(() => {
-    Promise.all([api.getDocument(id), reader.listHighlights(id)]).then(
+    Promise.all([api.getDocument(id), api.listHighlights(id)]).then(
       ([d, hs]) => {
         setDoc(d);
         setHighlights(hs.items);
@@ -42,7 +42,7 @@ export function Reader({ id, onNote, onLink }: { id: Id; onNote?: (h: Highlight)
       },
       (e: Error) => setError(e.message),
     );
-    reader.getLabels().then(setLabels, () => {}); // sin significados guardados se ven los de por defecto
+    api.getHighlightLabels().then(setLabels, () => {}); // sin significados guardados se ven los de por defecto
   }, [id]);
 
   const byPage = useMemo(() => {
@@ -64,18 +64,18 @@ export function Reader({ id, onNote, onLink }: { id: Id; onNote?: (h: Highlight)
 
   const onCreate = (position: HighlightPosition, text: string, color: HighlightColor) =>
     run(async () => {
-      const h = await reader.createHighlight({ id: v7(), document_id: id, page_number: position.pageNumber, color, text, position });
+      const h = await api.createHighlight({ id: v7(), document_id: id, page_number: position.pageNumber, color, text, position });
       setHighlights((hs) => [...hs, h]);
       return h;
     });
   const onColor = (h: Highlight, color: HighlightColor) =>
     run(async () => {
-      const n = await reader.updateHighlight(h.id, color);
+      const n = await api.updateHighlight(h.id, { color });
       setHighlights((hs) => hs.map((x) => (x.id === h.id ? n : x)));
     });
   const onDelete = (h: Highlight) =>
     run(async () => {
-      await reader.deleteHighlight(h.id);
+      await api.deleteHighlight(h.id);
       setHighlights((hs) => hs.filter((x) => x.id !== h.id));
     });
   const zoom = (f: number) => setScale((s) => String(Math.min(4, Math.max(0.5, (Number(s) || 1) * f))));
@@ -135,7 +135,7 @@ export function Reader({ id, onNote, onLink }: { id: Id; onNote?: (h: Highlight)
         </div>
         {panel && (
           <aside id="lector-panel" aria-label="Panel del lector" className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-sheet p-3">
-            <Legend labels={labels} onSave={(l) => run(async () => setLabels(await reader.putLabels(l)))} />
+            <Legend labels={labels} onSave={(l) => run(async () => setLabels(await api.putHighlightLabels(l)))} />
             <div role="tablist" aria-label="Contenido del panel" className="flex gap-1">
               {(
                 [

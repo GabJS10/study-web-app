@@ -8,8 +8,15 @@ import type { PdfViewProps } from "./pdf-view";
 
 const h = vi.hoisted(() => ({
   view: null as null | PdfViewProps,
-  api: { getDocument: vi.fn() },
-  reader: { listHighlights: vi.fn(), createHighlight: vi.fn(), updateHighlight: vi.fn(), deleteHighlight: vi.fn(), getLabels: vi.fn(), putLabels: vi.fn() },
+  api: {
+    getDocument: vi.fn(),
+    listHighlights: vi.fn(),
+    createHighlight: vi.fn(),
+    updateHighlight: vi.fn(),
+    deleteHighlight: vi.fn(),
+    getHighlightLabels: vi.fn(),
+    putHighlightLabels: vi.fn(),
+  },
 }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams("page=3") }));
 vi.mock("next/dynamic", () => ({
@@ -19,11 +26,10 @@ vi.mock("next/dynamic", () => ({
   },
 }));
 vi.mock("@/lib/api-client", () => ({ api: h.api, call: vi.fn() }));
-vi.mock("@/lib/reader-client", async (orig) => ({ ...(await orig<typeof import("@/lib/reader-client")>()), reader: h.reader }));
 
 const { Reader } = await import("./reader");
 const { ColorMenu } = await import("./menus");
-const { DEFAULT_LABELS } = await import("@/lib/reader-client");
+const { DEFAULT_LABELS } = await import("@/lib/highlight-colors");
 
 const DOC: Document = {
   id: "0193f0aa-0000-7000-8000-0000000000d1",
@@ -45,14 +51,14 @@ beforeEach(() => {
   saved = [];
   h.view = null;
   h.api.getDocument.mockResolvedValue(DOC);
-  h.reader.listHighlights.mockImplementation(async () => ({ items: [...saved] }));
-  h.reader.getLabels.mockResolvedValue(DEFAULT_LABELS);
-  h.reader.createHighlight.mockImplementation(async (b: Highlight) => {
+  h.api.listHighlights.mockImplementation(async () => ({ items: [...saved] }));
+  h.api.getHighlightLabels.mockResolvedValue(DEFAULT_LABELS);
+  h.api.createHighlight.mockImplementation(async (b: Highlight) => {
     const x = { ...b, created_at: "", updated_at: "" };
     saved.push(x);
     return x;
   });
-  h.reader.putLabels.mockImplementation(async (l: HighlightLabels) => l);
+  h.api.putHighlightLabels.mockImplementation(async (l: HighlightLabels) => l);
 });
 afterEach(cleanup);
 
@@ -64,7 +70,7 @@ describe("lector", () => {
     expect(h.view!.url).toBe(`/api/v1/documents/${DOC.id}/file`);
 
     await h.view!.onCreate(POS, "Costo fijo: no cambia con la producción", "green");
-    expect(h.reader.createHighlight).toHaveBeenCalledWith(expect.objectContaining({ document_id: DOC.id, page_number: 2, color: "green", position: POS }));
+    expect(h.api.createHighlight).toHaveBeenCalledWith(expect.objectContaining({ document_id: DOC.id, page_number: 2, color: "green", position: POS }));
     const panel = screen.getByRole("tabpanel", { name: "Subrayados" });
     await within(panel).findByRole("button", { name: /Fórmula:\s*Costo fijo/ });
     unmount();
@@ -83,7 +89,7 @@ describe("lector", () => {
     const input = screen.getByLabelText("Significado del color Duda");
     fireEvent.change(input, { target: { value: "No entiendo" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
-    await waitFor(() => expect(h.reader.putLabels).toHaveBeenCalledWith({ ...DEFAULT_LABELS, red: "No entiendo" }));
+    await waitFor(() => expect(h.api.putHighlightLabels).toHaveBeenCalledWith({ ...DEFAULT_LABELS, red: "No entiendo" }));
     await screen.findByText("No entiendo");
   });
 

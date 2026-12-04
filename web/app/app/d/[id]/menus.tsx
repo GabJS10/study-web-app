@@ -3,7 +3,7 @@
 // Menús flotantes del lector: al seleccionar texto (subrayar con un color) y al abrir un subrayado (cambiar color,
 // nota, enlazar, papelera). Solo botones: se manejan con Tab/Enter y Escape los cierra (lo hace el visor).
 import type { HighlightColor, HighlightLabels } from "@/lib/api-types";
-import { COLOR_BG, COLORS } from "@/lib/reader-client";
+import { COLOR_BG, COLORS } from "@/lib/highlight-colors";
 
 type Extra = { label: string; onClick: () => void };
 
