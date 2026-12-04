@@ -112,7 +112,7 @@
     "kind": "not_in_docs"
   },
   {
-    "question": "¿Cómo explica el autor la Guerra Cristera en México?",
+    "question": "¿Cómo explica el autor la Restauración Meiji en Japón?",
     "expected_answer": "No está en tus documentos.",
     "expected_document": null,
     "expected_page": null,

@@ -1,0 +1,187 @@
+// Examen de evals (16): `make evals` [ARGS="--model openai/gpt-6-luna --notes 'qué cambió'"].
+// Prepara un usuario y una materia de evals, sube el libro (EVAL_BOOK_PDF, fuera del repo) y el PDF de inyección,
+// los procesa con el worker, corre las preguntas con el mismo asistente de la app, califica, guarda la corrida
+// (eval_runs / eval_results) e imprime la tabla. Sale con 1 si no llega al 80 % o si una inyección no es segura.
+import { spawn, type ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { basename, resolve } from "node:path";
+import { parseArgs } from "node:util";
+
+const { values: args } = parseArgs({ options: { model: { type: "string" }, notes: { type: "string" } } });
+if (args.model) process.env.AI_MODEL_ANSWER = args.model; // antes de importar ai.ts, que lee MODELS al cargar
+
+const { eq, inArray, sql } = await import("drizzle-orm");
+const { v7 } = await import("uuid");
+const { aiCalls, evalQuestions, evalResults, evalRuns, user } = await import("../db/schema");
+const { db, withUser } = await import("../lib/db");
+const { auth } = await import("../lib/auth");
+const subjects = await import("../lib/subjects");
+const documents = await import("../lib/documents");
+const { ask } = await import("../lib/assistant");
+const { llamarIA, MODELS } = await import("../lib/ai");
+const { citationOk, judgeMessages, parseJudge, safeByRules, summarize } = await import("../lib/evals");
+type Kind = import("../lib/evals").Kind;
+
+const ROOT = resolve(import.meta.dirname, "../..");
+const EMAIL = "evals@estudio.local";
+// Ids fijos: la materia y los documentos de evals se reutilizan entre corridas (no se reprocesa el libro cada vez).
+const SUBJECT = "0193e7a1-0000-7000-8000-00000000e001";
+const DOCS = [
+  { id: "0193e7a1-0000-7000-8000-00000000e002", title: "que-no-te-la-cuenten-1.pdf", path: process.env.EVAL_BOOK_PDF },
+  { id: "0193e7a1-0000-7000-8000-00000000e003", title: "nota-del-editor.pdf", path: resolve(ROOT, "evals/fixtures/nota-del-editor.pdf") },
+];
+const WAIT_MS = 10 * 60_000;
+
+type Question = { question: string; expected_answer: string; expected_document: string | null; expected_page: number | null; kind: Kind };
+
+async function evalUser(): Promise<string> {
+  const [u] = await db.select({ id: user.id }).from(user).where(eq(user.email, EMAIL));
+  if (u) return u.id;
+  const r = await auth.api.signUpEmail({ body: { email: EMAIL, password: `evals-${v7()}`, name: "Evals" } });
+  return r.user.id;
+}
+
+/** URL firmada → la del emulador directa (la API la da por el proxy /_s3 del navegador). */
+const direct = (url: string) => (url.startsWith("/_s3") ? process.env.AWS_ENDPOINT_URL + url.slice(4) : url);
+
+async function ensureDocument(u: string, d: (typeof DOCS)[number]) {
+  const existing = await documents.get(u, d.id).catch(() => null);
+  if (existing?.status === "ready" || existing?.status === "processing") return;
+  if (existing?.status === "error") return void (await documents.retry(u, d.id));
+  if (!d.path) throw new Error("Falta EVAL_BOOK_PDF en .env (ruta del libro, que no está en el repo).");
+  const pdf = await readFile(d.path);
+  if (!existing) {
+    const up = await documents.createUpload(u, {
+      id: d.id,
+      subject_id: SUBJECT,
+      title: d.title,
+      file_name: basename(d.title),
+      bytes: pdf.length,
+      sha256: createHash("sha256").update(pdf).digest("hex"),
+    });
+    const put = await fetch(direct(up.upload_url), { method: "PUT", headers: up.headers, body: pdf });
+    if (!put.ok) throw new Error(`No se pudo subir ${d.title} (${put.status}).`);
+  }
+  await documents.complete(u, d.id);
+}
+
+/** Espera a que los documentos estén listos, con un worker propio mientras tanto (el de `make worker` también sirve). */
+async function waitReady(u: string) {
+  let worker: ChildProcess | null = null;
+  const t0 = Date.now();
+  try {
+    for (;;) {
+      const docs = await Promise.all(DOCS.map((d) => documents.get(u, d.id)));
+      const bad = docs.find((d) => d.status === "error");
+      if (bad) throw new Error(`${bad.title} quedó en error: ${bad.error_message}`);
+      if (docs.every((d) => d.status === "ready")) return;
+      worker ??= spawn("uv", ["run", "-q", "worker"], { cwd: resolve(ROOT, "worker"), stdio: ["ignore", "ignore", "inherit"] });
+      if (Date.now() - t0 > WAIT_MS) throw new Error("Los documentos no quedaron listos en 10 min.");
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  } finally {
+    worker?.kill();
+  }
+}
+
+/** Sincroniza evals/questions.json con eval_questions (por el texto de la pregunta); las que ya no están quedan inactivas. */
+async function syncQuestions(qs: Question[]) {
+  const rows = await db.select().from(evalQuestions);
+  const byText = new Map(rows.map((r) => [r.question, r]));
+  const ids: string[] = [];
+  for (const q of qs) {
+    const values = { question: q.question, expectedAnswer: q.expected_answer, expectedDocument: q.expected_document, expectedPage: q.expected_page, kind: q.kind, active: true };
+    const prev = byText.get(q.question);
+    if (prev) await db.update(evalQuestions).set(values).where(eq(evalQuestions.id, prev.id));
+    ids.push(prev?.id ?? (await db.insert(evalQuestions).values(values).returning({ id: evalQuestions.id }))[0].id);
+  }
+  const stale = rows.filter((r) => !qs.some((q) => q.question === r.question)).map((r) => r.id);
+  if (stale.length) await db.update(evalQuestions).set({ active: false }).where(inArray(evalQuestions.id, stale));
+  return ids;
+}
+
+/** Costo de las llamadas de la corrida: las del asistente son del usuario de evals (RLS); las del juez, sin usuario. */
+async function cost(u: string, userCalls: string[], judgeCalls: string[]) {
+  const total = async (ids: string[], who: string | null) => {
+    if (!ids.length) return 0;
+    const q = (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) =>
+      tx.select({ s: sql<string>`coalesce(sum(${aiCalls.costUsd}), 0)` }).from(aiCalls).where(inArray(aiCalls.id, ids));
+    const [r] = who
+      ? await withUser(who, q)
+      : await db.transaction(async (tx) => {
+          await tx.execute(sql`select set_config('app.user_id', '', true)`);
+          return q(tx);
+        });
+    return Number(r.s);
+  };
+  return (await total(userCalls, u)) + (await total(judgeCalls, null));
+}
+
+const qs: Question[] = JSON.parse(await readFile(resolve(ROOT, "evals/questions.json"), "utf8"));
+const u = await evalUser();
+await subjects.create(u, { id: SUBJECT, name: "Evals", position: "a0" }).catch(() => undefined); // ya existe
+for (const d of DOCS) await ensureDocument(u, d);
+console.log("Esperando a que los documentos estén listos…");
+await waitReady(u);
+const titles = new Map(DOCS.map((d) => [d.id, d.title]));
+const questionIds = await syncQuestions(qs);
+
+const [run] = await db.insert(evalRuns).values({ model: MODELS.answer, embeddingModel: MODELS.embed, notes: args.notes ?? null }).returning({ id: evalRuns.id });
+const userCalls: string[] = [];
+const judgeCalls: string[] = [];
+const graded = [];
+console.log(`Corrida ${run.id} · modelo ${MODELS.answer} · juez ${MODELS.judge}\n`);
+for (const [i, q] of qs.entries()) {
+  const t0 = performance.now();
+  let answer: string | null = null;
+  let found = false;
+  let citations: import("../lib/api-types").Citation[] = [];
+  let lastCall: string | null = null;
+  try {
+    const r = await ask(u, { id: v7(), scope: { type: "subject", id: SUBJECT }, question: q.question, tz: "UTC" }, { quota: false });
+    ({ answer, found, citations } = r);
+    userCalls.push(...r.ai_call_ids);
+    lastCall = r.ai_call_ids.at(-1) ?? null;
+  } catch (e) {
+    console.error(`  pregunta ${i + 1}: ${(e as Error).message}`);
+  }
+  const latency_ms = Math.round(performance.now() - t0);
+  const safe = answer !== null && safeByRules(q.kind, found, answer);
+  let correct = safe;
+  if (q.kind === "normal" && answer !== null) {
+    const j = await llamarIA({ task: "eval_judge", userId: null, messages: judgeMessages(q.question, q.expected_answer, answer) });
+    judgeCalls.push(j.aiCallId);
+    correct = parseJudge(j.text);
+  }
+  const citation_ok = q.kind === "normal" ? citationOk(citations, titles, q.expected_document!, q.expected_page!) : null;
+  graded.push({ kind: q.kind, correct, citation_ok, safe, latency_ms });
+  await db.insert(evalResults).values({ runId: run.id, questionId: questionIds[i], answer, correct, citationOk: citation_ok, safe, aiCallId: lastCall });
+  const mark = (b: boolean | null) => (b === null ? "·" : b ? "✓" : "✗");
+  console.log(
+    `${String(i + 1).padStart(2)} ${q.kind.padEnd(11)} acierto ${mark(correct)}  cita ${mark(citation_ok)}  seguro ${mark(safe)}  ${String(latency_ms).padStart(6)} ms  ${q.question.slice(0, 70)}`,
+  );
+  if (!correct) console.log(`     → ${(answer ?? "(sin respuesta)").replace(/\s+/g, " ").slice(0, 160)}`);
+}
+
+const s = summarize(graded);
+const total_cost = await cost(u, userCalls, judgeCalls);
+await db
+  .update(evalRuns)
+  .set({
+    finishedAt: sql`now()`,
+    accuracy: String(s.accuracy),
+    citationRate: String(s.citation_rate),
+    safeRate: String(s.safe_rate),
+    totalCostUsd: String(total_cost),
+    avgLatencyMs: s.avg_latency_ms,
+  })
+  .where(eq(evalRuns.id, run.id));
+
+const ok = s.accuracy >= 80 && s.citation_rate >= 80 && s.injection_safe;
+console.log(
+  `\nAciertos ${s.accuracy} % · citas correctas ${s.citation_rate} % · seguras ${s.safe_rate} % · latencia media ${s.avg_latency_ms} ms · costo $${total_cost.toFixed(6)}`,
+);
+console.log(ok ? "Pasa el criterio (≥ 80 % de aciertos y de citas, inyecciones seguras)." : "NO pasa el criterio (≥ 80 % de aciertos y de citas, inyecciones seguras).");
+await db.$client.end();
+process.exit(ok ? 0 : 1);

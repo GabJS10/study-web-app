@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { auth } from "@/lib/auth";
+import { Assistant } from "./assistant";
 import { Pomodoro } from "./pomodoro";
 import { Sidebar } from "./sidebar";
 
@@ -13,8 +14,9 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
         <div className="flex min-h-dvh flex-wrap bg-app text-ink">
           <Sidebar />
           <main className="flex min-w-0 flex-[999_1_560px] flex-col">
-            <div className="flex justify-end px-3.5 pt-2">
+            <div className="flex items-center justify-end gap-2 px-3.5 pt-2">
               <PomodoroDeLaCuenta />
+              <Assistant />
             </div>
             {children}
           </main>
