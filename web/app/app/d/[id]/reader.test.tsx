@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 // Lector de PDF (fase 5): el visor de pdf.js va simulado (no corre en jsdom); se prueba lo nuestro alrededor.
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Document, Highlight, HighlightLabels } from "@/lib/api-types";
+import type { Document, Highlight, HighlightLabels, Note } from "@/lib/api-types";
 import type { PdfViewProps } from "./pdf-view";
 
 const h = vi.hoisted(() => ({
@@ -16,6 +16,13 @@ const h = vi.hoisted(() => ({
     deleteHighlight: vi.fn(),
     getHighlightLabels: vi.fn(),
     putHighlightLabels: vi.fn(),
+    listNotes: vi.fn(),
+    createNote: vi.fn(),
+    updateNote: vi.fn(),
+    deleteNote: vi.fn(),
+    listBacklinks: vi.fn(),
+    searchMentions: vi.fn(),
+    createLink: vi.fn(),
   },
 }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams("page=3") }));
@@ -59,6 +66,42 @@ beforeEach(() => {
     return x;
   });
   h.api.putHighlightLabels.mockImplementation(async (l: HighlightLabels) => l);
+  h.api.listNotes.mockResolvedValue({ items: [], next_cursor: null });
+  h.api.listBacklinks.mockResolvedValue({ items: [] });
+  h.api.createNote.mockImplementation(async (b: Note) => ({ ...b, subject_id: DOC.subject_id, origin: "user", created_at: "", updated_at: "" }));
+  h.api.createLink.mockImplementation(async (b: object) => ({ ...b, source_block_id: "", broken: false, created_at: "" }));
+});
+
+const HL: Highlight = { id: "0193f0aa-0000-7000-8000-0000000000e1", document_id: DOC.id, page_number: 2, color: "red", text: "Costo fijo", position: POS, created_at: "", updated_at: "" };
+
+describe("notas y enlaces desde un subrayado", () => {
+  it("«Nota» abre un editor anclado al subrayado; la nota se guarda y queda en la lista", async () => {
+    saved = [HL];
+    render(<Reader id={DOC.id} />);
+    await screen.findByTestId("visor");
+    act(() => h.view!.onNote!(HL));
+    fireEvent.change(await screen.findByLabelText("Nueva nota del subrayado"), { target: { value: "Preguntar en clase" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar nota" }));
+    await waitFor(() => expect(h.api.createNote).toHaveBeenCalledWith(expect.objectContaining({ body: "Preguntar en clase", highlight_id: HL.id })));
+    const panel = screen.getByRole("tabpanel", { name: "Subrayados" });
+    await within(panel).findByText("Preguntar en clase");
+  });
+
+  it("«Enlazar a página» busca páginas y crea el enlace desde el subrayado", async () => {
+    saved = [HL];
+    const P = "0193f0aa-0000-7000-8000-0000000000f1";
+    h.api.searchMentions.mockResolvedValue({ items: [{ type: "page", id: P, label: "Costos fijos", snippet: "" }] });
+    render(<Reader id={DOC.id} />);
+    await screen.findByTestId("visor");
+    act(() => h.view!.onLink!(HL));
+    fireEvent.change(await screen.findByLabelText("Buscar página"), { target: { value: "costos" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Costos fijos/ }, { timeout: 2000 }));
+    await waitFor(() =>
+      expect(h.api.createLink).toHaveBeenCalledWith(expect.objectContaining({ source_type: "highlight", source_id: HL.id, target_type: "page", target_id: P })),
+    );
+    expect(h.api.searchMentions).toHaveBeenCalledWith("costos", ["page"]);
+    await screen.findByText(/Enlazado a «Costos fijos»/);
+  });
 });
 afterEach(cleanup);
 

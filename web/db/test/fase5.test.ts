@@ -348,3 +348,21 @@ describe("menú @", () => {
     expect(await settle(links.searchMentions(u, { q: "x", types: "page,otra" }))).toEqual(apiErr(400));
   });
 });
+
+describe("ir al elemento (/app/go)", () => {
+  it("hrefOf: página, documento, subrayado y nota llevan al lugar exacto; ajeno, sin lugar o en la papelera → null", async () => {
+    const u = await usuario();
+    const { s, d, h } = await conSubrayado(u);
+    const { note } = await notes.create(u, { id: id(), body: "Idea", highlight_id: h });
+    const { note: suelta } = await notes.create(u, { id: id(), body: "Suelta", subject_id: s });
+    const p = await pagina(u, s);
+    expect(await links.hrefOf(u, "page", p.id)).toBe(`/app/p/${p.id}`);
+    expect(await links.hrefOf(u, "document", d)).toBe(`/app/d/${d}`);
+    expect(await links.hrefOf(u, "highlight", h)).toBe(`/app/d/${d}?h=${h}`);
+    expect(await links.hrefOf(u, "note", note.id)).toBe(`/app/d/${d}?h=${h}`);
+    expect(await links.hrefOf(u, "note", suelta.id)).toBeNull(); // sin subrayado no hay un lugar al que ir
+    expect(await links.hrefOf(await usuario(), "highlight", h)).toBeNull();
+    await highlights.remove(u, h);
+    expect(await links.hrefOf(u, "highlight", h)).toBeNull();
+  });
+});

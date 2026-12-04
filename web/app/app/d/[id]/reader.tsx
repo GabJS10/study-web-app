@@ -7,15 +7,17 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { v7 } from "uuid";
 import { api } from "@/lib/api-client";
-import type { Document, Highlight, HighlightColor, HighlightLabels, HighlightPosition, Id } from "@/lib/api-types";
+import type { Document, Highlight, HighlightColor, HighlightLabels, HighlightPosition, Id, Note } from "@/lib/api-types";
 import { COLOR_BG, COLORS, DEFAULT_LABELS } from "@/lib/highlight-colors";
+import { References } from "../../references";
 import type { Jump } from "./pdf-view";
+import { LinkPanel, type LinkSource, NotePanel } from "./side";
 
 const PdfView = dynamic(() => import("./pdf-view"), { ssr: false, loading: () => <p className="p-6 text-muted">Cargando PDF…</p> });
 
 const ZOOM_STEP = 1.25;
 
-export function Reader({ id, onNote, onLink }: { id: Id; onNote?: (h: Highlight) => void; onLink?: (h: Highlight) => void }) {
+export function Reader({ id }: { id: Id }) {
   const search = useSearchParams();
   const [doc, setDoc] = useState<Document | null>(null);
   const [highlights, setHighlights] = useState<Highlight[]>([]);
@@ -26,6 +28,9 @@ export function Reader({ id, onNote, onLink }: { id: Id; onNote?: (h: Highlight)
   const [scale, setScale] = useState("page-width");
   const [panel, setPanel] = useState(true);
   const [tab, setTab] = useState<"highlights" | "refs">("highlights");
+  const [notes, setNotes] = useState<Note[]>([]);
+  // Panel abierto desde un subrayado: sus notas o «Enlazar a página».
+  const [side, setSide] = useState<{ kind: "note"; h: Highlight } | { kind: "link"; source: LinkSource } | null>(null);
   const [jump, setJump] = useState<Jump>(() => ({
     page: Number(search.get("page")) || undefined,
     highlightId: search.get("h") ?? undefined,
@@ -37,6 +42,7 @@ export function Reader({ id, onNote, onLink }: { id: Id; onNote?: (h: Highlight)
       ([d, hs]) => {
         setDoc(d);
         setHighlights(hs.items);
+        loadNotes(d.subject_id).then(setNotes, () => {});
         // ?h=: el salto espera a que los subrayados estén cargados.
         setJump((j) => (j.highlightId ? { ...j, n: j.n + 1 } : j));
       },
@@ -44,6 +50,14 @@ export function Reader({ id, onNote, onLink }: { id: Id; onNote?: (h: Highlight)
     );
     api.getHighlightLabels().then(setLabels, () => {}); // sin significados guardados se ven los de por defecto
   }, [id]);
+
+  const notesOf = useMemo(() => {
+    const m = new Map<Id, Note[]>();
+    for (const n of notes) if (n.highlight_id) m.set(n.highlight_id, [...(m.get(n.highlight_id) ?? []), n]);
+    return m;
+  }, [notes]);
+  const onNote = (h: Highlight) => (setPanel(true), setTab("highlights"), setSide({ kind: "note", h }));
+  const onLink = (h: Highlight) => (setPanel(true), setSide({ kind: "link", source: { type: "highlight", id: h.id, label: h.text } }));
 
   const byPage = useMemo(() => {
     const m = new Map<number, Highlight[]>();
@@ -136,6 +150,19 @@ export function Reader({ id, onNote, onLink }: { id: Id; onNote?: (h: Highlight)
         {panel && (
           <aside id="lector-panel" aria-label="Panel del lector" className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-sheet p-3">
             <Legend labels={labels} onSave={(l) => run(async () => setLabels(await api.putHighlightLabels(l)))} />
+            {side?.kind === "note" && (
+              <NotePanel
+                key={side.h.id}
+                highlight={side.h}
+                notes={notesOf.get(side.h.id) ?? []}
+                onSaved={(n) => setNotes((ns) => [...ns.filter((x) => x.id !== n.id), n])}
+                onDeleted={(nid) => setNotes((ns) => ns.filter((x) => x.id !== nid))}
+                onLink={(source) => setSide({ kind: "link", source })}
+                onClose={() => setSide(null)}
+                run={run}
+              />
+            )}
+            {side?.kind === "link" && <LinkPanel key={side.source.id} source={side.source} onClose={() => setSide(null)} run={run} />}
             <div role="tablist" aria-label="Contenido del panel" className="flex gap-1">
               {(
                 [
@@ -157,7 +184,10 @@ export function Reader({ id, onNote, onLink }: { id: Id; onNote?: (h: Highlight)
             </div>
             <div role="tabpanel" aria-label={tab === "highlights" ? "Subrayados" : "Referencias"}>
               {tab === "refs" ? (
-                <p className="text-sm text-muted">Todavía nada enlaza a este documento.</p>
+                <References
+                  targets={[{ type: "document", id }, ...highlights.map((h) => ({ type: "highlight" as const, id: h.id }))]}
+                  empty="Todavía nada enlaza a este documento ni a sus subrayados."
+                />
               ) : byPage.length ? (
                 byPage.map(([n, hs]) => (
                   <section key={n} aria-label={`Página ${n}`} className="mb-3">
@@ -176,6 +206,17 @@ export function Reader({ id, onNote, onLink }: { id: Id; onNote?: (h: Highlight)
                               {h.text}
                             </span>
                           </button>
+                          {(notesOf.get(h.id) ?? []).map((n) => (
+                            <button
+                              key={n.id}
+                              type="button"
+                              onClick={() => onNote(h)}
+                              className="ml-5 block w-[calc(100%-1.25rem)] rounded-control border-l-2 border-line px-2 py-1 text-left text-xs whitespace-pre-line text-ink-2 hover:bg-app focus-visible:outline-2 focus-visible:outline-accent"
+                            >
+                              <span className="sr-only">Nota: </span>
+                              {n.body}
+                            </button>
+                          ))}
                         </li>
                       ))}
                     </ul>
@@ -245,4 +286,16 @@ function Legend({ labels, onSave }: { labels: HighlightLabels; onSave: (l: Highl
       </div>
     </form>
   );
+}
+
+/** Notas de la materia (todas las páginas de la lista); el lector las agrupa por subrayado. */
+async function loadNotes(subjectId: Id) {
+  const out: Note[] = [];
+  let cursor: string | undefined;
+  do {
+    const r = await api.listNotes({ subject_id: subjectId }, cursor);
+    out.push(...r.items);
+    cursor = r.next_cursor ?? undefined;
+  } while (cursor);
+  return out;
 }

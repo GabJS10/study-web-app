@@ -1,6 +1,13 @@
 "use client";
 
-import { BlockNoteSchema, createCodeBlockSpec, defaultBlockSpecs, filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from "@blocknote/core";
+import {
+  BlockNoteSchema,
+  createCodeBlockSpec,
+  defaultBlockSpecs,
+  defaultInlineContentSpecs,
+  filterSuggestionItems,
+  insertOrUpdateBlockForSlashMenu,
+} from "@blocknote/core";
 import { es } from "@blocknote/core/locales";
 import { BlockNoteView } from "@blocknote/ariakit";
 import { getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote } from "@blocknote/react";
@@ -9,9 +16,10 @@ import "@blocknote/ariakit/style.css";
 import "katex/dist/katex.min.css";
 import "./editor.css";
 import { useSyncExternalStore } from "react";
-import { uploadImage } from "@/lib/api-client";
+import { api, uploadImage } from "@/lib/api-client";
 import type { PageContent } from "@/lib/api-types";
 import { FormulaBlock, MermaidBlock } from "./blocks";
+import { Mention, mentionItems } from "./mention";
 
 const schema = BlockNoteSchema.create({
   blockSpecs: {
@@ -20,6 +28,7 @@ const schema = BlockNoteSchema.create({
     mermaid: MermaidBlock(),
     formula: FormulaBlock(),
   },
+  inlineContentSpecs: { ...defaultInlineContentSpecs, mention: Mention },
 });
 
 function subscribeTheme(cb: () => void) {
@@ -83,6 +92,17 @@ export default function Editor(props: { pageId: string; initialContent: PageCont
             query,
           )
         }
+      />
+      {/* `[[` no: BlockNote solo abre un menú con un carácter (triggerCharacter). */}
+      <SuggestionMenuController
+        triggerCharacter="@"
+        getItems={async (query) => {
+          if (!query.trim()) return [];
+          const r = await api.searchMentions(query.trim().slice(0, 100)).catch(() => ({ items: [] }));
+          return mentionItems(r.items, (m) =>
+            editor.insertInlineContent([{ type: "mention", props: { type: m.type, id: m.id, label: m.label } }, " "]),
+          );
+        }}
       />
     </BlockNoteView>
   );
