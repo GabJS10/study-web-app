@@ -217,3 +217,72 @@ export type AssistantMessage = {
   citations: Citation[];
   created_at: string;
 };
+
+// ---- Lector de PDF: subrayados, notas, enlaces y backlinks (fase 5, 00.2) ----
+
+export type HighlightColor = "yellow" | "green" | "blue" | "red" | "purple";
+
+/** Rectángulo en coordenadas normalizadas a la página (0..1); width = height = 1. Formato de react-pdf-highlighter. */
+export type HighlightRect = { x1: number; y1: number; x2: number; y2: number; width: number; height: number; pageNumber: number };
+/** Máx. 200 rectángulos; números finitos entre 0 y 1. */
+export type HighlightPosition = { boundingRect: HighlightRect; rects: HighlightRect[]; pageNumber: number };
+
+export type Highlight = {
+  id: Id;
+  document_id: Id;
+  page_number: number; // 1..page_count
+  color: HighlightColor;
+  text: string; // 1–10.000
+  position: HighlightPosition;
+  created_at: string;
+  updated_at: string;
+};
+export type CreateHighlight = { id: Id; document_id: Id; page_number: number; color: HighlightColor; text: string; position: HighlightPosition };
+export type UpdateHighlight = { color: HighlightColor };
+
+/** Significado de cada color, editable por el usuario (1–40 caracteres cada uno). Por defecto: definición, fórmula, ejemplo, duda, importante. */
+export type HighlightLabels = Record<HighlightColor, string>;
+
+export type Note = {
+  id: Id;
+  subject_id: Id | null;
+  highlight_id: Id | null;
+  body: string; // 1–20.000, texto plano
+  origin: "user" | "ai";
+  created_at: string;
+  updated_at: string;
+};
+/** highlight_id o subject_id (con solo highlight_id, la materia sale del documento). */
+export type CreateNote = { id: Id; body: string; highlight_id?: Id | null; subject_id?: Id | null };
+export type UpdateNote = { body: string };
+
+export type EntityType = "page" | "note" | "highlight" | "document";
+
+export type Link = {
+  id: Id;
+  source_type: EntityType;
+  source_id: Id;
+  source_block_id: string; // id del bloque de BlockNote; "" = el elemento completo
+  target_type: EntityType;
+  target_id: Id;
+  broken: boolean;
+  created_at: string;
+};
+/** Solo enlaces fuera del editor: source_type "highlight" o "note" (los de una página salen de su contenido). */
+export type CreateLink = { id: Id; source_type: "highlight" | "note"; source_id: Id; target_type: EntityType; target_id: Id };
+
+export type Backlink = {
+  link_id: Id;
+  source_type: EntityType;
+  source_id: Id;
+  source_title: string;
+  source_block_id: string;
+  snippet: string;
+  broken: boolean;
+};
+
+/** Resultado del menú @ (GET /mentions/search?q=&types=). */
+export type MentionResult = { type: EntityType; id: Id; label: string; snippet: string };
+
+/** Inline content "mention" de BlockNote: lo lee el servidor al guardar para mantener `links`. */
+export type MentionProps = { type: EntityType; id: Id; label: string };
