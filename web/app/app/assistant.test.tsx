@@ -57,7 +57,7 @@ describe("panel del asistente", () => {
     s.push("done", { message_id: "m1", found: true, quota: { weekly_used: 37, weekly_limit: 500 } });
     s.end();
     const cita = await screen.findByRole("link", { name: /\[1\] Libro de costos · p\. 12/ });
-    expect(cita.getAttribute("href")).toBe(`/api/v1/documents/${DOC.id}/file#page=12`);
+    expect(cita.getAttribute("href")).toBe(`/app/d/${DOC.id}?page=12`);
     expect(screen.getByRole("log").textContent).toContain("Es el nivel de ventas sin pérdidas [1].");
     expect(await screen.findByText(/37 de 500/)).toBeTruthy();
   });
