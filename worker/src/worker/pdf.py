@@ -16,7 +16,8 @@ class PdfSinTexto(Exception):
 
 def paginas(pdf: bytes) -> list[str]:
     """Texto de cada página (índice 0 = página 1). Lanza PdfSinTexto si ninguna tiene texto."""
-    textos = [p.extract_text() or "" for p in PdfReader(io.BytesIO(pdf)).pages]
+    # Postgres no guarda NUL ni surrogates sueltos, y pypdf puede devolverlos en PDF reales.
+    textos = [(p.extract_text() or "").replace("\x00", "").encode("utf-8", "replace").decode() for p in PdfReader(io.BytesIO(pdf)).pages]
     if not any(t.strip() for t in textos):
         raise PdfSinTexto("PDF escaneado: sin texto (el OCR llega después)")
     return textos

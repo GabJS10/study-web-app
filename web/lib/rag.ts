@@ -23,7 +23,7 @@ export type Fragment = {
 };
 
 /** Filtro SQL sobre `d` (documents) para el alcance pedido; 404 si la materia, la página o el documento no son del estudiante. */
-async function scopeFilter(tx: Tx, scope: AskScope): Promise<SQL> {
+export async function scopeFilter(tx: Tx, scope: AskScope): Promise<SQL> {
   if (scope.type === "document") {
     const { rows } = await tx.execute(sql`select 1 from documents where id = ${scope.id} and deleted_at is null`);
     if (!rows.length) throw notFound();

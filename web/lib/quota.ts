@@ -118,24 +118,38 @@ async function redis(): Promise<Redis | null> {
   return c;
 }
 
+// La zona de la semana se fija con la primera pregunta: si se tomara la que manda cada pregunta, rotar `tz` abriría
+// un contador nuevo por zona y saltaría el límite. shortcut: quien se muda de zona sigue con la primera; agregar un
+// cambio de zona explícito (con espera) si alguien lo pide.
+const memTz = new Map<string, string>();
+const tzKey = (userId: string) => `rl:${userId}:tz`;
+
 async function count(userId: string, tz: string, now: number, peek: boolean) {
-  const { start, end } = weekWindow(now, tz);
-  const minKey = `rl:${userId}:min`;
-  const weekKey = `rl:${userId}:${start}`;
-  const ttl = end - now + DAY_MS; // un día de margen por si la zona del cliente cambia
+  const run = async (zone: string, counter: Counter) => {
+    const { start, end } = weekWindow(now, zone);
+    const ttl = end - now + DAY_MS;
+    const r = await counter(`rl:${userId}:min`, `rl:${userId}:${start}`, now, ttl, peek);
+    return { allowed: r[0] === 1, waitMs: r[1], used: r[2], resetsAt: new Date(end).toISOString() };
+  };
+  const memory = () => {
+    if (!peek && !memTz.has(userId)) memTz.set(userId, tz);
+    return run(memTz.get(userId) ?? tz, memoryCounter);
+  };
   const c = await redis();
-  let r: [number, number, number];
+  if (!c) return memory();
   try {
-    r = c
-      ? ((await c.eval(SCRIPT, {
-          keys: [minKey, weekKey],
-          arguments: [String(now), String(PER_MINUTE), String(REFILL_PER_MS), String(WEEKLY_LIMIT), String(ttl), peek ? "1" : "0"],
-        })) as [number, number, number])
-      : await memoryCounter(minKey, weekKey, now, ttl, peek);
+    // Solo una pregunta fija la zona; mirar el cupo (peek) no la elige.
+    if (!peek) await c.set(tzKey(userId), tz, { NX: true });
+    const zone = (await c.get(tzKey(userId))) ?? tz;
+    return await run(zone, (minKey, weekKey, n, ttl, pk) =>
+      c.eval(SCRIPT, {
+        keys: [minKey, weekKey],
+        arguments: [String(n), String(PER_MINUTE), String(REFILL_PER_MS), String(WEEKLY_LIMIT), String(ttl), pk ? "1" : "0"],
+      }) as Promise<[number, number, number]>,
+    );
   } catch {
-    r = await memoryCounter(minKey, weekKey, now, ttl, peek);
+    return memory();
   }
-  return { allowed: r[0] === 1, waitMs: r[1], used: r[2], resetsAt: new Date(end).toISOString() };
 }
 
 /** Gasta una pregunta o lanza 429 rate_limited con lo que necesita la interfaz para avisar. */

@@ -14,6 +14,7 @@ export const MODELS = {
   judge: process.env.AI_MODEL_JUDGE ?? "anthropic/claude-sonnet-5.5",
   embed: "baai/bge-m3",
 } as const;
+const EMBED_DIM = 1024; // halfvec(1024) en chunks
 
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 type ChatTask = "answer" | "eval_judge";
@@ -64,7 +65,14 @@ function headers() {
 
 const unavailable = () => new ApiErr(503, "ai_unavailable", "El asistente no está disponible en este momento.");
 
-type ChatArgs = { task: ChatTask; userId: string | null; messages: ChatMessage[]; models?: string[]; onToken?: (text: string) => void };
+type ChatArgs = {
+  task: ChatTask;
+  userId: string | null;
+  messages: ChatMessage[];
+  models?: string[];
+  onToken?: (text: string) => void;
+  signal?: AbortSignal; // el cliente se fue: se corta la llamada al proveedor
+};
 type EmbedArgs = { task: "embed_query"; userId: string | null; input: string[] };
 export type ChatResult = { text: string; model: string; aiCallId: string };
 export type EmbedResult = { vectors: number[][]; aiCallId: string };
@@ -92,8 +100,10 @@ async function embed({ task, userId, input }: EmbedArgs): Promise<EmbedResult> {
     error?: { message?: string };
   } | null;
   const latencyMs = performance.now() - t0;
-  if (!res.ok || !body?.data) {
-    await logCall({ userId, task, model: MODELS.embed, latencyMs, status: "error", error: body?.error?.message ?? `HTTP ${res.status}` });
+  const badDim = body?.data?.some((d) => d.embedding?.length !== EMBED_DIM);
+  if (!res.ok || !body?.data || badDim) {
+    const error = badDim ? `vector de dimensión distinta de ${EMBED_DIM}` : (body?.error?.message ?? `HTTP ${res.status}`);
+    await logCall({ userId, task, model: MODELS.embed, latencyMs, status: "error", error, inputTokens: body?.usage?.prompt_tokens, costUsd: body?.usage?.cost });
     throw unavailable();
   }
   const aiCallId = await logCall({
@@ -108,15 +118,31 @@ async function embed({ task, userId, input }: EmbedArgs): Promise<EmbedResult> {
   return { vectors: [...body.data].sort((a, b) => a.index - b.index).map((d) => d.embedding), aiCallId };
 }
 
-async function chat({ task, userId, messages, models, onToken }: ChatArgs): Promise<ChatResult> {
+async function chat({ task, userId, messages, models, onToken, signal }: ChatArgs): Promise<ChatResult> {
   const list = models ?? (task === "eval_judge" ? [MODELS.judge] : [MODELS.answer, MODELS.answerFallback]);
   const t0 = performance.now();
   let first: number | null = null;
   let text = "";
   let model = list[0];
   let usage: { prompt_tokens?: number; completion_tokens?: number; cost?: number } | undefined;
+  const abort = new AbortController();
+  if (signal?.aborted) abort.abort();
+  signal?.addEventListener("abort", () => abort.abort(), { once: true });
+  // Con lo que se sepa del uso: si el stream se cortó a mitad, los tokens que llegaron ya se cobraron.
   const fail = async (error: string) => {
-    await logCall({ userId, task, model, latencyMs: performance.now() - t0, firstTokenMs: first, status: "error", error });
+    abort.abort();
+    await logCall({
+      userId,
+      task,
+      model,
+      inputTokens: usage?.prompt_tokens,
+      outputTokens: usage?.completion_tokens,
+      costUsd: usage?.cost,
+      latencyMs: performance.now() - t0,
+      firstTokenMs: first,
+      status: "error",
+      error,
+    });
     throw unavailable();
   };
 
@@ -127,6 +153,7 @@ async function chat({ task, userId, messages, models, onToken }: ChatArgs): Prom
       headers: headers(),
       // models: OpenRouter prueba la lista en orden si el primero falla. usage.include: tokens y costo en el último evento.
       body: JSON.stringify({ model: list[0], models: list, messages, stream: true, usage: { include: true } }),
+      signal: abort.signal,
     });
   } catch (e) {
     return fail(String(e));
@@ -136,6 +163,7 @@ async function chat({ task, userId, messages, models, onToken }: ChatArgs): Prom
   // Streaming SSE de OpenRouter: líneas "data: {...}" y al final "data: [DONE]". Las líneas ": ..." son comentarios.
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
+  let finished = false;
   try {
     for (;;) {
       const { done, value } = await reader.read();
@@ -147,7 +175,10 @@ async function chat({ task, userId, messages, models, onToken }: ChatArgs): Prom
         buffer = buffer.slice(nl + 1);
         if (!line.startsWith("data:")) continue;
         const data = line.slice(5).trim();
-        if (data === "[DONE]") continue;
+        if (data === "[DONE]") {
+          finished = true;
+          continue;
+        }
         const chunk = JSON.parse(data) as {
           model?: string;
           error?: { message?: string };
@@ -168,6 +199,8 @@ async function chat({ task, userId, messages, models, onToken }: ChatArgs): Prom
   } catch (e) {
     return fail((e as Error).message);
   }
+  // Sin [DONE] la respuesta quedó truncada: no se guarda como completa.
+  if (!finished) return fail("el stream se cortó antes de terminar");
   const aiCallId = await logCall({
     userId,
     task,

@@ -2,8 +2,7 @@
 // OpenRouter va simulado (fetch); los documentos y fragmentos son sintéticos, con vectores deterministas.
 import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
-import { createClient } from "redis";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { POST as askRoute } from "../../app/api/v1/assistant/ask/route";
 import type { AskEvent, AskScope } from "../../lib/api-types";
 import { ask, NOT_FOUND, prepareAsk, runAsk } from "../../lib/assistant";
@@ -15,25 +14,20 @@ import { search } from "../../lib/rag";
 import * as subjects from "../../lib/subjects";
 import { aiCalls, chunks, documents } from "../schema";
 
-const REDIS_TEST = "redis://127.0.0.1:6379/14"; // base aparte para no tocar los contadores de desarrollo
+// Base aparte para no tocar los contadores de desarrollo. Sin flushDb: las claves son de usuarios nuevos en cada
+// prueba y caducan solas, y vaciar la base pisaba los contadores de otro `make test` corriendo en paralelo.
+const REDIS_TEST = "redis://127.0.0.1:6379/14";
 process.env.REDIS_URL = REDIS_TEST;
 process.env.OPENROUTER_API_KEY ??= "clave-de-prueba";
 
 const id = () => randomUUID();
 const realFetch = globalThis.fetch;
-const redis = createClient({ url: REDIS_TEST });
 
-beforeAll(async () => {
-  await redis.connect();
-  await redis.flushDb();
-});
 afterEach(() => {
   globalThis.fetch = realFetch;
   process.env.REDIS_URL = REDIS_TEST;
 });
 afterAll(async () => {
-  await redis.flushDb();
-  await redis.quit();
   await db.$client.end();
 });
 
@@ -203,7 +197,7 @@ describe("asistente", () => {
     expect(byTask.embed_query).toMatchObject({ model: "baai/bge-m3", inputTokens: 7, status: "ok" });
   });
 
-  it("si el proveedor falla a mitad, llega `event: error`, se guarda el mensaje sin respuesta y queda el error en ai_calls", async () => {
+  it("si el proveedor falla a mitad, llega `event: error`, se suelta la reserva del mensaje (el reintento vuelve a intentar) y queda el error en ai_calls", async () => {
     const res = await auth.api.signUpEmail({
       body: { email: `${id()}@test.local`, password: "contraseña-de-prueba-123", name: "Prueba" },
       asResponse: true,
@@ -230,8 +224,8 @@ describe("asistente", () => {
     expect(kinds.at(-1)).toBe("error");
     expect(text).toMatch(/"code":"ai_unavailable"/);
     const { assistantMessages } = await import("../schema");
-    const [saved] = await withUser(user.id, (tx) => tx.select().from(assistantMessages).where(eq(assistantMessages.id, body.id)));
-    expect(saved).toMatchObject({ answer: null, found: null });
+    const saved = await withUser(user.id, (tx) => tx.select().from(assistantMessages).where(eq(assistantMessages.id, body.id)));
+    expect(saved).toEqual([]);
     const calls = await withUser(user.id, (tx) => tx.select().from(aiCalls).where(eq(aiCalls.task, "answer")));
     expect(calls.map((c) => c.status)).toEqual(["error"]);
   });
