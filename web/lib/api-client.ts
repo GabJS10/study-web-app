@@ -6,6 +6,10 @@ import type {
   AskRequest,
   AskScope,
   AssistantMessage,
+  Backlink,
+  CreateHighlight,
+  CreateLink,
+  CreateNote,
   CreateFocusSession,
   CreatePage,
   CreateReading,
@@ -13,15 +17,21 @@ import type {
   CreateTask,
   Document,
   DocumentUpload,
+  EntityType,
   ErrorCode,
   FocusSettings,
   FocusStats,
+  Highlight,
+  HighlightLabels,
   Id,
   ImageComplete,
   ImageMime,
   ImageUpload,
+  Link,
   List,
+  MentionResult,
   MovePage,
+  Note,
   Page,
   PageSummary,
   Quota,
@@ -29,6 +39,8 @@ import type {
   Sound,
   Subject,
   Task,
+  UpdateHighlight,
+  UpdateNote,
   UpdatePage,
   UpdatePageResult,
   UpdateReading,
@@ -106,6 +118,26 @@ export const api = {
   getDocument: (id: Id) => call<Document>(`/documents/${id}`),
   retryDocument: (id: Id) => call<{ status: "processing" }>(`/documents/${id}/retry`, "POST"),
   deleteDocument: (id: Id) => call<void>(`/documents/${id}`, "DELETE"),
+
+  listHighlights: (documentId: Id) => call<List<Highlight>>(`/documents/${documentId}/highlights`),
+  createHighlight: (b: CreateHighlight) => call<Highlight>("/highlights", "POST", b),
+  updateHighlight: (id: Id, b: UpdateHighlight) => call<Highlight>(`/highlights/${id}`, "PATCH", b),
+  deleteHighlight: (id: Id) => call<void>(`/highlights/${id}`, "DELETE"),
+  getHighlightLabels: () => call<HighlightLabels>("/highlight-labels"),
+  putHighlightLabels: (b: HighlightLabels) => call<HighlightLabels>("/highlight-labels", "PUT", b),
+
+  listNotes: (by: { highlight_id: Id } | { subject_id: Id }, cursor?: string) =>
+    call<List<Note>>(`/notes?${new URLSearchParams({ ...by, ...(cursor && { cursor }) })}`),
+  createNote: (b: CreateNote) => call<Note>("/notes", "POST", b),
+  updateNote: (id: Id, b: UpdateNote) => call<Note>(`/notes/${id}`, "PATCH", b),
+  deleteNote: (id: Id) => call<void>(`/notes/${id}`, "DELETE"),
+
+  createLink: (b: CreateLink) => call<Link>("/links", "POST", b),
+  deleteLink: (id: Id) => call<void>(`/links/${id}`, "DELETE"),
+  listBacklinks: (target_type: EntityType, target_id: Id) =>
+    call<List<Backlink>>(`/backlinks?${new URLSearchParams({ target_type, target_id })}`),
+  searchMentions: (q: string, types?: EntityType[]) =>
+    call<List<MentionResult>>(`/mentions/search?${new URLSearchParams({ q, ...(types && { types: types.join(",") }) })}`),
 };
 
 const IMAGE_TYPES: readonly string[] = ["image/png", "image/jpeg", "image/webp", "image/gif"];

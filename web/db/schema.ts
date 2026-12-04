@@ -540,6 +540,20 @@ export const evalRuns = pgTable("eval_runs", {
 	avgLatencyMs: integer("avg_latency_ms"),
 });
 
+export const highlightLabels = pgTable("highlight_labels", {
+	userId: text("user_id").primaryKey().notNull(),
+	labels: jsonb().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "highlight_labels_user_id_fkey"
+		}).onDelete("cascade"),
+	pgPolicy("highlight_labels_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("highlight_labels_labels_check", sql`jsonb_typeof(labels) = 'object'::text`),
+]);
+
 export const evalResults = pgTable("eval_results", {
 	runId: uuid("run_id").notNull(),
 	questionId: uuid("question_id").notNull(),

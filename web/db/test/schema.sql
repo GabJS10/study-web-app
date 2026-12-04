@@ -239,4 +239,26 @@ BEGIN
   RAISE NOTICE 'ok: agenda (RLS, FK entre usuarios, due_time y pages_read)';
 END $$;
 
+-- Fase 5: significados de los colores, solo del dueño.
+DO $$
+DECLARE n int;
+BEGIN
+  PERFORM set_config('app.user_id', 'ua', true);
+  INSERT INTO highlight_labels (user_id, labels) VALUES ('ua', '{"red": "Pregunta"}');
+  PERFORM set_config('app.user_id', 'ub', true);
+  SELECT count(*) INTO n FROM highlight_labels;
+  ASSERT n = 0, 'Bruno no debe ver los significados de Ana';
+  BEGIN
+    INSERT INTO highlight_labels (user_id, labels) VALUES ('ua', '{}');
+    ASSERT false, 'Bruno no debe poder escribir los significados de Ana';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO highlight_labels (user_id, labels) VALUES ('ub', '[]');
+    ASSERT false, 'labels debe ser un objeto';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  RAISE NOTICE 'ok: highlight_labels (RLS y forma)';
+END $$;
+
 \echo 'schema.sql: todas las pruebas pasaron'
