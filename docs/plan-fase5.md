@@ -70,7 +70,7 @@ Fuentes en Notion:
 - **Subrayar PDFs escaneados:** no tienen capa de texto. Se hará cuando llegue el OCR.
 - **Restaurar desde la papelera** (y «desromper» los enlaces).
 - **Notas con bloques ricos:** las notas son texto plano, como dice el contrato.
-- **Búsqueda básica** (`GET /search`, fila 5 del MVP): va en otra fase (decidido el 4 dic. 2026). Las columnas `search` de subrayados y notas quedan listas para ella.
+- **Búsqueda básica** (`GET /search`, fila 5 del MVP): va en la **fase 5b**, justo después de esta (decidido el 4 dic. 2026). Las columnas `search` de subrayados y notas quedan listas para ella.
 
 ## Decisiones técnicas
 
@@ -178,7 +178,7 @@ Esta fase casi no usa IA. Solo cuestan las corridas de evals para medir el refue
 ## Decisiones (resueltas el 4 dic. 2026)
 
 1. **Significado de los colores:** editable por el usuario. Los 5 colores son fijos y empiezan con definición, fórmula, ejemplo, duda e importante (ver Decisiones técnicas y Esquema).
-2. **Búsqueda básica:** queda para otra fase.
+2. **Búsqueda básica:** va en la fase 5b, justo después de esta.
 3. **`[[` además de `@`:** solo si BlockNote lo permite sin parches. Si no, se queda solo `@`.
 
 ## Riesgos
