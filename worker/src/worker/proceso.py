@@ -30,7 +30,8 @@ def _error(conn: psycopg.Connection, msg: dict, texto: str) -> None:
     with conn.transaction():
         _como(conn, msg["user_id"])
         conn.execute(
-            "update documents set status = 'error', error_message = %s where id = %s",
+            # Solo si sigue procesando: no pisa un 'ready' que otro worker confirmó mientras tanto.
+            "update documents set status = 'error', error_message = %s where id = %s and status = 'processing'",
             (texto[:500], msg["document_id"]),
         )
 

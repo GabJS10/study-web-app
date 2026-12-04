@@ -12,6 +12,7 @@ export const POST = (req: Request) =>
     const enc = new TextEncoder();
     // El cliente se fue (cerró el panel o la pestaña): se corta la llamada al modelo y se deja de escribir.
     const gone = new AbortController();
+    if (req.signal.aborted) gone.abort();
     req.signal.addEventListener("abort", () => gone.abort(), { once: true });
     const stream = new ReadableStream({
       async start(controller) {

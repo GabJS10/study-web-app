@@ -126,6 +126,7 @@ async function chat({ task, userId, messages, models, onToken, signal }: ChatArg
   let model = list[0];
   let usage: { prompt_tokens?: number; completion_tokens?: number; cost?: number } | undefined;
   const abort = new AbortController();
+  if (signal?.aborted) abort.abort();
   signal?.addEventListener("abort", () => abort.abort(), { once: true });
   // Con lo que se sepa del uso: si el stream se cortó a mitad, los tokens que llegaron ya se cobraron.
   const fail = async (error: string) => {

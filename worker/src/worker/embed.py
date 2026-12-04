@@ -33,14 +33,14 @@ def openrouter(textos: list[str]) -> tuple[list[list[float]], dict]:
             data = _pedir(req)
             if "error" in data:
                 raise Transitorio(f"OpenRouter: {data['error']}")
+            u = data.get("usage") or {}  # se suma antes de validar: un lote inválido igual se cobró
+            uso["input_tokens"] += int(u.get("prompt_tokens") or 0)
+            uso["cost_usd"] += float(u.get("cost") or 0)
+            uso["latency_ms"] += int((time.monotonic() - t0) * 1000)
             filas = sorted(data["data"], key=lambda d: d["index"])
             if len(filas) != len(lote) or any(len(f["embedding"]) != DIM for f in filas):
                 raise RuntimeError("OpenRouter devolvió vectores incompletos o de otra dimensión")
             vectores += [f["embedding"] for f in filas]
-            u = data.get("usage") or {}
-            uso["input_tokens"] += int(u.get("prompt_tokens") or 0)
-            uso["cost_usd"] += float(u.get("cost") or 0)
-            uso["latency_ms"] += int((time.monotonic() - t0) * 1000)
     except Exception as e:
         e.uso = uso  # lo ya cobrado de los lotes anteriores, para registrarlo aunque falle este
         raise

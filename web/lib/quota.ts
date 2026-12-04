@@ -132,13 +132,14 @@ async function count(userId: string, tz: string, now: number, peek: boolean) {
     return { allowed: r[0] === 1, waitMs: r[1], used: r[2], resetsAt: new Date(end).toISOString() };
   };
   const memory = () => {
-    if (!memTz.has(userId)) memTz.set(userId, tz);
-    return run(memTz.get(userId)!, memoryCounter);
+    if (!peek && !memTz.has(userId)) memTz.set(userId, tz);
+    return run(memTz.get(userId) ?? tz, memoryCounter);
   };
   const c = await redis();
   if (!c) return memory();
   try {
-    await c.set(tzKey(userId), tz, { NX: true });
+    // Solo una pregunta fija la zona; mirar el cupo (peek) no la elige.
+    if (!peek) await c.set(tzKey(userId), tz, { NX: true });
     const zone = (await c.get(tzKey(userId))) ?? tz;
     return await run(zone, (minKey, weekKey, n, ttl, pk) =>
       c.eval(SCRIPT, {

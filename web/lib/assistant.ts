@@ -39,7 +39,8 @@ export function buildPrompt(question: string, fragments: Fragment[], nonce = ran
   ];
 }
 
-export type Prepared = { userId: string; req: AskRequest; quota: Quota | null; replay: AssistantMessage | null };
+/** reservedAt: created_at de la reserva que tomó este intento; identifica al dueño (una retomada la cambia). */
+export type Prepared = { userId: string; req: AskRequest; quota: Quota | null; replay: AssistantMessage | null; reservedAt: string | null };
 type Send = (e: AskEvent) => void;
 export type AskResult = { message_id: string; answer: string; found: boolean; citations: Citation[]; ai_call_ids: string[] };
 
@@ -82,18 +83,18 @@ export async function prepareAsk(userId: string, body: unknown, opts: { quota?: 
   await assertTimeZone(req.tz);
   // Alcance ajeno o en la papelera: 404 sin gastar cupo, sin pagar el vector y sin guardar nada.
   await withUser(userId, (tx) => scopeFilter(tx, req.scope));
-  const prev = await withUser(userId, async (tx) => {
+  const prev = await withUser(userId, async (tx): Promise<{ reservedAt: string } | { replay: typeof assistantMessages.$inferSelect }> => {
     // La fila sin respuesta reserva el id: un POST repetido o simultáneo no gasta cupo ni llama al modelo otra vez.
     const [row] = await tx
       .insert(assistantMessages)
       .values({ id: req.id, userId, scopeType: req.scope.type, scopeId: req.scope.id, question: req.question })
       .onConflictDoNothing({ target: assistantMessages.id })
       .returning();
-    if (row) return null;
+    if (row) return { reservedAt: row.createdAt };
     const [p] = await tx.select().from(assistantMessages).where(eq(assistantMessages.id, req.id));
     if (!p || p.scopeType !== req.scope.type || p.scopeId !== req.scope.id || p.question !== req.question)
       throw new ApiErr(409, "id_conflict", "Ese ID ya existe con otros datos.");
-    if (p.answer !== null) return p;
+    if (p.answer !== null) return { replay: p };
     // Sin respuesta y reciente: otro POST la está respondiendo. Vieja: el proceso cayó a mitad y se retoma.
     const [retaken] = await tx
       .update(assistantMessages)
@@ -101,22 +102,23 @@ export async function prepareAsk(userId: string, body: unknown, opts: { quota?: 
       .where(and(eq(assistantMessages.id, req.id), isNull(assistantMessages.answer), sql`${assistantMessages.createdAt} < now() - interval '2 minutes'`))
       .returning();
     if (!retaken) throw new ApiErr(409, "invalid_state", "Esa pregunta ya se está respondiendo.");
-    return null;
+    return { reservedAt: retaken.createdAt };
   });
   // Reintento del mismo POST ya respondido: se devuelve lo guardado.
-  if (prev) return { userId, req, quota: null, replay: toMessage(prev) };
+  if ("replay" in prev) return { userId, req, quota: null, replay: toMessage(prev.replay), reservedAt: null };
   try {
     const quota = opts.quota === false ? null : await consume(userId, req.tz);
-    return { userId, req, quota, replay: null };
+    return { userId, req, quota, replay: null, reservedAt: prev.reservedAt };
   } catch (e) {
-    await release(userId, req.id);
+    await release(userId, req.id, prev.reservedAt);
     throw e;
   }
 }
 
-/** Suelta la reserva de una pregunta que no se pudo responder: el reintento con el mismo id vuelve a intentarlo. */
-const release = (userId: string, id: string) =>
-  withUser(userId, (tx) => tx.delete(assistantMessages).where(and(eq(assistantMessages.id, id), isNull(assistantMessages.answer))));
+/** Suelta la reserva de una pregunta que no se pudo responder (solo la de este intento): el reintento vuelve a intentarlo. */
+const mine = (id: string, reservedAt: string) =>
+  and(eq(assistantMessages.id, id), isNull(assistantMessages.answer), eq(assistantMessages.createdAt, reservedAt));
+const release = (userId: string, id: string, reservedAt: string) => withUser(userId, (tx) => tx.delete(assistantMessages).where(mine(id, reservedAt)));
 
 /** Números de fragmento citados: [2], [1, 2], [1-3] o [1–3]. */
 export function citedNumbers(text: string, max: number) {
@@ -124,7 +126,8 @@ export function citedNumbers(text: string, max: number) {
   for (const [, group] of text.matchAll(/\[(\d+(?:\s*[,\-–]\s*\d+)*)\]/g))
     for (const part of group.split(",")) {
       const [a, b = a] = part.split(/[-–]/).map((x) => Number(x.trim()));
-      for (let n = a; n <= Math.min(b, a + max); n++) if (n >= 1 && n <= max) ns.add(n);
+      // Extremos acotados a 1..max antes de iterar: un número enorme (1e20 + 1 === 1e20) colgaría el bucle.
+      for (let n = Math.max(1, a); n <= Math.min(b, max); n++) ns.add(n);
     }
   return [...ns];
 }
@@ -179,16 +182,19 @@ export async function runAsk(p: Prepared, send: Send = () => {}, signal?: AbortS
           })
         : [];
     }
+    const saved = await withUser(userId, (tx) =>
+      tx
+        .update(assistantMessages)
+        .set({ answer, found, citations, aiCallId: ids.at(-1) ?? null })
+        .where(mine(req.id, p.reservedAt!))
+        .returning({ id: assistantMessages.id }),
+    );
+    // Otro intento retomó la reserva (este tardó más de 2 min): su respuesta es la que vale.
+    if (!saved.length) throw new ApiErr(409, "invalid_state", "Esa pregunta la está respondiendo otro intento.");
   } catch (e) {
-    await release(userId, req.id);
+    await release(userId, req.id, p.reservedAt!);
     throw e;
   }
-  await withUser(userId, (tx) =>
-    tx
-      .update(assistantMessages)
-      .set({ answer, found, citations, aiCallId: ids.at(-1) ?? null })
-      .where(eq(assistantMessages.id, req.id)),
-  );
   return done({ message_id: req.id, answer: answer!, found: found!, citations, ai_call_ids: ids });
 }
 

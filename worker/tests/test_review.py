@@ -94,3 +94,17 @@ def test_r7_16_dos_workers_a_la_vez_no_chocan_y_ambos_registran_costo(owner):  #
     assert sorted(resultados) == ["ready", "skip"]
     assert owner.execute("select count(*) from chunks where document_id = %s", (msg["document_id"],)).fetchone()[0] == 3
     assert owner.execute("select count(*) from ai_calls where user_id = %s", (msg["user_id"],)).fetchone()[0] == 2
+
+
+def test_coderabbit_un_lote_invalido_igual_registra_su_costo(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "x")
+    monkeypatch.setattr(embed, "_pedir", lambda _r: {"data": [{"index": 0, "embedding": [0.1] * 3}], "usage": {"prompt_tokens": 7, "cost": 0.5}})
+    with pytest.raises(RuntimeError) as e:
+        embed.openrouter(["hola"])
+    assert e.value.uso["cost_usd"] == 0.5 and e.value.uso["input_tokens"] == 7
+
+
+def test_coderabbit_error_no_pisa_un_documento_ya_listo(owner, app):  # noqa: F811
+    msg = documento(owner, status="ready")
+    P._error(app, msg, "tarde")
+    assert estado(owner, msg["document_id"])[0] == "ready"

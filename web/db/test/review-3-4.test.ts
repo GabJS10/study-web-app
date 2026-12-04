@@ -1,9 +1,9 @@
 // Fallos aceptados de la revisión adversarial de las fases 3 y 4 (R7 y R8) en el asistente y el límite de uso.
 // Cada prueba FALLA hoy a propósito: documenta el bug hasta que se arregle. OpenRouter va simulado (fetch).
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import { ask, prepareAsk, runAsk } from "../../lib/assistant";
+import { ask, citedNumbers, prepareAsk, runAsk } from "../../lib/assistant";
 import { auth } from "../../lib/auth";
 import { db, withUser } from "../../lib/db";
 import { consume, quota, WEEKLY_LIMIT } from "../../lib/quota";
@@ -146,5 +146,34 @@ describe("respuesta", () => {
     globalThis.fetch = vi.fn(async () => Response.json({ data: [{ index: 0, embedding: [1, 2, 3] }], usage: { prompt_tokens: 1 } })) as typeof fetch;
     await expect(ask(u, body(s))).rejects.toMatchObject({ status: 503, code: "ai_unavailable" });
     expect(await withUser(u, (tx) => tx.select().from(aiCalls))).not.toHaveLength(0);
+  });
+});
+
+describe("comentarios de CodeRabbit", () => {
+  it("una cita con un número enorme no cuelga el conteo y se descarta", () => {
+    expect(citedNumbers("[100000000000000000000] y [1-100000000000000000000] y [0-2]", 3)).toEqual([1, 2, 3]);
+  });
+
+  it("mirar el cupo no fija la zona horaria; la fija la primera pregunta", async () => {
+    const u = await usuario();
+    const t = Date.parse("2026-12-06T23:30:00Z"); // domingo: en Tokio ya es lunes, en Bogotá todavía domingo
+    await quota(u, "Asia/Tokyo", t);
+    const q = await consume(u, "America/Bogota", t);
+    expect(q.resets_at).toBe("2026-12-07T05:00:00.000Z"); // lunes 00:00 en Bogotá
+  });
+
+  it("un intento que perdió la reserva (otro la retomó) no guarda su respuesta ni borra la del otro", async () => {
+    const u = await usuario();
+    const b = body(await conLibro(u));
+    openrouter("Respuesta vieja [1].");
+    const viejo = await prepareAsk(u, b);
+    // Pasan más de 2 minutos: otro POST con el mismo id retoma la reserva.
+    await withUser(u, (tx) => tx.update(assistantMessages).set({ createdAt: sql`now() - interval '3 minutes'` }).where(eq(assistantMessages.id, b.id)));
+    const nuevo = await prepareAsk(u, b);
+    await expect(runAsk(viejo)).rejects.toMatchObject({ status: 409 });
+    openrouter("Respuesta nueva [1].");
+    expect((await runAsk(nuevo)).answer).toBe("Respuesta nueva [1].");
+    const [fila] = await withUser(u, (tx) => tx.select().from(assistantMessages).where(eq(assistantMessages.id, b.id)));
+    expect(fila.answer).toBe("Respuesta nueva [1].");
   });
 });
