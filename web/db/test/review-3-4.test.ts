@@ -10,7 +10,7 @@ import { consume, quota, WEEKLY_LIMIT } from "../../lib/quota";
 import * as subjects from "../../lib/subjects";
 import { aiCalls, assistantMessages, chunks, documents } from "../schema";
 
-process.env.REDIS_URL = "redis://127.0.0.1:6379/12"; // otra base que la de assistant.test.ts (que hace flushDb)
+process.env.REDIS_URL = "redis://127.0.0.1:6379/14"; // la de pruebas (ver assistant.test.ts)
 process.env.OPENROUTER_API_KEY ??= "clave-de-prueba";
 
 const id = () => randomUUID();

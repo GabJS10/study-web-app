@@ -189,7 +189,7 @@ export function Assistant() {
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) send(e);
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) send(e); // no mientras se compone un acento (IME)
               }}
               rows={3}
               maxLength={4000}

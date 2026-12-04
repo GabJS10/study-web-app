@@ -47,7 +47,8 @@ def procesar(sqs, queue_url: str, manejar=None) -> int:
     """Una ronda de long polling. `manejar(msg)` procesa un mensaje válido (si es None, solo se valida).
     Devuelve cuántos mensajes se borraron."""
     borrados = 0
-    for m in sqs.receive_message(QueueUrl=queue_url, MaxNumberOfMessages=10, WaitTimeSeconds=20).get("Messages", []):
+    # De a uno: la visibilidad se amplía al empezar cada mensaje, y uno que espera en el lote podría reaparecer.
+    for m in sqs.receive_message(QueueUrl=queue_url, MaxNumberOfMessages=1, WaitTimeSeconds=20).get("Messages", []):
         try:
             msg = validar(m["Body"])
         except ValueError as e:
