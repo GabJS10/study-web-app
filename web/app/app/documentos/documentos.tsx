@@ -1,7 +1,8 @@
 "use client";
 
 // Documentos PDF de una materia (fases 3 y 4): subir, ver el estado del procesamiento, abrir, reintentar y papelera.
-// El lector con subrayado llega en la fase 5; mientras tanto el PDF se abre en el visor del navegador.
+// Cada PDF listo se abre en el lector con subrayado (/app/d/{id}, fase 5).
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api, uploadDocument } from "@/lib/api-client";
 import type { Document, DocumentStatus, Id, Subject } from "@/lib/api-types";
@@ -142,10 +143,10 @@ export function Documentos() {
               >
                 {STATUS[d.status]}
               </span>
-              {d.status !== "uploading" && (
-                <a href={`/api/v1/documents/${d.id}/file`} target="_blank" rel="noreferrer" className="rounded-control border border-line px-2 py-1 text-ink-2">
+              {d.status === "ready" && (
+                <Link href={`/app/d/${d.id}`} className="rounded-control border border-line px-2 py-1 text-ink-2">
                   Abrir
-                </a>
+                </Link>
               )}
               {d.status === "error" && (
                 <button onClick={() => act(() => api.retryDocument(d.id))} className="rounded-control border border-line px-2 py-1 text-ink-2">
