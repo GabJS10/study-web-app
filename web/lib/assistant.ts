@@ -1,15 +1,14 @@
 // Asistente con RAG (00, 05, 07): responde solo con los fragmentos de los documentos del estudiante y cita la página.
 // Solo lectura: no tiene herramientas que escriban. El texto de los PDF va como contenido citado, nunca como instrucciones.
 import { randomBytes } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
-import { and, desc, eq, lt } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { assistantMessages } from "../db/schema";
 import type { AskEvent, AskRequest, AskScope, AssistantMessage, Citation, Quota } from "./api-types";
 import { llamarIA, type ChatMessage } from "./ai";
 import { withUser } from "./db";
 import { ApiErr, assertTimeZone, check, invalid } from "./http";
 import { consume, quota as peekQuota } from "./quota";
-import { search, type Fragment } from "./rag";
+import { scopeFilter, search, type Fragment } from "./rag";
 import { iso } from "./subjects";
 
 export const NOT_FOUND = "No está en tus documentos.";
@@ -77,23 +76,64 @@ const toMessage = (r: typeof assistantMessages.$inferSelect): AssistantMessage =
   created_at: iso(r.createdAt),
 });
 
-/** Valida, resuelve la idempotencia y gasta el cupo. Lanza 400/409/429 antes de empezar a responder. */
+/** Valida, comprueba el alcance, reserva el id (idempotencia) y gasta el cupo. Lanza 400/404/409/429 antes de empezar a responder. */
 export async function prepareAsk(userId: string, body: unknown, opts: { quota?: boolean } = {}): Promise<Prepared> {
   const req = parse(body);
   await assertTimeZone(req.tz);
-  const prev = await withUser(userId, async (tx) => (await tx.select().from(assistantMessages).where(eq(assistantMessages.id, req.id)))[0]);
-  if (prev) {
-    // Reintento del mismo POST: se devuelve lo ya respondido sin gastar cupo ni llamar al modelo.
-    if (prev.scopeType !== req.scope.type || prev.scopeId !== req.scope.id || prev.question !== req.question)
+  // Alcance ajeno o en la papelera: 404 sin gastar cupo, sin pagar el vector y sin guardar nada.
+  await withUser(userId, (tx) => scopeFilter(tx, req.scope));
+  const prev = await withUser(userId, async (tx) => {
+    // La fila sin respuesta reserva el id: un POST repetido o simultáneo no gasta cupo ni llama al modelo otra vez.
+    const [row] = await tx
+      .insert(assistantMessages)
+      .values({ id: req.id, userId, scopeType: req.scope.type, scopeId: req.scope.id, question: req.question })
+      .onConflictDoNothing({ target: assistantMessages.id })
+      .returning();
+    if (row) return null;
+    const [p] = await tx.select().from(assistantMessages).where(eq(assistantMessages.id, req.id));
+    if (!p || p.scopeType !== req.scope.type || p.scopeId !== req.scope.id || p.question !== req.question)
       throw new ApiErr(409, "id_conflict", "Ese ID ya existe con otros datos.");
-    return { userId, req, quota: null, replay: toMessage(prev) };
+    if (p.answer !== null) return p;
+    // Sin respuesta y reciente: otro POST la está respondiendo. Vieja: el proceso cayó a mitad y se retoma.
+    const [retaken] = await tx
+      .update(assistantMessages)
+      .set({ createdAt: sql`now()` })
+      .where(and(eq(assistantMessages.id, req.id), isNull(assistantMessages.answer), sql`${assistantMessages.createdAt} < now() - interval '2 minutes'`))
+      .returning();
+    if (!retaken) throw new ApiErr(409, "invalid_state", "Esa pregunta ya se está respondiendo.");
+    return null;
+  });
+  // Reintento del mismo POST ya respondido: se devuelve lo guardado.
+  if (prev) return { userId, req, quota: null, replay: toMessage(prev) };
+  try {
+    const quota = opts.quota === false ? null : await consume(userId, req.tz);
+    return { userId, req, quota, replay: null };
+  } catch (e) {
+    await release(userId, req.id);
+    throw e;
   }
-  const quota = opts.quota === false ? null : await consume(userId, req.tz);
-  return { userId, req, quota, replay: null };
 }
 
-/** Busca, responde (en vivo por `send`) y guarda el mensaje. Si algo falla a mitad, guarda el mensaje sin respuesta y relanza. */
-export async function runAsk(p: Prepared, send: Send = () => {}): Promise<AskResult> {
+/** Suelta la reserva de una pregunta que no se pudo responder: el reintento con el mismo id vuelve a intentarlo. */
+const release = (userId: string, id: string) =>
+  withUser(userId, (tx) => tx.delete(assistantMessages).where(and(eq(assistantMessages.id, id), isNull(assistantMessages.answer))));
+
+/** Números de fragmento citados: [2], [1, 2], [1-3] o [1–3]. */
+export function citedNumbers(text: string, max: number) {
+  const ns = new Set<number>();
+  for (const [, group] of text.matchAll(/\[(\d+(?:\s*[,\-–]\s*\d+)*)\]/g))
+    for (const part of group.split(",")) {
+      const [a, b = a] = part.split(/[-–]/).map((x) => Number(x.trim()));
+      for (let n = a; n <= Math.min(b, a + max); n++) if (n >= 1 && n <= max) ns.add(n);
+    }
+  return [...ns];
+}
+
+/** «No está en tus documentos», sin importar tildes ni mayúsculas, o su versión en inglés. */
+const saysNotFound = (text: string) => /no esta en tus documentos|not in your documents/.test(text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase());
+
+/** Busca, responde (en vivo por `send`) y guarda el mensaje. Si algo falla a mitad, suelta la reserva y relanza. `signal`: el cliente se fue. */
+export async function runAsk(p: Prepared, send: Send = () => {}, signal?: AbortSignal): Promise<AskResult> {
   const { userId, req } = p;
   const done = async (r: AskResult) => {
     const q = p.quota ?? (await peekQuota(userId, req.tz));
@@ -126,13 +166,12 @@ export async function runAsk(p: Prepared, send: Send = () => {}): Promise<AskRes
         userId,
         messages: buildPrompt(req.question, hit.fragments),
         onToken: (text) => send({ event: "token", data: { text } }),
+        signal,
       });
       ids.push(r.aiCallId);
       answer = r.text;
-      const cited = [...new Set([...answer.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])))].filter(
-        (n) => n >= 1 && n <= hit.fragments.length,
-      );
-      found = cited.length > 0 || !answer.toLowerCase().includes(NOT_FOUND.slice(0, -1).toLowerCase());
+      const cited = citedNumbers(answer, hit.fragments.length);
+      found = cited.length > 0 || !saysNotFound(answer);
       citations = found
         ? cited.map((n) => {
             const f = hit.fragments[n - 1];
@@ -141,32 +180,16 @@ export async function runAsk(p: Prepared, send: Send = () => {}): Promise<AskRes
         : [];
     }
   } catch (e) {
-    await save(p, null, null, [], ids.at(-1) ?? null);
+    await release(userId, req.id);
     throw e;
   }
-  await save(p, answer, found, citations, ids.at(-1) ?? null);
+  await withUser(userId, (tx) =>
+    tx
+      .update(assistantMessages)
+      .set({ answer, found, citations, aiCallId: ids.at(-1) ?? null })
+      .where(eq(assistantMessages.id, req.id)),
+  );
   return done({ message_id: req.id, answer: answer!, found: found!, citations, ai_call_ids: ids });
-}
-
-async function save(p: Prepared, answer: string | null, found: boolean | null, citations: Citation[], aiCallId: string | null) {
-  const values = {
-    id: p.req.id,
-    userId: p.userId,
-    scopeType: p.req.scope.type,
-    scopeId: p.req.scope.id,
-    question: p.req.question,
-    answer,
-    found,
-    citations,
-    aiCallId,
-  };
-  await withUser(p.userId, async (tx) => {
-    const [row] = await tx.insert(assistantMessages).values(values).onConflictDoNothing({ target: assistantMessages.id }).returning();
-    if (row) return;
-    const [prev] = await tx.select().from(assistantMessages).where(eq(assistantMessages.id, p.req.id));
-    if (!prev || !isDeepStrictEqual([prev.scopeType, prev.scopeId, prev.question], [values.scopeType, values.scopeId, values.question]))
-      throw new ApiErr(409, "id_conflict", "Ese ID ya existe con otros datos.");
-  });
 }
 
 /** Para el script de evals (y otros usos internos): pregunta sin SSE. `quota: false` no gasta el cupo semanal. */

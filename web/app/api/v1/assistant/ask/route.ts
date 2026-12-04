@@ -10,11 +10,16 @@ export const POST = (req: Request) =>
   handle(req, async (u) => {
     const prepared = await prepareAsk(u, await readJson(req));
     const enc = new TextEncoder();
+    // El cliente se fue (cerró el panel o la pestaña): se corta la llamada al modelo y se deja de escribir.
+    const gone = new AbortController();
+    req.signal.addEventListener("abort", () => gone.abort(), { once: true });
     const stream = new ReadableStream({
       async start(controller) {
-        const send = (e: AskEvent) => controller.enqueue(enc.encode(`event: ${e.event}\ndata: ${JSON.stringify(e.data)}\n\n`));
+        const send = (e: AskEvent) => {
+          if (!gone.signal.aborted) controller.enqueue(enc.encode(`event: ${e.event}\ndata: ${JSON.stringify(e.data)}\n\n`));
+        };
         try {
-          await runAsk(prepared, send);
+          await runAsk(prepared, send, gone.signal);
         } catch (e) {
           const err = e as { code?: ErrorData["code"]; message?: string };
           if (!err.code) console.error(e);
@@ -23,9 +28,10 @@ export const POST = (req: Request) =>
             data: err.code ? { code: err.code, message: err.message ?? "" } : { code: "internal_error", message: "Error inesperado." },
           });
         } finally {
-          controller.close();
+          if (!gone.signal.aborted) controller.close();
         }
       },
+      cancel: () => gone.abort(),
     });
     return new Response(stream, {
       headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive" },

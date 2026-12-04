@@ -203,7 +203,7 @@ describe("asistente", () => {
     expect(byTask.embed_query).toMatchObject({ model: "baai/bge-m3", inputTokens: 7, status: "ok" });
   });
 
-  it("si el proveedor falla a mitad, llega `event: error`, se guarda el mensaje sin respuesta y queda el error en ai_calls", async () => {
+  it("si el proveedor falla a mitad, llega `event: error`, se suelta la reserva del mensaje (el reintento vuelve a intentar) y queda el error en ai_calls", async () => {
     const res = await auth.api.signUpEmail({
       body: { email: `${id()}@test.local`, password: "contraseña-de-prueba-123", name: "Prueba" },
       asResponse: true,
@@ -230,8 +230,8 @@ describe("asistente", () => {
     expect(kinds.at(-1)).toBe("error");
     expect(text).toMatch(/"code":"ai_unavailable"/);
     const { assistantMessages } = await import("../schema");
-    const [saved] = await withUser(user.id, (tx) => tx.select().from(assistantMessages).where(eq(assistantMessages.id, body.id)));
-    expect(saved).toMatchObject({ answer: null, found: null });
+    const saved = await withUser(user.id, (tx) => tx.select().from(assistantMessages).where(eq(assistantMessages.id, body.id)));
+    expect(saved).toEqual([]);
     const calls = await withUser(user.id, (tx) => tx.select().from(aiCalls).where(eq(aiCalls.task, "answer")));
     expect(calls.map((c) => c.status)).toEqual(["error"]);
   });
