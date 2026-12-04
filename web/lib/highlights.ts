@@ -1,0 +1,148 @@
+// Subrayados de un PDF (fase 5, 00.2) y el significado editable de sus colores. Todo pasa por withUser() (RLS).
+import { isDeepStrictEqual } from "node:util";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { documents, highlightLabels, highlights } from "../db/schema";
+import type { Highlight, HighlightColor, HighlightLabels, HighlightPosition } from "./api-types";
+import { type Tx, withUser } from "./db";
+import { ApiErr, check, invalid, notFound } from "./http";
+import { breakLinksTo } from "./links";
+import { detectLanguage } from "./page-text";
+import { iso } from "./subjects";
+
+export const COLORS: readonly HighlightColor[] = ["yellow", "green", "blue", "red", "purple"];
+export const DEFAULT_LABELS: HighlightLabels = { yellow: "Definición", green: "Fórmula", blue: "Ejemplo", red: "Duda", purple: "Importante" };
+const MAX_RECTS = 200;
+
+type Row = typeof highlights.$inferSelect;
+const toHighlight = (r: Row): Highlight => ({
+  id: r.id,
+  document_id: r.documentId,
+  page_number: r.pageNumber,
+  color: r.color,
+  text: r.text,
+  position: r.position as HighlightPosition,
+  created_at: iso(r.createdAt),
+  updated_at: iso(r.updatedAt),
+});
+const alive = isNull(highlights.deletedAt);
+
+/** null si `p` es una posición válida en la página `page` (coordenadas normalizadas 0..1); si no, el problema. */
+export function positionError(p: unknown, page: number): string | null {
+  const isObj = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+  const rectOk = (r: unknown) =>
+    isObj(r) &&
+    ["x1", "y1", "x2", "y2", "width", "height"].every((k) => typeof r[k] === "number" && Number.isFinite(r[k]) && r[k] >= 0 && r[k] <= 1) &&
+    r.pageNumber === page;
+  if (!isObj(p)) return "debe ser un objeto { boundingRect, rects, pageNumber }";
+  if (p.pageNumber !== page) return "pageNumber debe ser igual a page_number";
+  if (!rectOk(p.boundingRect)) return "boundingRect: números de 0 a 1 y pageNumber de la página";
+  if (!Array.isArray(p.rects) || p.rects.length < 1 || p.rects.length > MAX_RECTS) return `rects: de 1 a ${MAX_RECTS} rectángulos`;
+  if (!p.rects.every(rectOk)) return "rects: números de 0 a 1 y pageNumber de la página";
+  return null;
+}
+
+/** Documento vivo del usuario (404 si no); `ready`: además procesado, con su número de páginas. */
+async function aliveDocument(tx: Tx, id: string) {
+  const [d] = await tx.select().from(documents).where(and(eq(documents.id, id), isNull(documents.deletedAt)));
+  if (!d) throw notFound();
+  return d;
+}
+
+/** Subrayado vivo de un documento vivo. */
+export async function aliveHighlight(tx: Tx, id: string, lock = false) {
+  const q = tx
+    .select({ h: highlights, subjectId: documents.subjectId })
+    .from(highlights)
+    .innerJoin(documents, eq(documents.id, highlights.documentId))
+    .where(and(eq(highlights.id, id), alive, isNull(documents.deletedAt)));
+  const [r] = await (lock ? q.for("update", { of: highlights }) : q);
+  if (!r) throw notFound();
+  return r;
+}
+
+export function list(userId: string, documentId: string) {
+  return withUser(userId, async (tx) => {
+    await aliveDocument(tx, documentId);
+    const rows = await tx
+      .select()
+      .from(highlights)
+      .where(and(eq(highlights.documentId, documentId), alive))
+      .orderBy(asc(highlights.pageNumber), asc(highlights.id));
+    return rows.map(toHighlight);
+  });
+}
+
+export async function create(userId: string, body: unknown): Promise<{ highlight: Highlight; created: boolean }> {
+  const v = check(body);
+  const input = {
+    id: v.uuid("id"),
+    documentId: v.uuid("document_id"),
+    pageNumber: v.int("page_number", 1, 100_000),
+    color: v.oneOf("color", COLORS),
+    text: v.str("text", 1, 10_000),
+  };
+  v.done();
+  const position = (body as Record<string, unknown>).position;
+  const error = positionError(position, input.pageNumber);
+  if (error) throw invalid({ position: error });
+  return withUser(userId, async (tx) => {
+    const doc = await aliveDocument(tx, input.documentId);
+    if (doc.status !== "ready" || !doc.pageCount) throw new ApiErr(409, "invalid_state", "El PDF todavía no está listo.");
+    if (input.pageNumber > doc.pageCount) throw invalid({ page_number: `de 1 a ${doc.pageCount}` });
+    const values = { ...input, position, userId, language: detectLanguage(input.text) };
+    const [row] = await tx.insert(highlights).values(values).onConflictDoNothing({ target: highlights.id }).returning();
+    if (row) return { highlight: toHighlight(row), created: true };
+    const [prev] = await tx.select().from(highlights).where(eq(highlights.id, input.id));
+    const same =
+      prev &&
+      !prev.deletedAt &&
+      prev.documentId === input.documentId.toLowerCase() &&
+      prev.pageNumber === input.pageNumber &&
+      prev.color === input.color &&
+      prev.text === input.text &&
+      isDeepStrictEqual(prev.position, position);
+    if (!same) throw new ApiErr(409, "id_conflict", "Ese ID ya existe con otros datos.");
+    return { highlight: toHighlight(prev), created: false };
+  });
+}
+
+export async function update(userId: string, id: string, body: unknown) {
+  const v = check(body);
+  const color = v.oneOf("color", COLORS);
+  v.done();
+  return withUser(userId, async (tx) => {
+    await aliveHighlight(tx, id);
+    const [row] = await tx.update(highlights).set({ color }).where(eq(highlights.id, id)).returning();
+    return toHighlight(row);
+  });
+}
+
+/** Papelera: el subrayado; los enlaces que llegan a él quedan rotos. */
+export function remove(userId: string, id: string) {
+  return withUser(userId, async (tx) => {
+    await aliveHighlight(tx, id);
+    await tx.update(highlights).set({ deletedAt: sql`now()` }).where(eq(highlights.id, id));
+    await breakLinksTo(tx, "highlight", [id]);
+  });
+}
+
+export function getLabels(userId: string): Promise<HighlightLabels> {
+  return withUser(userId, async (tx) => {
+    const [r] = await tx.select().from(highlightLabels);
+    // Se toma color por color: un JSON viejo o incompleto no deja colores sin nombre.
+    const saved = (r?.labels ?? {}) as Partial<HighlightLabels>;
+    return Object.fromEntries(COLORS.map((c) => [c, typeof saved[c] === "string" ? saved[c] : DEFAULT_LABELS[c]])) as HighlightLabels;
+  });
+}
+
+export async function putLabels(userId: string, body: unknown): Promise<HighlightLabels> {
+  const v = check(body);
+  const labels = Object.fromEntries(COLORS.map((c) => [c, v.str(c, 1, 40)])) as HighlightLabels;
+  v.done();
+  if (Object.keys(body as object).some((k) => !COLORS.includes(k as HighlightColor)))
+    throw invalid({ body: `solo los colores: ${COLORS.join(", ")}` });
+  return withUser(userId, async (tx) => {
+    await tx.insert(highlightLabels).values({ userId, labels }).onConflictDoUpdate({ target: highlightLabels.userId, set: { labels } });
+    return labels;
+  });
+}

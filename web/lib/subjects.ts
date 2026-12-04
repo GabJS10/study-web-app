@@ -1,9 +1,10 @@
 // Servicio de materias (00.2). Todo pasa por withUser(): RLS limita cada consulta al usuario.
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import { documents, pages, readings, subjects, tasks } from "../db/schema";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { documents, highlights, notes, pages, readings, subjects, tasks } from "../db/schema";
 import type { CreateSubject, Subject, UpdateSubject } from "./api-types";
 import { withUser } from "./db";
 import { ApiErr, check, notFound } from "./http";
+import { breakLinksTo } from "./links";
 
 type Row = typeof subjects.$inferSelect;
 // Postgres devuelve "2026-11-30 23:22:13.84+00"; el contrato pide ISO 8601 UTC.
@@ -90,5 +91,12 @@ export function remove(userId: string, id: string) {
     await tx.update(documents).set({ deletedAt: now }).where(and(eq(documents.subjectId, id), isNull(documents.deletedAt)));
     await tx.update(tasks).set({ deletedAt: now }).where(and(eq(tasks.subjectId, id), isNull(tasks.deletedAt)));
     await tx.update(readings).set({ deletedAt: now }).where(and(eq(readings.subjectId, id), isNull(readings.deletedAt)));
+    await tx.update(notes).set({ deletedAt: now }).where(and(eq(notes.subjectId, id), isNull(notes.deletedAt)));
+    // Todo lo de la materia queda en la papelera: los enlaces que llegan a eso quedan rotos.
+    const docs = tx.select({ id: documents.id }).from(documents).where(eq(documents.subjectId, id));
+    await breakLinksTo(tx, "page", tx.select({ id: pages.id }).from(pages).where(eq(pages.subjectId, id)).getSQL());
+    await breakLinksTo(tx, "document", docs.getSQL());
+    await breakLinksTo(tx, "highlight", tx.select({ id: highlights.id }).from(highlights).where(inArray(highlights.documentId, docs)).getSQL());
+    await breakLinksTo(tx, "note", tx.select({ id: notes.id }).from(notes).where(eq(notes.subjectId, id)).getSQL());
   });
 }
