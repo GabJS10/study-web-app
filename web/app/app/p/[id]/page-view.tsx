@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiRequestError, notifyPagesChanged } from "@/lib/api-client";
 import type { Page, PageContent, UpdatePage } from "@/lib/api-types";
 import { notifyPageOpen } from "../../pomodoro";
+import { References } from "../../references";
 
 // BlockNote solo corre en el navegador.
 const Editor = dynamic(() => import("./editor"), { ssr: false, loading: () => <p className="text-muted">Cargando editor…</p> });
@@ -163,6 +164,12 @@ export function PageView({ id }: { id: string }) {
               className="w-full bg-transparent text-[40px] leading-tight font-semibold tracking-[-0.025em] placeholder:text-muted focus:outline-none"
             />
             <Editor key={editorKey} pageId={page.id} initialContent={page.content} onChange={(content: PageContent) => change({ content })} />
+            <section aria-labelledby="referencias" className="mt-8 border-t border-line pt-4">
+              <h2 id="referencias" className="mb-2 font-mono text-xs text-muted">
+                Referencias
+              </h2>
+              <References targets={[{ type: "page", id: page.id }]} empty="Todavía nada enlaza a esta página." />
+            </section>
           </article>
         </div>
       </div>

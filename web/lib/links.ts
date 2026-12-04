@@ -73,6 +73,26 @@ async function lookup(tx: Tx, type: EntityType, ids: string[]): Promise<Map<stri
   return new Map(rows.map((r) => [r.id, { deleted: r.deleted }]));
 }
 
+/** Dónde se abre un elemento del usuario (chips de mención y backlinks, vía /app/go): página, lector o lector en el subrayado.
+ * null si es ajeno, no existe, está en la papelera o es una nota sin subrayado (no tiene un lugar propio). */
+export async function hrefOf(userId: string, type: EntityType, id: string): Promise<string | null> {
+  return withUser(userId, async (tx) => {
+    const hit = (await lookup(tx, type, [id])).get(id.toLowerCase());
+    if (!hit || hit.deleted) return null;
+    if (type === "page") return `/app/p/${id}`;
+    if (type === "document") return `/app/d/${id}`;
+    const hlId =
+      type === "highlight" ? id : (await tx.select({ h: notes.highlightId }).from(notes).where(eq(notes.id, id)))[0]?.h;
+    if (!hlId) return null;
+    const [h] = await tx
+      .select({ doc: highlights.documentId })
+      .from(highlights)
+      .innerJoin(documents, eq(documents.id, highlights.documentId))
+      .where(and(eq(highlights.id, hlId), isNull(highlights.deletedAt), isNull(documents.deletedAt)));
+    return h ? `/app/d/${h.doc}?h=${hlId}` : null;
+  });
+}
+
 /** El elemento del usuario, vivo; si no (ajeno, inexistente o en la papelera), 404. */
 export async function assertAlive(tx: Tx, type: EntityType, id: string) {
   const hit = (await lookup(tx, type, [id])).get(id.toLowerCase());
