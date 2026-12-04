@@ -10,7 +10,7 @@ Orden de la tabla «Plan por fases» de Notion. Estado al 4 dic. 2026.
 | 2 | Bases de datos (tareas, exámenes, lecturas) | ✅ Hecha | [plan-fase2.md](plan-fase2.md) |
 | 3 | Examen de evals | ✅ Hecha, junto con la 4 | [plan-fase3-4.md](plan-fase3-4.md) |
 | 4 | RAG con citas | ✅ Hecha, junto con la 3 | [plan-fase3-4.md](plan-fase3-4.md) |
-| 5 | Lector de PDF con subrayado y enlaces | ⏳ Pendiente | — |
+| 5 | Lector de PDF con subrayado y enlaces | 📝 Planeada | [plan-fase5.md](plan-fase5.md) |
 | 6 | Comandos `/` con IA | ⏳ Pendiente | — |
 | 7 | Memoria y página Hoy | ⏳ Pendiente | — |
 | 8 | MCP y comparar modelos | ⏳ Pendiente | — |
