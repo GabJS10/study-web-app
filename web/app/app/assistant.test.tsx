@@ -92,6 +92,22 @@ describe("panel del asistente", () => {
     expect(aviso.textContent).toMatch(/diciembre/);
   });
 
+  it("[R7-17] Enter durante la composición de un acento (IME) no envía; después sí", async () => {
+    askResponse = () => json({ error: { code: "ai_unavailable", message: "x" } }, 503);
+    render(<Assistant />);
+    fireEvent.click(screen.getByRole("button", { name: "Asistente" }));
+    const caja = await screen.findByLabelText("Pregunta a tus apuntes");
+    await screen.findByText(/36 de 500/);
+    fireEvent.change(caja, { target: { value: "¿Qué es la economí" } });
+    const asks = () => vi.mocked(globalThis.fetch).mock.calls.filter(([u]) => String(u) === "/api/v1/assistant/ask");
+    fireEvent.keyDown(caja, { key: "Enter", isComposing: true });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(asks()).toHaveLength(0);
+    fireEvent.keyDown(caja, { key: "Enter" });
+    await screen.findByRole("alert");
+    expect(asks()).toHaveLength(1);
+  });
+
   it("si el proveedor de IA está caído muestra su propio aviso", async () => {
     askResponse = () => json({ error: { code: "ai_unavailable", message: "x" } }, 503);
     await preguntar("Hola");
