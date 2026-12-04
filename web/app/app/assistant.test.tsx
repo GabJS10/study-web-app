@@ -1,0 +1,100 @@
+// @vitest-environment jsdom
+// Panel del asistente (fases 3 y 4): respuesta en vivo por SSE, citas con enlace a la página, 429 con fecha y found:false.
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Assistant } from "./assistant";
+
+const SUBJECT = { id: "0193f0aa-0000-7000-8000-0000000000a1", name: "Costos", color: null, icon: null, position: "a0", created_at: "", updated_at: "" };
+const DOC = { id: "0193f0aa-0000-7000-8000-0000000000d1", subject_id: SUBJECT.id, title: "Libro de costos", status: "ready" };
+
+const enc = new TextEncoder();
+const sse = (event: string, data: unknown) => enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+
+/** Stream SSE que se va llenando desde la prueba. */
+function stream() {
+  let ctrl!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({ start: (c) => void (ctrl = c) });
+  return { body, push: (event: string, data: unknown) => ctrl.enqueue(sse(event, data)), end: () => ctrl.close() };
+}
+
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
+let askResponse: () => Response;
+
+beforeEach(() => {
+  globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.startsWith("/api/v1/subjects/") && url.endsWith("/documents")) return json({ items: [DOC] });
+    if (url.startsWith("/api/v1/subjects")) return json({ items: [SUBJECT] });
+    if (url.startsWith("/api/v1/assistant/messages")) return json({ items: [], next_cursor: null });
+    if (url.startsWith("/api/v1/assistant/quota")) return json({ weekly_limit: 500, weekly_used: 36, resets_at: "2026-12-07T05:00:00.000Z" });
+    if (url === "/api/v1/assistant/ask") return askResponse();
+    return json({ error: { code: "not_found", message: "?" } }, 404);
+  }) as typeof fetch;
+});
+afterEach(cleanup);
+
+async function preguntar(texto: string) {
+  render(<Assistant />);
+  fireEvent.click(screen.getByRole("button", { name: "Asistente" }));
+  const caja = await screen.findByLabelText("Pregunta a tus apuntes");
+  await screen.findByText(/36 de 500/);
+  fireEvent.change(caja, { target: { value: texto } });
+  fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+}
+
+describe("panel del asistente", () => {
+  it("muestra la respuesta en vivo y al final las citas con enlace a la página del PDF", async () => {
+    const s = stream();
+    askResponse = () => new Response(s.body, { headers: { "Content-Type": "text/event-stream" } });
+    await preguntar("¿Qué es el punto de equilibrio?");
+    s.push("status", { stage: "searching" });
+    expect(await screen.findByText("Buscando en tus apuntes…")).toBeTruthy();
+    s.push("token", { text: "Es el nivel de ventas" });
+    // Llega antes de que termine la respuesta: en vivo.
+    expect(await screen.findByText(/Es el nivel de ventas/)).toBeTruthy();
+    s.push("token", { text: " sin pérdidas [1]." });
+    s.push("citations", { items: [{ n: 1, document_id: DOC.id, page_number: 12, chunk_id: "c1", quote: "…" }] });
+    s.push("done", { message_id: "m1", found: true, quota: { weekly_used: 37, weekly_limit: 500 } });
+    s.end();
+    const cita = await screen.findByRole("link", { name: /\[1\] Libro de costos · p\. 12/ });
+    expect(cita.getAttribute("href")).toBe(`/api/v1/documents/${DOC.id}/file#page=12`);
+    expect(screen.getByRole("log").textContent).toContain("Es el nivel de ventas sin pérdidas [1].");
+    expect(await screen.findByText(/37 de 500/)).toBeTruthy();
+  });
+
+  it("si no está en los documentos lo marca distinto y sin citas", async () => {
+    const s = stream();
+    askResponse = () => new Response(s.body, { headers: { "Content-Type": "text/event-stream" } });
+    await preguntar("¿Qué dice de Lepanto?");
+    s.push("token", { text: "No está en tus documentos." });
+    s.push("citations", { items: [] });
+    s.push("done", { message_id: "m2", found: false, quota: { weekly_used: 37, weekly_limit: 500 } });
+    s.end();
+    expect(await screen.findByText("Sin respuesta en tus documentos")).toBeTruthy();
+    expect(within(screen.getByRole("log")).queryAllByRole("link")).toHaveLength(0);
+  });
+
+  it("al pasar el límite semanal muestra un aviso claro con la fecha de reinicio", async () => {
+    askResponse = () =>
+      json(
+        {
+          error: {
+            code: "rate_limited",
+            message: "Llegaste al límite.",
+            details: { retry_after_seconds: 400000, weekly_used: 500, weekly_limit: 500, resets_at: "2026-12-07T05:00:00.000Z" },
+          },
+        },
+        429,
+      );
+    await preguntar("Otra pregunta");
+    const aviso = await screen.findByRole("alert");
+    expect(aviso.textContent).toMatch(/500 preguntas/);
+    expect(aviso.textContent).toMatch(/diciembre/);
+  });
+
+  it("si el proveedor de IA está caído muestra su propio aviso", async () => {
+    askResponse = () => json({ error: { code: "ai_unavailable", message: "x" } }, 503);
+    await preguntar("Hola");
+    expect((await screen.findByRole("alert")).textContent).toMatch(/no está disponible/);
+  });
+});

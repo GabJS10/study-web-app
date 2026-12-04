@@ -13,7 +13,7 @@ const stateKey = (user: string) => `estudio:${user}:pomodoro`;
 const pendingKey = (user: string) => `estudio:${user}:pomodoro:pending`;
 const LEGACY_KEYS = ["estudio:pomodoro", "estudio:pomodoro:pending"]; // sin dueño: de antes de separar por cuenta
 const CHANNEL = "estudio-pomodoro";
-const PAGE_OPEN = "estudio:page-open";
+export const PAGE_OPEN = "estudio:page-open";
 
 const DEFAULTS: FocusSettings = {
   focus_minutes: 25,
@@ -35,6 +35,8 @@ const PHASE: Record<FocusPhase, string> = { focus: "Enfoque", short_break: "Desc
 
 // La página abierta, para ligar cada sesión a su materia y página (la publica PageView).
 let openPage: pomo.Context = { subject_id: null, page_id: null };
+/** Página y materia abiertas ahora (las usa también el asistente como alcance). */
+export const openPageContext = () => openPage;
 export function notifyPageOpen(ctx: pomo.Context | null) {
   openPage = ctx ?? { subject_id: null, page_id: null };
   window.dispatchEvent(new Event(PAGE_OPEN));

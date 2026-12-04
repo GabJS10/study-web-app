@@ -1,0 +1,210 @@
+"use client";
+
+// Panel del asistente (fases 3 y 4): pregunta a los documentos de la página o materia y responde en vivo con citas.
+// Diseño aprobado: lienzo, pantalla 2 (panel a la derecha, citas como etiquetas mono, cupo semanal abajo).
+import { useCallback, useEffect, useState } from "react";
+import { v7 } from "uuid";
+import { api, ApiRequestError, askStream } from "@/lib/api-client";
+import type { AskScope, Citation, Id, Quota, Subject } from "@/lib/api-types";
+import { openPageContext, PAGE_OPEN } from "./pomodoro";
+
+type Turn = { id: Id; question: string; answer: string; found: boolean | null; citations: Citation[]; stage?: string };
+
+const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+const STAGE = { searching: "Buscando en tus apuntes…", answering: "Escribiendo la respuesta…" } as const;
+
+/** Aviso en palabras para los errores que el estudiante puede entender (429, 503, sin conexión). */
+function notice(e: unknown) {
+  if (!(e instanceof ApiRequestError)) return "No se pudo preguntar al asistente.";
+  if (e.code === "rate_limited") {
+    const d = e.details as { retry_after_seconds?: number; weekly_used?: number; weekly_limit?: number; resets_at?: string } | undefined;
+    if (d?.weekly_limit && d.weekly_used !== undefined && d.weekly_used >= d.weekly_limit && d.resets_at)
+      return `Usaste tus ${d.weekly_limit} preguntas de esta semana. Se reinician el ${new Date(d.resets_at).toLocaleString("es", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}.`;
+    return `Vas muy rápido: espera ${Math.max(1, Math.ceil(d?.retry_after_seconds ?? 60))} s y vuelve a preguntar.`;
+  }
+  if (e.code === "ai_unavailable") return "El asistente no está disponible en este momento. Tus apuntes siguen funcionando; inténtalo más tarde.";
+  if (e.code === "offline") return "Sin conexión con el servidor.";
+  return e.message;
+}
+
+export function Assistant() {
+  const [open, setOpen] = useState(false);
+  const [page, setPage] = useState(openPageContext);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [chosen, setChosen] = useState<Id | "">("");
+  const [titles, setTitles] = useState<Map<Id, string>>(new Map());
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [question, setQuestion] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [quota, setQuota] = useState<Pick<Quota, "weekly_used" | "weekly_limit"> | null>(null);
+  const [alert, setAlert] = useState("");
+
+  // La página abierta manda: si hay una, se pregunta sobre ella (y su materia); si no, sobre la materia elegida.
+  useEffect(() => {
+    const sync = () => setPage({ ...openPageContext() });
+    window.addEventListener(PAGE_OPEN, sync);
+    return () => window.removeEventListener(PAGE_OPEN, sync);
+  }, []);
+  const subjectId = page.subject_id ?? (chosen || subjects[0]?.id || null);
+  const scope: AskScope | null = page.page_id ? { type: "page", id: page.page_id } : subjectId ? { type: "subject", id: subjectId } : null;
+  const scopeKey = scope ? `${scope.type}:${scope.id}` : "";
+
+  useEffect(() => {
+    if (!open) return;
+    api.listSubjects().then((r) => setSubjects(r.items), () => {});
+    api.getQuota(tz()).then(setQuota, () => {});
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !scope) return;
+    api
+      .listAssistantMessages(scope)
+      .then((r) =>
+        setTurns(r.items.toReversed().map((m) => ({ id: m.id, question: m.question, answer: m.answer ?? "", found: m.found, citations: m.citations }))),
+      )
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- scopeKey resume el alcance
+  }, [open, scopeKey]);
+
+  useEffect(() => {
+    if (!open || !subjectId) return;
+    api.listDocuments(subjectId).then((r) => setTitles(new Map(r.items.map((d) => [d.id, d.title]))), () => {});
+  }, [open, subjectId]);
+
+  const update = useCallback((id: Id, patch: (t: Turn) => Partial<Turn>) => setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch(t) } : t))), []);
+
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    const q = question.trim();
+    if (!q || !scope || busy) return;
+    const id = v7();
+    setBusy(true);
+    setAlert("");
+    setQuestion("");
+    setTurns((ts) => [...ts, { id, question: q, answer: "", found: null, citations: [] }]);
+    try {
+      await askStream({ id, scope, question: q, tz: tz() }, (ev) => {
+        if (ev.event === "status") update(id, () => ({ stage: STAGE[ev.data.stage] }));
+        else if (ev.event === "token") update(id, (t) => ({ answer: t.answer + ev.data.text, stage: undefined }));
+        else if (ev.event === "citations") update(id, () => ({ citations: ev.data.items }));
+        else if (ev.event === "done") {
+          update(id, () => ({ found: ev.data.found, stage: undefined }));
+          setQuota(ev.data.quota);
+        } else if (ev.event === "error") {
+          update(id, () => ({ stage: undefined }));
+          setAlert(notice(new ApiRequestError(500, ev.data.code, ev.data.message)));
+        }
+      });
+    } catch (err) {
+      setTurns((ts) => ts.filter((t) => t.id !== id));
+      setQuestion(q); // la pregunta no se pierde
+      setAlert(notice(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <button
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex h-8 items-center gap-2 rounded-control bg-accent px-3 text-sm font-medium text-on-accent"
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" />
+        </svg>
+        Asistente
+      </button>
+      {open && (
+        <aside
+          aria-label="Panel del asistente"
+          className="fixed inset-y-0 right-0 z-30 flex w-full max-w-sm flex-col gap-3 border-l border-line bg-sheet p-4 shadow-lg"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-semibold">Asistente</h2>
+            <button onClick={() => setOpen(false)} aria-label="Cerrar el asistente" className="rounded-control px-2 py-1 text-muted">
+              ✕
+            </button>
+          </div>
+          {page.page_id ? (
+            <p className="font-mono text-xs text-muted">alcance: esta página y su materia</p>
+          ) : (
+            <label className="flex items-center gap-2 text-sm text-ink-2">
+              Materia
+              <select value={subjectId ?? ""} onChange={(e) => setChosen(e.target.value)} className="rounded-control border border-line bg-sheet px-2 py-1 text-ink">
+                {subjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          <div role="log" aria-live="polite" aria-label="Conversación" className="flex flex-1 flex-col gap-4 overflow-y-auto">
+            {turns.length === 0 && <p className="text-sm text-muted">Pregunta algo sobre tus PDF: la respuesta cita la página.</p>}
+            {turns.map((t) => (
+              <div key={t.id} className="flex flex-col gap-2">
+                <p className="self-end rounded-block bg-accent-soft px-3 py-2 text-sm text-accent-ink">{t.question}</p>
+                {t.stage && <p className="font-mono text-xs text-muted">{t.stage}</p>}
+                {t.found === false && (
+                  <span className="self-start rounded-control border border-focus-line bg-focus-bg px-2 py-0.5 text-xs text-focus-ink">
+                    Sin respuesta en tus documentos
+                  </span>
+                )}
+                {t.answer && <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-2">{t.answer}</p>}
+                {t.citations.length > 0 && (
+                  <ul className="flex flex-wrap gap-1.5">
+                    {t.citations.map((c) => (
+                      <li key={`${c.n}-${c.chunk_id}`}>
+                        <a
+                          href={`/api/v1/documents/${c.document_id}/file#page=${c.page_number}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={c.quote}
+                          className="rounded-control border border-line px-2 py-0.5 font-mono text-xs text-accent-ink no-underline"
+                        >
+                          [{c.n}] {titles.get(c.document_id) ?? "Documento"} · p. {c.page_number}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {alert && (
+            <p role="alert" className="rounded-control border border-focus-line bg-focus-bg px-3 py-2 text-sm text-focus-ink">
+              {alert}
+            </p>
+          )}
+          <form onSubmit={send} className="flex flex-col gap-2">
+            <label htmlFor="pregunta-asistente" className="sr-only">
+              Pregunta a tus apuntes
+            </label>
+            <textarea
+              id="pregunta-asistente"
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) send(e);
+              }}
+              rows={3}
+              maxLength={4000}
+              placeholder="Pregunta a tus apuntes…"
+              className="rounded-control border border-line bg-sheet px-3 py-2 text-sm text-ink"
+            />
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-xs text-muted">{quota ? `${quota.weekly_used} de ${quota.weekly_limit} preguntas esta semana` : ""}</span>
+              <button type="submit" disabled={busy || !scope || !question.trim()} className="rounded-control bg-accent px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50">
+                Enviar
+              </button>
+            </div>
+          </form>
+        </aside>
+      )}
+    </>
+  );
+}

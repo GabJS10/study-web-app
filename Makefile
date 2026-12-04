@@ -1,7 +1,7 @@
 include .env
 export
 
-.PHONY: dev down db-reset db-pull test seed smoke worker
+.PHONY: dev down db-reset db-pull test seed smoke worker evals
 
 # psql dentro del contenedor de Postgres. -e pasa APP_DB_PASSWORD (de .env) a 0002_roles.sql.
 PSQL = docker compose exec -T -e APP_DB_PASSWORD postgres psql -X -q -v ON_ERROR_STOP=1 -U study_owner
@@ -74,3 +74,8 @@ smoke:
 # APP_DATABASE_URL (study_app, RLS) y OPENROUTER_API_KEY llegan de .env (include + export de arriba).
 worker:
 	cd worker && $(AWS) uv run worker
+
+# Examen de evals contra el libro (EVAL_BOOK_PDF en .env, fuera del repo): make evals [ARGS="--model openai/gpt-6-luna --notes '…'"].
+# Corre sobre la base de desarrollo (study) con su propio usuario de evals; arranca el worker si hace falta procesar los PDF.
+evals:
+	cd web && $(AWS) pnpm exec tsx scripts/evals.mts $(ARGS)

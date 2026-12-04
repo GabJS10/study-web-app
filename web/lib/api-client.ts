@@ -2,6 +2,10 @@
 import { v7 } from "uuid";
 import type {
   ApiError,
+  AskEvent,
+  AskRequest,
+  AskScope,
+  AssistantMessage,
   CreateFocusSession,
   CreatePage,
   CreateReading,
@@ -20,6 +24,7 @@ import type {
   MovePage,
   Page,
   PageSummary,
+  Quota,
   Reading,
   Sound,
   Subject,
@@ -64,6 +69,10 @@ async function call<T>(path: string, method = "GET", body?: unknown): Promise<T>
 }
 
 export const api = {
+  listAssistantMessages: (s: AskScope) =>
+    call<List<AssistantMessage>>(`/assistant/messages?${new URLSearchParams({ scope_type: s.type, scope_id: s.id })}`),
+  getQuota: (tz: string) => call<Quota>(`/assistant/quota?${new URLSearchParams({ tz })}`),
+
   listSubjects: () => call<List<Subject>>("/subjects"),
   createSubject: (b: CreateSubject) => call<Subject>("/subjects", "POST", b),
   updateSubject: (id: Id, b: UpdateSubject) => call<Subject>(`/subjects/${id}`, "PATCH", b),
@@ -132,4 +141,43 @@ export async function uploadDocument(file: File, subjectId: Id): Promise<Id> {
   if (!put.ok) throw new Error(`La subida del PDF falló (${put.status}).`);
   await call(`/documents/${id}/complete`, "POST");
   return id;
+}
+
+/** Un bloque SSE ("event: x\ndata: {...}") → evento del asistente; null si no trae datos. */
+export function parseSseBlock(block: string): AskEvent | null {
+  let event = "message";
+  let data = "";
+  for (const line of block.split("\n")) {
+    if (line.startsWith("event:")) event = line.slice(6).trim();
+    else if (line.startsWith("data:")) data += line.slice(5).trim();
+  }
+  return data ? ({ event, data: JSON.parse(data) } as AskEvent) : null;
+}
+
+/** Pregunta al asistente y entrega cada evento SSE a `onEvent` (status → token… → citations → done, o error).
+ * Los errores antes de empezar (400, 409, 429, 503) llegan como ApiRequestError con sus details. */
+export async function askStream(req: AskRequest, onEvent: (e: AskEvent) => void): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch("/api/v1/assistant/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(req) });
+  } catch {
+    throw new ApiRequestError(0, "offline", "Sin conexión con el servidor.");
+  }
+  if (!res.ok || !res.body) {
+    const e = ((await res.json().catch(() => null)) as ApiError | null)?.error;
+    throw new ApiRequestError(res.status, e?.code ?? "internal_error", e?.message ?? `Error ${res.status}`, e?.details);
+  }
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    for (let i = buf.indexOf("\n\n"); i >= 0; i = buf.indexOf("\n\n")) {
+      const ev = parseSseBlock(buf.slice(0, i));
+      buf = buf.slice(i + 2);
+      if (ev) onEvent(ev);
+    }
+  }
 }
