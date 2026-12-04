@@ -29,13 +29,43 @@ export async function scopeFilter(tx: Tx, scope: AskScope): Promise<SQL> {
     if (!rows.length) throw notFound();
     return sql`d.id = ${scope.id}`;
   }
-  // Desde una página se busca en su materia (el refuerzo a lo enlazado llega con la fase 5).
+  // Desde una página se busca en su materia; lo enlazado a la página suma en `search` (refuerzo).
   const { rows } =
     scope.type === "page"
       ? await tx.execute(sql`select subject_id from pages where id = ${scope.id} and deleted_at is null`)
       : await tx.execute(sql`select id as subject_id from subjects where id = ${scope.id} and deleted_at is null`);
   if (!rows.length) throw notFound();
   return sql`d.subject_id = ${(rows[0] as { subject_id: string }).subject_id}`;
+}
+
+// Mismo texto con los espacios normalizados: el subrayado viene de la capa de texto del PDF y el fragmento de pypdf.
+const norm = (col: SQL) => sql`regexp_replace(${col}, '\\s+', ' ', 'g')`;
+const inChunk = (h: string) =>
+  sql`${sql.raw(h)}.deleted_at is null and ${sql.raw(h)}.document_id = c.document_id and ${sql.raw(h)}.page_number = c.page_number
+    and strpos(${norm(sql`c.content`)}, ${norm(sql.raw(`${h}.text`))}) > 0`;
+
+/**
+ * Suma un puesto de RRF (1/(RRF_K + 1)) a los fragmentos que contienen un subrayado vivo y, desde una página, otro a los
+ * de documentos o subrayados que la página enlaza (sin romper). Una sola consulta; RLS deja ver solo lo del estudiante.
+ */
+async function boost(tx: Tx, merged: Map<string, Fragment>, pageId: string | null) {
+  if (!merged.size) return;
+  const ids = [...merged.keys()];
+  const { rows } = await tx.execute(sql`
+    select c.id as chunk_id,
+      exists (select 1 from highlights h where ${inChunk("h")}) as highlighted,
+      ${pageId ?? null}::uuid is not null and exists (
+        select 1 from links l
+        where l.source_type = 'page' and l.source_id = ${pageId ?? null}::uuid and not l.broken
+          and ((l.target_type = 'document' and l.target_id = c.document_id)
+            or (l.target_type = 'highlight' and exists (select 1 from highlights h where h.id = l.target_id and ${inChunk("h")})))
+      ) as linked
+    from chunks c
+    where c.id in (${sql.join(ids.map((i) => sql`${i}::uuid`), sql`, `)})`);
+  for (const r of rows as { chunk_id: string; highlighted: boolean; linked: boolean }[]) {
+    const f = merged.get(r.chunk_id)!;
+    f.score += (Number(r.highlighted) + Number(r.linked)) / (RRF_K + 1);
+  }
 }
 
 type Row = { chunk_id: string; document_id: string; document_title: string; page_number: number; content: string; similarity?: number };
@@ -75,6 +105,7 @@ export async function search(tx: Tx, scope: AskScope, question: string, vector: 
     });
   add(byVector);
   add(byText);
+  await boost(tx, merged, scope.type === "page" ? scope.id : null);
   const fragments = [...merged.values()].sort((a, b) => b.score - a.score).slice(0, TOP_K);
   const best = Math.max(-1, ...byVector.map((r) => Number(r.similarity)));
   // Sin nada parecido ni coincidencias por palabras no se llama al modelo: «no está en tus documentos».
