@@ -146,6 +146,13 @@ describe("lector", () => {
     expect((screen.getByLabelText("Significado del color Duda") as HTMLInputElement).value).toBe("No entiendo");
   });
 
+  it("si el lector no puede cargar, ofrece abrir el PDF en el navegador (CodeRabbit, PR #5)", async () => {
+    h.api.listHighlights.mockRejectedValueOnce(new Error("Sin conexión."));
+    render(<Reader id={DOC.id} />);
+    await screen.findByText("Sin conexión.");
+    expect(screen.getByRole("link", { name: "Abrir el PDF en el navegador" }).getAttribute("href")).toBe(`/api/v1/documents/${DOC.id}/file`);
+  });
+
   it("un PDF que no está listo no abre el visor", async () => {
     h.api.getDocument.mockResolvedValue({ ...DOC, status: "processing" });
     render(<Reader id={DOC.id} />);
