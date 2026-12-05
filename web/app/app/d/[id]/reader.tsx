@@ -56,10 +56,14 @@ export function Reader({ id }: { id: Id }) {
       ([d, hs]) => {
         setDoc(d);
         setHighlights(hs.items);
+        setError("");
         // ?h=: el salto espera a que los subrayados estén cargados.
         setJump((j) => (j.highlightId ? { ...j, n: j.n + 1 } : j));
       },
-      (e: Error) => setError(e.message),
+      (e: Error) => {
+        loaded.current = null; // sin el documento no hay nada que pisar: al volver de la caché se reintenta
+        setError(e.message);
+      },
     );
     api.getHighlightLabels().then(setLabels, () => {}); // sin significados guardados se ven los de por defecto
   }, [id, reloadNotes]);

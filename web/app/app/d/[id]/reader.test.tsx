@@ -240,6 +240,21 @@ describe("arreglos de la revisión", () => {
     expect(h.api.listHighlights).toHaveBeenCalledTimes(1);
   });
 
+  it("si la carga del documento falló, al volver de la caché lo reintenta (CodeRabbit, PR #7)", async () => {
+    const ui = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <Reader id={DOC.id} />
+      </Activity>
+    );
+    h.api.getDocument.mockRejectedValueOnce(new Error("Sin conexión."));
+    const { rerender } = render(ui("visible"));
+    await screen.findByText("Sin conexión.");
+    rerender(ui("hidden"));
+    rerender(ui("visible"));
+    await screen.findByTestId("visor");
+    expect(screen.queryByText("Sin conexión.")).toBeNull();
+  });
+
   it("avisa la materia del PDF abierto (el asistente la usa como alcance) y la quita al salir", async () => {
     const { unmount } = render(<Reader id={DOC.id} />);
     await waitFor(() => expect(h.notifyPageOpen).toHaveBeenCalledWith({ subject_id: DOC.subject_id, page_id: null }));
