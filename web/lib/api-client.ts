@@ -7,6 +7,7 @@ import type {
   AskScope,
   AssistantMessage,
   Backlink,
+  OutgoingLink,
   CreateHighlight,
   CreateLink,
   CreateNote,
@@ -126,7 +127,8 @@ export const api = {
   getHighlightLabels: () => call<HighlightLabels>("/highlight-labels"),
   putHighlightLabels: (b: HighlightLabels) => call<HighlightLabels>("/highlight-labels", "PUT", b),
 
-  listNotes: (by: { highlight_id: Id } | { subject_id: Id }, cursor?: string) =>
+  /** document_id: las notas de los subrayados vivos de ese documento. */
+  listNotes: (by: { highlight_id: Id } | { subject_id: Id } | { document_id: Id }, cursor?: string) =>
     call<List<Note>>(`/notes?${new URLSearchParams({ ...by, ...(cursor && { cursor }) })}`),
   createNote: (b: CreateNote) => call<Note>("/notes", "POST", b),
   updateNote: (id: Id, b: UpdateNote) => call<Note>(`/notes/${id}`, "PATCH", b),
@@ -134,8 +136,11 @@ export const api = {
 
   createLink: (b: CreateLink) => call<Link>("/links", "POST", b),
   deleteLink: (id: Id) => call<void>(`/links/${id}`, "DELETE"),
-  listBacklinks: (target_type: EntityType, target_id: Id) =>
-    call<List<Backlink>>(`/backlinks?${new URLSearchParams({ target_type, target_id })}`),
+  /** Enlaces que salen de una página, nota o subrayado (para mostrarlos, tachar los rotos y borrar los manuales). */
+  listLinks: (source_type: EntityType, source_id: Id) => call<List<OutgoingLink>>(`/links?${new URLSearchParams({ source_type, source_id })}`),
+  /** Una sola llamada para varios destinos (como máximo 200). */
+  listBacklinks: (targets: { type: EntityType; id: Id }[]) =>
+    call<List<Backlink>>(`/backlinks?${new URLSearchParams({ targets: targets.map((t) => `${t.type}:${t.id}`).join(",") })}`),
   searchMentions: (q: string, types?: EntityType[]) =>
     call<List<MentionResult>>(`/mentions/search?${new URLSearchParams({ q, ...(types && { types: types.join(",") }) })}`),
 };
