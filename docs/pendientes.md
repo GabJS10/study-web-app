@@ -54,3 +54,9 @@ Cosas conocidas que no bloquean, pero que hay que resolver más adelante. Al cer
 **Mientras tanto:** el lector ofrece «Abrir el PDF en el navegador», que navega directo al archivo y no depende de CORS.
 
 **Qué hacer al desplegar:** configurar el CORS del bucket con `GET` (y `PUT` para la subida) desde el origen de la app, y comprobar que el lector abre un PDF antes de darlo por listo.
+
+## 7. Volver a una versión sin menciones rompe las páginas que las tienen (anotado el 4 dic. 2026, CodeRabbit en el PR #6)
+
+**Qué pasa:** desde la fase 5 el contenido de una página puede tener inline content `mention`. Una versión anterior del editor no registra ese tipo: si se vuelve a desplegar, BlockNote recibe un nodo que no conoce.
+
+**Qué hacer si hay que volver atrás:** desplegar una versión que siga registrando `mention` (aunque sea solo para mostrarla como texto), o convertir antes las menciones a texto en la base. No volver atrás solo la aplicación.
