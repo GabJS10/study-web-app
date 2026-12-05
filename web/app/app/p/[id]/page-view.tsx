@@ -185,7 +185,7 @@ export function PageView({ id }: { id: string }) {
               onChange={(e) => change({ title: e.currentTarget.value })}
               className="w-full bg-transparent text-[40px] leading-tight font-semibold tracking-[-0.025em] placeholder:text-muted focus:outline-none"
             />
-            <Editor key={editorKey} pageId={page.id} initialContent={page.content} broken={broken} onChange={(content: PageContent) => change({ content })} />
+            <Editor key={editorKey} pageId={page.id} initialContent={page.content} broken={broken} onChange={(content: PageContent) => change({ content })} beforeCommand={() => flushRef.current()} />
             <section aria-labelledby="referencias" className="mt-8 border-t border-line pt-4">
               <h2 id="referencias" className="mb-2 font-mono text-xs text-muted">
                 Referencias

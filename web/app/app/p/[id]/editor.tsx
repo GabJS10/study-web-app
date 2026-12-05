@@ -15,9 +15,12 @@ import { codeBlockOptions, syntaxHighlighter } from "@blocknote/code-block";
 import "@blocknote/ariakit/style.css";
 import "katex/dist/katex.min.css";
 import "./editor.css";
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { v7 } from "uuid";
 import { api, uploadImage } from "@/lib/api-client";
-import type { PageContent } from "@/lib/api-types";
+import type { CommandName, CommandSource, PageContent } from "@/lib/api-types";
+import { AiPreview } from "../../ai-preview";
+import { insertResult } from "./ai-insert";
 import { FormulaBlock, MermaidBlock } from "./blocks";
 import { BrokenTargets, latestOnly, Mention, mentionItems } from "./mention";
 
@@ -59,8 +62,16 @@ function useTheme(): "light" | "dark" {
 const NONE: ReadonlySet<string> = new Set();
 
 /** Editor de bloques de una página. Se monta de nuevo (key) al cargar otra versión del contenido. */
-export default function Editor(props: { pageId: string; initialContent: PageContent; onChange: (content: PageContent) => void; broken?: ReadonlySet<string> }) {
+export default function Editor(props: {
+  pageId: string;
+  initialContent: PageContent;
+  onChange: (content: PageContent) => void;
+  broken?: ReadonlySet<string>;
+  /** Guarda lo pendiente antes de un comando con IA: el servidor lee el texto guardado. */
+  beforeCommand?: () => Promise<unknown>;
+}) {
   const theme = useTheme();
+  const [cmd, setCmd] = useState<{ key: string; command: CommandName; source: CommandSource; anchor: string } | null>(null);
   const editor = useCreateBlockNote({
     schema,
     dictionary: es,
@@ -79,6 +90,19 @@ export default function Editor(props: { pageId: string; initialContent: PageCont
       }, MENTION_DELAY_MS),
     [editor],
   );
+
+  /** Origen: los bloques seleccionados; para «explicar», el bloque actual (o el anterior, si es el párrafo vacío del «/»); si no, la página. */
+  function startCommand(command: CommandName) {
+    const cur = editor.getTextCursorPosition().block;
+    let ids = editor.getSelection()?.blocks.map((b) => b.id);
+    if (!ids?.length && command === "explain") {
+      const empty = Array.isArray(cur.content) && cur.content.length === 0;
+      const b = empty ? editor.getPrevBlock(cur) : cur;
+      ids = b ? [b.id] : undefined;
+    }
+    setCmd({ key: v7(), command, source: { type: "page", id: props.pageId, ...(ids?.length && { block_ids: ids }) }, anchor: cur.id });
+  }
+  const ai = (title: string, command: CommandName, subtext: string, aliases: string[]) => ({ title, subtext, aliases, group: "IA", onItemClick: () => startCommand(command) });
 
   return (
     <BrokenTargets.Provider value={props.broken ?? NONE}>
@@ -103,6 +127,11 @@ export default function Editor(props: { pageId: string; initialContent: PageCont
                   group: "Bloques de estudio",
                   onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: "formula" }),
                 },
+                ai("Resumir", "summarize", "Resumen de la página en viñetas", ["resumir", "resumen", "summarize"]),
+                ai("Explicar", "explain", "Explica el bloque en palabras simples", ["explicar", "explain"]),
+                ai("Mapa conceptual", "mindmap", "Mapa de la página como diagrama", ["mapa", "mindmap"]),
+                ai("Flashcards", "flashcards", "Tarjetas de repaso de la página", ["flashcards", "tarjetas"]),
+                ai("Quiz", "quiz", "Preguntas de opción múltiple de la página", ["quiz", "preguntas"]),
               ],
               query,
             )
@@ -111,6 +140,18 @@ export default function Editor(props: { pageId: string; initialContent: PageCont
         {/* `[[` no: BlockNote solo abre un menú con un carácter (triggerCharacter). */}
         <SuggestionMenuController triggerCharacter="@" getItems={searchMentions} />
       </BlockNoteView>
+      {cmd && (
+        <div className="sticky bottom-3 z-10 mt-3">
+          <AiPreview
+            key={cmd.key}
+            command={cmd.command}
+            source={cmd.source}
+            prepare={props.beforeCommand}
+            onInsert={(r) => insertResult(editor, cmd.anchor, r)}
+            onClose={() => setCmd(null)}
+          />
+        </div>
+      )}
     </BrokenTargets.Provider>
   );
 }
