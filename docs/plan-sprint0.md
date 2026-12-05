@@ -44,6 +44,23 @@ En general está bien: uuid_v7 arma bien los bits de versión y variante, los `t
 
 Las pruebas que, según 00.1, ya se hicieron (versión 1→2, búsqueda en español e inglés, enlaces rotos, aislamiento entre usuarios, uuid_v7) se repiten **con pgvector real**, y les agrego una prueba de FK entre usuarios y una del índice HNSW.
 
+## Diagrama de alto nivel
+
+```mermaid
+flowchart LR
+  Dev["make dev"] --> Compose["docker compose"]
+  Compose --> PG[("Postgres 17 + pgvector<br/>puerto 5433, RLS")]
+  Compose --> Redis[("Redis")]
+  Compose --> Emu["AWS Emulator, HTTPS 9297<br/>S3 + SQS pdf-jobs"]
+  Emu -->|"3 intentos fallidos"| DLQ["pdf-jobs-dlq"]
+  Nav["Navegador"] -->|"registro e inicio de sesión"| Web["Next.js /web<br/>Better Auth + Drizzle"]
+  Web -->|"withUser(): app.user_id por transacción"| PG
+  Web -->|"enlaces firmados PUT y GET"| Emu
+  Web -->|"enviar() a la cola"| Emu
+  Worker["Worker Python /worker"] -->|"ReceiveMessage: valida, registra y borra"| Emu
+  Seed["make seed y make smoke"] --> Emu
+```
+
 ## Qué voy a construir
 
 ```
