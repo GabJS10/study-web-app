@@ -64,8 +64,8 @@ export function check(body: unknown) {
   const fields: Record<string, string> = isObject ? {} : { body: "debe ser un objeto JSON" };
   const has = (k: string) => b[k] !== undefined;
   const uuid = (k: string) => {
-    if (typeof b[k] !== "string" || !UUID.test(b[k] as string)) fields[k] = "debe ser un UUID";
-    return b[k] as string;
+    if (typeof b[k] !== "string" || !UUID.test(b[k] as string)) return ((fields[k] = "debe ser un UUID"), b[k] as string);
+    return (b[k] as string).toLowerCase(); // Postgres devuelve los uuid en minúsculas: así se comparan y sirven de clave
   };
   const str = (k: string, min: number, max: number) => {
     const s = b[k];

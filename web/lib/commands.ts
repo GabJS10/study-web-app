@@ -15,6 +15,8 @@ import { consume, redis } from "./quota";
 
 const COMMANDS: readonly CommandName[] = ["summarize", "explain", "mindmap", "flashcards", "quiz"];
 export const MAX_WORDS = 6000;
+const MAX_CHARS = 40_000;
+const CONTEXT_CHARS = 10_000;
 const CONTEXT_WORDS = 1500; // contexto de la página del PDF alrededor de un subrayado
 const CACHE_SECONDS = 24 * 3600;
 
@@ -86,7 +88,7 @@ async function readSource(userId: string, src: CommandSource): Promise<PreparedC
       .from(chunks)
       .where(and(eq(chunks.documentId, h.documentId), eq(chunks.pageNumber, h.pageNumber)))
       .orderBy(asc(chunks.chunkIndex));
-    const context = words(ctx.map((c) => c.content).join("\n")).slice(0, CONTEXT_WORDS).join(" ");
+    const context = words(ctx.map((c) => c.content).join("\n")).slice(0, CONTEXT_WORDS).join(" ").slice(0, CONTEXT_CHARS);
     return { text: context ? `${h.text}\n${context}` : h.text, highlight: h.text, context, page: h.pageNumber };
   });
 }
@@ -107,8 +109,10 @@ export async function prepareCommand(userId: string, body: unknown, opts: { quot
   }
   const source = await readSource(userId, req.source);
   if (!source.text.trim()) throw invalid({ source: "no tiene texto" });
-  if (words(source.text).length > MAX_WORDS + (source.highlight ? CONTEXT_WORDS : 0))
-    throw new ApiErr(413, "too_large", `El texto pasa de ${MAX_WORDS} palabras: elige algunos bloques.`);
+  // También por caracteres: un texto sin espacios es una sola «palabra» y no tendría tope.
+  const ctx = source.highlight ? 1 : 0; // el subrayado trae además el contexto de su página
+  if (source.text.length > MAX_CHARS + ctx * CONTEXT_CHARS || words(source.text).length > MAX_WORDS + ctx * CONTEXT_WORDS)
+    throw new ApiErr(413, "too_large", `El texto pasa de ${MAX_WORDS} palabras o ${MAX_CHARS} caracteres: elige algunos bloques.`);
   // shortcut: dos POST simultáneos con el mismo id gastan y generan dos veces (sin reserva); basta mientras el cliente no repita en paralelo.
   const quota = opts.quota === false ? null : await consume(userId, req.tz);
   return { userId, req, source, quota, cached: null };
@@ -209,7 +213,8 @@ export function validate(cmd: "flashcards" | "quiz", raw: string, source: string
       if (!prompt || !explanation || !quote || options.length !== 4 || options.some((x) => !x)) return null;
       if (!Number.isInteger(q.answer) || (q.answer as number) < 0 || (q.answer as number) > 3) return null;
       // Solo confirma que la cita existe en el origen; si la respalda lo mide el juez de las evals.
-      if (!body.includes(norm(quote))) return null;
+      const nq = norm(quote);
+      if (nq.length < 15 || !body.includes(nq)) return null; // una cita corta (o vacía tras normalizar) está en cualquier texto
       return { prompt, options: options as QuizQuestion["options"], answer: q.answer as QuizQuestion["answer"], explanation, quote };
     })
     .filter((q): q is QuizQuestion => !!q)

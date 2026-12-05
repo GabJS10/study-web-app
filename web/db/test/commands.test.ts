@@ -154,6 +154,34 @@ describe("comandos con IA", () => {
     expect(await settle(prepareCommand(u, cmd({ type: "page", id: p })))).toEqual(apiErr(413, "too_large"));
   });
 
+  it("más de 40.000 caracteres sin espacios: 413 sin llamar al modelo", async () => {
+    const u = await usuario();
+    const p = await pagina(u, [parrafo("b1", "x".repeat(50_000))]);
+    const or = openRouter(["x"]);
+    expect(await settle(prepareCommand(u, cmd({ type: "page", id: p })))).toEqual(apiErr(413, "too_large"));
+    expect(or.calls).toHaveLength(0);
+  });
+
+  it("la llamada al modelo lleva max_tokens", async () => {
+    const u = await usuario();
+    const p = await pagina(u);
+    const or = openRouter(["resumen"]);
+    await correr(u, cmd({ type: "page", id: p }));
+    expect(or.chat()[0].body).toMatchObject({ max_tokens: 4000 });
+  });
+
+  it("el mismo id en mayúsculas devuelve lo cacheado sin cupo", async () => {
+    const u = await usuario();
+    const p = await pagina(u);
+    const or = openRouter(["primero", "segundo"]);
+    const body = cmd({ type: "page", id: p });
+    const a = await correr(u, body);
+    const b = await correr(u, { ...body, id: body.id.toUpperCase(), source: { type: "page", id: p.toUpperCase() } });
+    expect(b.result).toEqual(a.result);
+    expect(b.events.at(-1)).toMatchObject({ event: "done", data: { quota: null } });
+    expect(or.chat()).toHaveLength(1);
+  });
+
   it("repetir el mismo id devuelve lo mismo sin cupo ni modelo; con otros datos, id_conflict", async () => {
     const u = await usuario();
     const p = await pagina(u);
@@ -225,6 +253,10 @@ describe("validate", () => {
     const r = validate("quiz", JSON.stringify({ title: "T", questions: Array.from({ length: 12 }, (_, i) => pregunta(i)) }), TEXTO, src);
     expect(r?.kind === "quiz" && r.questions).toHaveLength(10);
   });
+  it("una cita de menos de 15 caracteres no respalda la pregunta", () => {
+    const src = { type: "page", id: id() } as const;
+    for (const quote of ['"', "los"]) expect(validate("quiz", JSON.stringify({ title: "T", questions: [{ ...pregunta(0), quote }] }), TEXTO, { ...src, type: "highlight" })).toBeNull();
+  });
 });
 
 describe("Preguntar desde un subrayado", () => {
@@ -250,6 +282,14 @@ describe("Preguntar desde un subrayado", () => {
     const r = await runAsk(p);
     expect(or.chat()).toHaveLength(1);
     expect(r.answer).toBe("Es el nivel de ventas sin ganancia ni pérdida.");
+  });
+
+  it("scope.id y highlight_id en mayúsculas valen igual", async () => {
+    const u = await usuario();
+    const { d, h, v } = await docConSubrayado(u);
+    openRouter(["Sí [1]."], v);
+    const p = await prepareAsk(u, { id: id(), scope: { type: "document", id: d.toUpperCase() }, question: "¿Qué?", tz: "America/Bogota", highlight_id: h.toUpperCase() });
+    expect(p.highlight).toBeTruthy();
   });
 
   it("de otro documento o sin alcance de documento: 400; ajeno o en la papelera: 404", async () => {

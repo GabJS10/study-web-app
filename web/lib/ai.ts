@@ -121,6 +121,9 @@ async function embed({ task, userId, input }: EmbedArgs): Promise<EmbedResult> {
   return { vectors: [...body.data].sort((a, b) => a.index - b.index).map((d) => d.embedding), aiCallId };
 }
 
+const CHAT_TIMEOUT_MS = 120_000;
+const CMD_MAX_TOKENS = 4000; // tope de salida de los comandos (el costo de un quiz o resumen no queda abierto)
+
 async function chat({ task, userId, messages, models, onToken, signal, jsonSchema }: ChatArgs): Promise<ChatResult> {
   const list = models ?? (task === "eval_judge" ? [MODELS.judge] : [MODELS.answer, MODELS.answerFallback]);
   const t0 = performance.now();
@@ -131,6 +134,8 @@ async function chat({ task, userId, messages, models, onToken, signal, jsonSchem
   const abort = new AbortController();
   if (signal?.aborted) abort.abort();
   signal?.addEventListener("abort", () => abort.abort(), { once: true });
+  // Tope de tiempo: un proveedor colgado no deja la petición abierta para siempre.
+  AbortSignal.timeout(CHAT_TIMEOUT_MS).addEventListener("abort", () => abort.abort(), { once: true });
   // Con lo que se sepa del uso: si el stream se cortó a mitad, los tokens que llegaron ya se cobraron.
   const fail = async (error: string) => {
     abort.abort();
@@ -161,6 +166,7 @@ async function chat({ task, userId, messages, models, onToken, signal, jsonSchem
         messages,
         stream: true,
         usage: { include: true },
+        ...(task.startsWith("cmd_") && { max_tokens: CMD_MAX_TOKENS }),
         ...(jsonSchema && { response_format: { type: "json_schema", json_schema: { ...jsonSchema, strict: true } } }),
       }),
       signal: abort.signal,
