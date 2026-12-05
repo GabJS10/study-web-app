@@ -240,6 +240,18 @@ describe("Preguntar desde un subrayado", () => {
     expect(or.calls[0].body).toMatchObject({ input: ["El punto de equilibrio\n¿Qué significa?"] });
   });
 
+  it("aunque el RAG no encuentre fragmentos, con un subrayado adjunto se le pregunta al modelo", async () => {
+    const u = await usuario();
+    const { d, h } = await docConSubrayado(u);
+    const lejos = new Array(1024).fill(0);
+    lejos[1] = 1; // ortogonal al fragmento: similitud 0, por debajo del umbral
+    const or = openRouter(["Es el nivel de ventas sin ganancia ni pérdida."], lejos);
+    const p = await prepareAsk(u, { id: id(), scope: { type: "document", id: d }, question: "¿Qué significa?", tz: "America/Bogota", highlight_id: h });
+    const r = await runAsk(p);
+    expect(or.chat()).toHaveLength(1);
+    expect(r.answer).toBe("Es el nivel de ventas sin ganancia ni pérdida.");
+  });
+
   it("de otro documento o sin alcance de documento: 400; ajeno o en la papelera: 404", async () => {
     const u = await usuario();
     const otro = await usuario();
