@@ -50,15 +50,16 @@ export function AiPreview(p: {
   const origin = p.source.type === "page" ? { page_id: p.source.id } : { highlight_id: p.source.id };
 
   useEffect(() => {
-    // Con cacheComponents el efecto se repite al volver a mostrar la ruta: el mismo pedido no se repite.
+    // El efecto se repite (StrictMode, y Activity al volver a mostrar la ruta): el mismo pedido no se repite, y sus
+    // eventos siguen llegando. Solo se descartan los de un pedido anterior («Volver a generar»).
     if (started.current === run) return;
     started.current = run;
-    let live = true;
-    const fail = (e: unknown) => live && setError(failure(e));
+    const live = () => started.current === run;
+    const fail = (e: unknown) => live() && setError(failure(e));
     (async () => {
       await p.prepare?.();
       await commandStream({ id: run, command: p.command, source: p.source, tz: tz() }, (ev) => {
-        if (!live) return;
+        if (!live()) return;
         if (ev.event === "token") setText((t) => t + ev.data.text);
         else if (ev.event === "error") fail(new ApiRequestError(500, ev.data.code, ev.data.message));
         else if (ev.event === "done") {
@@ -69,15 +70,12 @@ export function AiPreview(p: {
           if (r.kind === "quiz") setQuiz({ id: v7(), title: r.title, questions: r.questions.map((q) => ({ ...q, id: v7() })) });
           if (r.kind === "mermaid")
             renderMermaid(`ai-${svgId}`, r.code).then(
-              (s) => live && setSvg(s),
-              (e: Error) => live && setError(`El mapa no se pudo dibujar: ${e.message || "código inválido"}`),
+              (s) => live() && setSvg(s),
+              (e: Error) => live() && setError(`El mapa no se pudo dibujar: ${e.message || "código inválido"}`),
             );
         }
       });
     })().catch(fail);
-    return () => {
-      live = false;
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- un pedido por `run`; el origen no cambia mientras el panel está abierto
   }, [run]);
 

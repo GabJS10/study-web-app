@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Vista previa de los comandos con IA (fase 6): nada entra en la página ni se guarda sin aceptarlo.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CommandEvent, CommandRequest } from "@/lib/api-types";
 
@@ -53,6 +54,21 @@ describe("AiPreview", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Descartar" }));
     expect(onClose).toHaveBeenCalled();
     expect(onInsert2).not.toHaveBeenCalled();
+  });
+
+  it("con StrictMode (efecto doble) pide una sola vez y el resultado igual llega", async () => {
+    const run = vi.fn(async (_req: CommandRequest, on: (e: CommandEvent) => void) => {
+      await Promise.resolve();
+      on(done({ kind: "text", text: "Hecho" }));
+    });
+    h.run = run;
+    render(
+      <StrictMode>
+        <AiPreview command="explain" source={{ type: "page", id: PAGE }} onInsert={() => {}} onClose={() => {}} />
+      </StrictMode>,
+    );
+    expect(await screen.findByText("Hecho")).toBeTruthy();
+    expect(run).toHaveBeenCalledTimes(1);
   });
 
   it("tarjetas: se editan y se quitan antes de guardar; solo se guardan las que quedan, con su origen", async () => {
