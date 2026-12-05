@@ -17,7 +17,8 @@ flowchart LR
   Side -->|"/subjects, /pages, /pages/{id}/move"| API["Route handlers /api/v1"]
   Ed -->|"PATCH /pages/{id} con base_version<br/>(guardado automático)"| API
   API -->|"409 version_conflict"| Ed
-  Ed -->|"/images/upload-url y PUT firmado"| S3[("S3 del emulador")]
+  Ed -->|"POST /images/upload-url y /images/{id}/complete"| API
+  Ed -->|"PUT firmado"| S3[("S3 del emulador")]
   API --> Lib["lib/pages.ts y subjects.ts<br/>plain_text e idioma al guardar"]
   Lib -->|"withUser + RLS"| PG[("Postgres<br/>subjects, pages, images")]
 ```

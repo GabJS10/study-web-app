@@ -55,8 +55,9 @@ flowchart LR
   Emu -->|"3 intentos fallidos"| DLQ["pdf-jobs-dlq"]
   Nav["Navegador"] -->|"registro e inicio de sesión"| Web["Next.js /web<br/>Better Auth + Drizzle"]
   Web -->|"withUser(): app.user_id por transacción"| PG
-  Web -->|"enlaces firmados PUT y GET"| Emu
-  Web -->|"enviar() a la cola"| Emu
+  Web -->|"enlace firmado PUT"| Nav
+  Nav -->|"PUT directo: CORS y certificado"| Emu
+  Web -->|"GET firmado y enviar() a la cola"| Emu
   Worker["Worker Python /worker"] -->|"ReceiveMessage: valida, registra y borra"| Emu
   Seed["make seed y make smoke"] --> Emu
 ```

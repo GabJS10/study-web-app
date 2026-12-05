@@ -48,9 +48,10 @@ flowchart LR
   Refs -->|"GET /backlinks"| API
   API --> Sync["syncLinks: el contenido de la página<br/>rehace sus enlaces"]
   API --> Trash["Papelera: los enlaces que llegan<br/>quedan rotos"]
+  API -->|"subrayados, notas y enlaces"| PG
   Sync --> PG[("Postgres<br/>highlights, notes, links, highlight_labels")]
   Trash --> PG
-  PG --> RAG["RAG: más peso a lo subrayado<br/>y a lo enlazado a la página"]
+  PG --> RAG["RAG: más peso a lo subrayado<br/>y a lo que menciona la página"]
 ```
 
 ## Alcance

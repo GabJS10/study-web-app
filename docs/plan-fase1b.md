@@ -12,12 +12,13 @@ La fase 1 está cerrada y revisada: editor, páginas, imágenes y los 16 fallos 
 flowchart LR
   subgraph Nav["Navegador"]
     Pill["Pastilla del pomodoro y su panel"] --> Timer["lib/pomodoro.ts<br/>fase y hora de fin"]
-    Timer --> LS[("localStorage")]
+    Timer -->|"sesión terminada"| Pill
+    Pill --> LS[("localStorage")]
     Pill --> Audio["lib/audio.ts con Web Audio<br/>ruidos generados y grabaciones en bucle"]
   end
   Audio -->|"lluvia, cafetería y bosque (.m4a)"| Pub["web/public/sounds"]
   Pill -->|"GET y PUT /focus/settings, GET /sounds"| API["/api/v1"]
-  Timer -->|"POST /focus-sessions<br/>con la materia y la página abiertas"| API
+  Pill -->|"POST /focus-sessions<br/>con la materia y la página abiertas"| API
   Pill -->|"GET /focus-sessions/stats"| API
   API --> PG[("Postgres<br/>focus_settings, focus_sessions, sounds")]
 ```
