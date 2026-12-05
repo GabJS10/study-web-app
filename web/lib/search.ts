@@ -61,7 +61,7 @@ export async function search(userId: string, q: Record<string, string | undefine
           where ${has("page")} and p.deleted_at is null ${inSubject("p.subject_id")}
             and ${match("p.search", "p.language", "p.title || ' ' || p.plain_text")}
           union all
-          select 'note', n.id, left(split_part(n.body, E'\n', 1), 80), n.body, n.language, d.subject_id,
+          select 'note', n.id, d.title || ' · p. ' || h.page_number, n.body, n.language, d.subject_id,
                  d.id, null, ${rank("n.search", "n.language", "n.body")}, n.updated_at
           from notes n
           join highlights h on h.id = n.highlight_id and h.deleted_at is null

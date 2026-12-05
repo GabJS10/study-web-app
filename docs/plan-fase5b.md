@@ -65,7 +65,7 @@ Fuentes en Notion:
 type SearchResult = {
   type: "page" | "note" | "highlight" | "document";
   id: Id;                 // de la página, la nota, el subrayado o el documento
-  title: string;          // título de la página o del documento; primera línea de la nota; «Documento · p. N» en un subrayado
+  title: string;          // título de la página o del documento; «Documento · p. N» en un subrayado o una nota
   snippet: string;        // texto con \u0001…\u0002 alrededor de las coincidencias
   subject_id: Id;
   document_id?: Id;       // subrayado, nota de subrayado y PDF

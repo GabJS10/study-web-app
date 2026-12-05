@@ -73,7 +73,9 @@ describe("GET /search", () => {
     const hl = (await buscar(u, { q: "subrayados" })).find((r) => r.id === h)!;
     expect(hl).toMatchObject({ type: "highlight", title: "Libro de costos · p. 3", document_id: d, page_number: 3 });
     const nt = (await buscar(u, { q: "studying" })).find((r) => r.id === n)!;
-    expect(nt).toMatchObject({ type: "note", title: "I need to study the break-even chapter again", document_id: d, subject_id: s });
+    // El título dice dónde está la nota; su texto va en el fragmento (antes se repetía en los dos).
+    expect(nt).toMatchObject({ type: "note", title: "Libro de costos · p. 3", document_id: d, subject_id: s });
+    expect(nt.snippet).toContain("break-even");
   });
 
   it("una nota corta guardada con 'simple' se encuentra por sus variaciones", async () => {
