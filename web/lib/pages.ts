@@ -111,7 +111,10 @@ export async function create(userId: string, body: unknown): Promise<{ page: Pag
       .onConflictDoNothing({ target: pages.id })
       .returning()
       .catch(rethrowTooLarge);
-    if (row) return { page: toPage(row), created: true };
+    if (row) {
+      await syncLinks(tx, userId, row.id, input.content);
+      return { page: toPage(row), created: true };
+    }
     const [prev] = await tx.select().from(pages).where(eq(pages.id, input.id));
     const same =
       prev &&

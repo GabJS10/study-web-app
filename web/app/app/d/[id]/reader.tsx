@@ -149,7 +149,7 @@ export function Reader({ id }: { id: Id }) {
         </div>
         {panel && (
           <aside id="lector-panel" aria-label="Panel del lector" className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-sheet p-3">
-            <Legend labels={labels} onSave={(l) => run(async () => setLabels(await api.putHighlightLabels(l)))} />
+            <Legend labels={labels} onSave={(l) => run(async () => (setLabels(await api.putHighlightLabels(l)), true))} />
             {side?.kind === "note" && (
               <NotePanel
                 key={side.h.id}
@@ -234,7 +234,7 @@ export function Reader({ id }: { id: Id }) {
 }
 
 /** Leyenda de colores: el significado de cada uno, editable (PUT /highlight-labels). */
-function Legend({ labels, onSave }: { labels: HighlightLabels; onSave: (l: HighlightLabels) => void }) {
+function Legend({ labels, onSave }: { labels: HighlightLabels; onSave: (l: HighlightLabels) => Promise<boolean | null> }) {
   const [draft, setDraft] = useState<HighlightLabels | null>(null);
   if (!draft)
     return (
@@ -257,11 +257,11 @@ function Legend({ labels, onSave }: { labels: HighlightLabels; onSave: (l: Highl
     <form
       aria-label="Editar colores"
       className="flex flex-col gap-1.5"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         if (!valid) return;
-        onSave(Object.fromEntries(COLORS.map((c) => [c, draft[c].trim()])) as HighlightLabels);
-        setDraft(null);
+        // Si falla, el borrador queda para reintentar (run ya muestra el error).
+        if (await onSave(Object.fromEntries(COLORS.map((c) => [c, draft[c].trim()])) as HighlightLabels)) setDraft(null);
       }}
     >
       {COLORS.map((c) => (

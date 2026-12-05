@@ -1,6 +1,6 @@
 // API de la fase 5 (subrayados, notas, enlaces, backlinks y menciones), contra study_test como study_app (`make test`).
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { auth } from "../../lib/auth";
 import { db, withUser } from "../../lib/db";
@@ -12,7 +12,8 @@ import { readMentions } from "../../lib/links";
 import * as notes from "../../lib/notes";
 import * as pages from "../../lib/pages";
 import * as subjects from "../../lib/subjects";
-import { documents as documentsT, links as linksT } from "../schema";
+import { documents as documentsT, links as linksT, notes as notesT, subjects as subjectsT } from "../schema";
+import type { Tx } from "../../lib/db";
 
 const id = () => randomUUID();
 afterAll(() => db.$client.end());
@@ -65,6 +66,20 @@ const parrafo = (blockId: string, ...inline: object[]) => ({ id: blockId, type: 
 async function pagina(u: string, s: string, content: unknown[] = []) {
   return (await pages.create(u, { id: id(), subject_id: s, title: "Apuntes", position: "a0", content })).page;
 }
+/** Corre `escribir` mientras otra transacción ya hizo `papelera` y tarda en confirmar (como un DELETE en curso). */
+async function durantePapelera<T>(u: string, papelera: (tx: Tx) => Promise<unknown>, escribir: () => Promise<T>) {
+  let hecho!: () => void;
+  const empezo = new Promise<void>((r) => (hecho = r));
+  const t = withUser(u, async (tx) => {
+    await papelera(tx);
+    hecho();
+    await new Promise((r) => setTimeout(r, 300));
+  });
+  await empezo;
+  const r = await settle(escribir());
+  await t;
+  return r;
+}
 const enlacesDe = (u: string, pageId: string) =>
   withUser(u, (tx) => tx.select().from(linksT).where(eq(linksT.sourceId, pageId)));
 
@@ -93,6 +108,9 @@ describe("lógica pura", () => {
     expect(positionError({ ...posicion(3), rects: [] }, 3)).not.toBeNull();
     expect(positionError(posicion(4), 3)).not.toBeNull();
     expect(positionError([], 3)).not.toBeNull();
+    // Rectángulos vacíos o invertidos (CodeRabbit, PR #5).
+    expect(positionError({ ...posicion(3), rects: [{ ...rect(3), x2: 0.1 }] }, 3)).not.toBeNull();
+    expect(positionError({ ...posicion(3), boundingRect: { ...rect(3), y1: 0.5, y2: 0.4 } }, 3)).not.toBeNull();
   });
 });
 
@@ -190,6 +208,21 @@ describe("notas", () => {
     const a = await notes.create(u, body);
     expect(await notes.create(u, body)).toEqual({ note: a.note, created: false });
     expect(await settle(notes.create(u, { ...body, body: "Otra" }))).toEqual(apiErr(409, "id_conflict"));
+    // Una nota suelta (sin subrayado) repetida también es idempotente (CodeRabbit, PR #5).
+    const suelta = { id: id(), body: "Suelta", subject_id: await materia(u) };
+    const b = await notes.create(u, suelta);
+    expect(await notes.create(u, suelta)).toEqual({ note: b.note, created: false });
+  });
+
+  it("crear una nota mientras su materia se manda a la papelera → 400, no queda viva (CodeRabbit, PR #5)", async () => {
+    const u = await usuario();
+    const s = await materia(u);
+    const r = await durantePapelera(
+      u,
+      (tx) => tx.update(subjectsT).set({ deletedAt: sql`now()` }).where(eq(subjectsT.id, s)),
+      () => notes.create(u, { id: id(), body: "x", subject_id: s }),
+    );
+    expect(r).toEqual(apiErr(400));
   });
 });
 
@@ -211,6 +244,33 @@ describe("enlaces", () => {
     expect(await settle(links.create(u, { ...body, id: id(), target_id: pOtro.id }))).toEqual(apiErr(404));
     expect(await settle(links.create(u, { ...body, id: id(), target_type: "highlight", target_id: h }))).toEqual(apiErr(400));
     expect(await settle(links.create(u, { ...body, id: id(), source_type: "page", source_id: p.id, target_type: "highlight", target_id: h }))).toEqual(apiErr(400));
+    // El id de un enlace de otro usuario (RLS no lo deja ver) → 409, no un 500 (CodeRabbit, PR #5).
+    const { h: hOtro } = await conSubrayado(otro);
+    const ajeno = await links.create(otro, { id: id(), source_type: "highlight", source_id: hOtro, target_type: "page", target_id: pOtro.id });
+    expect(await settle(links.create(u, { ...body, id: ajeno.link.id, target_id: (await pagina(u, s)).id }))).toEqual(apiErr(409, "id_conflict"));
+  });
+
+  it("un enlace creado mientras su destino se manda a la papelera no queda vivo (CodeRabbit, PR #5)", async () => {
+    const u = await usuario();
+    const { h } = await conSubrayado(u);
+    const { note } = await notes.create(u, { id: id(), body: "destino", highlight_id: h });
+    const r = await durantePapelera(
+      u,
+      async (tx) => {
+        await tx.update(notesT).set({ deletedAt: sql`now()` }).where(eq(notesT.id, note.id));
+        await links.breakLinksTo(tx, "note", [note.id]);
+      },
+      () => links.create(u, { id: id(), source_type: "highlight", source_id: h, target_type: "note", target_id: note.id }),
+    );
+    expect(r).toEqual(apiErr(404));
+  });
+
+  it("crear una página con menciones ya crea sus enlaces (CodeRabbit, PR #5)", async () => {
+    const u = await usuario();
+    const s = await materia(u);
+    const destino = await pagina(u, s);
+    const p = await pagina(u, s, [parrafo("b1", mention("page", destino.id))]);
+    expect(await enlacesDe(u, p.id)).toEqual([expect.objectContaining({ targetType: "page", targetId: destino.id, broken: false })]);
   });
 
   it("origen o destino en la papelera → 404", async () => {

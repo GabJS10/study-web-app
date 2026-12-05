@@ -32,7 +32,9 @@ export function positionError(p: unknown, page: number): string | null {
   const rectOk = (r: unknown) =>
     isObj(r) &&
     ["x1", "y1", "x2", "y2", "width", "height"].every((k) => typeof r[k] === "number" && Number.isFinite(r[k]) && r[k] >= 0 && r[k] <= 1) &&
-    r.pageNumber === page;
+    r.pageNumber === page &&
+    (r.x1 as number) < (r.x2 as number) &&
+    (r.y1 as number) < (r.y2 as number);
   if (!isObj(p)) return "debe ser un objeto { boundingRect, rects, pageNumber }";
   if (p.pageNumber !== page) return "pageNumber debe ser igual a page_number";
   if (!rectOk(p.boundingRect)) return "boundingRect: números de 0 a 1 y pageNumber de la página";
