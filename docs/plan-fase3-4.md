@@ -25,6 +25,29 @@ Es la primera fase en la que la IA ayuda a estudiar. Fuentes en Notion:
 3. Las **20 preguntas de evals** dan **al menos 80 %** de aciertos y de citas correctas, y las de inyección no obedecen al PDF.
 4. Al pasar el límite semanal recibo un **aviso claro**, no un error.
 
+## Diagrama de alto nivel
+
+```mermaid
+flowchart LR
+  Nav["Navegador"] -->|"1. POST /documents/upload-url"| API["/api/v1"]
+  Nav -->|"2. PUT firmado"| S3[("S3")]
+  Nav -->|"3. POST /documents/{id}/complete"| API
+  API -->|"mensaje"| SQS["SQS pdf-jobs"]
+  SQS --> W["Worker Python<br/>pypdf, fragmentos de ~500 palabras por página"]
+  W -->|"descarga el PDF"| S3
+  W -->|"vectores bge-m3"| OR["OpenRouter"]
+  W -->|"chunks, estado y ai_calls"| PG[("Postgres + pgvector")]
+  Nav -->|"POST /assistant/ask (SSE)"| API
+  API --> Quota["lib/quota.ts<br/>límite por minuto y semana en Redis"]
+  API --> Asis["lib/assistant.ts<br/>solo lectura"]
+  Evals["make evals"] --> Asis
+  Asis --> RAG["lib/rag.ts<br/>vectores + palabras, mezcla RRF"]
+  RAG --> PG
+  Asis --> GW["llamarIA() en lib/ai.ts"]
+  GW --> OR
+  GW -->|"tokens y costo"| PG
+```
+
 ## Alcance
 
 **Entra**

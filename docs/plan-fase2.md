@@ -17,6 +17,21 @@ Estas tablas todavía no existen: hace falta la migración `0003`. Además, las 
 - Muevo la tarea a «Hecha» en el tablero.
 - Al recargar sigue todo igual.
 
+## Diagrama de alto nivel
+
+```mermaid
+flowchart LR
+  subgraph Agenda["/app/agenda"]
+    Tabla["Tabla"]
+    Cal["Calendario mensual"]
+    Tab["Tablero por estado"]
+    Panel["Panel lateral de edición"]
+  end
+  Agenda -->|"/tasks y /readings<br/>crear, editar, mover y papelera"| API["/api/v1"]
+  API --> Lib["lib/tasks.ts y readings.ts"]
+  Lib -->|"withUser + RLS"| PG[("Postgres, migración 0003_agenda<br/>tasks (tarea o examen) y readings")]
+```
+
 ## Alcance
 
 **Entra**

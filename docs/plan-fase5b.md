@@ -28,6 +28,23 @@ Fuentes en Notion:
 4. Puedo limitar la búsqueda a una materia.
 5. Nada de lo que está en la papelera ni nada de otro usuario aparece en los resultados.
 
+## Diagrama de alto nivel
+
+```mermaid
+flowchart LR
+  K["Ctrl+K o «Buscar»"] --> UI["/app/buscar<br/>espera 300 ms, q en la URL"]
+  UI -->|"GET /search?q=&subject_id="| S["lib/search.ts<br/>español, inglés y simple + prefijo"]
+  S -->|"una consulta sin lo borrado;<br/>RLS: solo lo del usuario"| PG
+  subgraph PG["Postgres: columnas search con índice GIN"]
+    P["pages"]
+    N["notes de subrayados"]
+    H["highlights"]
+    C["chunks: el mejor fragmento<br/>de cada página del libro"]
+  end
+  S -->|"resultados con el fragmento marcado"| UI
+  UI -->|"abre en su lugar"| Go["/app/p/{id}, /app/go/{tipo}/{id}<br/>o /app/d/{doc}?page=N"]
+```
+
 ## Alcance
 
 **Entra:**

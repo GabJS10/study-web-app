@@ -6,6 +6,23 @@ El Sprint 0 está cerrado: hay entorno local (`make dev`), esquema con RLS, logi
 
 **Criterio de aceptación** (de 00 · MVP): *creo una materia, una página con subpágina, y pego una imagen, un diagrama Mermaid y una fórmula.*
 
+## Diagrama de alto nivel
+
+```mermaid
+flowchart LR
+  subgraph Nav["Navegador"]
+    Side["Barra lateral<br/>materias y árbol de páginas"]
+    Ed["Editor BlockNote<br/>código, imagen, Mermaid y fórmula"]
+  end
+  Side -->|"/subjects, /pages, /pages/{id}/move"| API["Route handlers /api/v1"]
+  Ed -->|"PATCH /pages/{id} con base_version<br/>(guardado automático)"| API
+  API -->|"409 version_conflict"| Ed
+  Ed -->|"POST /images/upload-url y /images/{id}/complete"| API
+  Ed -->|"PUT firmado"| S3[("S3 del emulador")]
+  API --> Lib["lib/pages.ts y subjects.ts<br/>plain_text e idioma al guardar"]
+  Lib -->|"withUser + RLS"| PG[("Postgres<br/>subjects, pages, images")]
+```
+
 ## Alcance
 
 **Entra**

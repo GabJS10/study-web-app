@@ -33,6 +33,27 @@ Fuentes en Notion:
 6. Las citas del asistente abren el lector en la página citada.
 7. Las evals siguen en **≥ 80 %** de aciertos y de citas después del refuerzo a lo subrayado y enlazado.
 
+## Diagrama de alto nivel
+
+```mermaid
+flowchart LR
+  subgraph Nav["Navegador"]
+    Lector["Lector /app/d/[id]<br/>react-pdf, páginas virtualizadas"]
+    Editor["Editor de páginas<br/>menciones @"]
+    Refs["Panel «Referencias»"]
+  end
+  Lector -->|"PDF por enlace firmado (302)"| S3[("S3")]
+  Lector -->|"subrayados (posición 0..1), notas y «Enlazar a página»"| API["/api/v1"]
+  Editor -->|"PATCH /pages/{id} y GET /mentions/search"| API
+  Refs -->|"GET /backlinks"| API
+  API --> Sync["syncLinks: el contenido de la página<br/>rehace sus enlaces"]
+  API --> Trash["Papelera: los enlaces que llegan<br/>quedan rotos"]
+  API -->|"subrayados, notas y enlaces"| PG
+  Sync --> PG[("Postgres<br/>highlights, notes, links, highlight_labels")]
+  Trash --> PG
+  PG --> RAG["RAG: más peso a lo subrayado<br/>y a lo que menciona la página"]
+```
+
 ## Alcance
 
 **Entra**
