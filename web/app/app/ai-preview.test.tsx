@@ -122,3 +122,10 @@ describe("AiPreview", () => {
     expect(screen.queryByRole("button", { name: "Insertar" })).toBeNull();
   });
 });
+
+describe("plainText", () => {
+  it("quita las marcas de markdown y deja viñetas legibles", async () => {
+    const { plainText } = await import("./ai-preview");
+    expect(plainText("## Título\n**El Hombre** de *Piltdown*:\n- **Quién:** Dawson\n  * sub\n2 * 3 = 6")).toBe("Título\nEl Hombre de Piltdown:\n• Quién: Dawson\n  • sub\n2 * 3 = 6");
+  });
+});

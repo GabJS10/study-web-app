@@ -102,7 +102,7 @@ export function AiPreview(p: {
   }
 
   const status = error ? "" : result ? (saved || "Listo.") : "Generando…";
-  const shown = result?.kind === "text" ? result.text : text;
+  const shown = plainText(result?.kind === "text" ? result.text : text);
 
   return (
     <section aria-label={`${TITLE[p.command]} con IA`} className="flex flex-col gap-2 rounded-block border border-line bg-sheet p-3 shadow-sm">
@@ -198,7 +198,7 @@ export function AiPreview(p: {
           </button>
         )}
         {result?.kind === "text" && p.onSaveNote && !saved && (
-          <button type="button" className={primary} disabled={saving} onClick={() => save(() => p.onSaveNote!(result.text.slice(0, 20000)), "Guardada como nota.")}>
+          <button type="button" className={primary} disabled={saving} onClick={() => save(() => p.onSaveNote!(plainText(result.text).slice(0, 20000)), "Guardada como nota.")}>
             Guardar como nota
           </button>
         )}
@@ -240,4 +240,13 @@ export function AiPreview(p: {
       </div>
     </section>
   );
+}
+
+/** Markdown simple del modelo → texto para leer (vista previa y notas, que son texto plano). «Insertar» usa el markdown original. */
+export function plainText(md: string) {
+  return md
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^(\s*)[-*]\s+/gm, "$1• ")
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")
+    .replace(/(^|[^\w*])\*(?!\s)(.+?)\*(?!\w)/g, "$1$2");
 }

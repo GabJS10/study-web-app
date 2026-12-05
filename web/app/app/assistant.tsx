@@ -3,7 +3,7 @@
 // Panel del asistente (fases 3 y 4): pregunta a los documentos de la página o materia y responde en vivo con citas.
 // Diseño aprobado: lienzo, pantalla 2 (panel a la derecha, citas como etiquetas mono, cupo semanal abajo).
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { v7 } from "uuid";
 import { api, ApiRequestError, askStream } from "@/lib/api-client";
 import type { AskScope, Citation, Id, Quota, Subject } from "@/lib/api-types";
@@ -65,13 +65,17 @@ export function Assistant() {
     api.getQuota(tz()).then(setQuota, () => {});
   }, [open]);
 
+  const sent = useRef(new Set<Id>()); // preguntas enviadas en este alcance
   useEffect(() => {
     if (!open || !scope) return;
+    sent.current = new Set();
     api
       .listAssistantMessages(scope)
-      .then((r) =>
-        setTurns(r.items.toReversed().map((m) => ({ id: m.id, question: m.question, answer: m.answer ?? "", found: m.found, citations: m.citations }))),
-      )
+      .then((r) => {
+        const old: Turn[] = r.items.toReversed().map((m) => ({ id: m.id, question: m.question, answer: m.answer ?? "", found: m.found, citations: m.citations }));
+        // Si el historial llega tarde, las preguntas ya enviadas (en vivo) se quedan al final.
+        setTurns((ts) => [...old, ...ts.filter((t) => sent.current.has(t.id) && !old.some((o) => o.id === t.id))]);
+      })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps -- scopeKey resume el alcance
   }, [open, scopeKey]);
@@ -92,6 +96,7 @@ export function Assistant() {
     setAlert("");
     setQuestion("");
     const highlightId = about?.highlight.id;
+    sent.current.add(id);
     setTurns((ts) => [...ts, { id, question: q, answer: "", found: null, citations: [] }]);
     try {
       await askStream({ id, scope, question: q, tz: tz(), ...(highlightId && { highlight_id: highlightId }) }, (ev) => {

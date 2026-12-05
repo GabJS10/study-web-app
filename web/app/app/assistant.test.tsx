@@ -109,6 +109,25 @@ describe("panel del asistente", () => {
     expect(asks()).toHaveLength(1);
   });
 
+  it("si el historial llega después de enviar, no borra la pregunta en curso", async () => {
+    let soltar!: () => void;
+    const tarde = new Promise<void>((r) => (soltar = r));
+    const prev = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).startsWith("/api/v1/assistant/messages")) return tarde.then(() => json({ items: [], next_cursor: null }));
+      return prev(input, init);
+    }) as typeof fetch;
+    const s = stream();
+    askResponse = () => new Response(s.body, { headers: { "Content-Type": "text/event-stream" } });
+    await preguntar("¿Qué es el margen?");
+    s.push("token", { text: "Es la diferencia" });
+    expect(await screen.findByText(/Es la diferencia/)).toBeTruthy();
+    await act(async () => soltar());
+    expect(screen.getByText("¿Qué es el margen?")).toBeTruthy();
+    expect(screen.getByText(/Es la diferencia/)).toBeTruthy();
+    s.end();
+  });
+
   it("si el proveedor de IA está caído muestra su propio aviso", async () => {
     askResponse = () => json({ error: { code: "ai_unavailable", message: "x" } }, 503);
     await preguntar("Hola");
