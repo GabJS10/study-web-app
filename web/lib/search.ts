@@ -54,7 +54,7 @@ export async function search(userId: string, q: Record<string, string | undefine
       await tx.execute(sql`
         with q as (select ${tsq} as q),
         hits as (
-          select 'page' as type, p.id, p.title, p.plain_text as body, p.language as lang, p.subject_id,
+          select 'page' as type, p.id, coalesce(nullif(p.title, ''), 'Sin título') as title, p.plain_text as body, p.language as lang, p.subject_id,
                  null::uuid as document_id, null::int as page_number,
                  ${rank("p.search", "p.language", "p.title || ' ' || p.plain_text")} as score, p.updated_at as at
           from pages p, q
