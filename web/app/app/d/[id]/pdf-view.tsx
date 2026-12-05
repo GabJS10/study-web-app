@@ -92,6 +92,7 @@ export default function PdfView(p: PdfViewProps) {
     const el = n ? pageEl(Math.min(Math.max(1, n), pages)) : null;
     if (!el) return;
     box.current.scrollTop = el.offsetTop - GAP + (h ? h.position.boundingRect.y1 * el.offsetHeight - 40 : 0);
+    onScroll(); // ya, sin esperar al evento de scroll (a veces no llega): guarda la posición y la página del contador
     applied.current = p.jump.n;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- marca el subrayado al que se saltó
     if (h) setFlash(h.id);
