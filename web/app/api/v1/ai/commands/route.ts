@@ -1,8 +1,6 @@
 import type { CommandEvent } from "@/lib/api-types";
 import { prepareCommand, runCommand } from "@/lib/commands";
-import { handle, readJson } from "@/lib/http";
-
-type ErrorData = Extract<CommandEvent, { event: "error" }>["data"];
+import { handle, readJson, sseError } from "@/lib/http";
 
 // Comandos con IA por SSE (fase 6), con el mismo patrón que /assistant/ask: validación, 404, 409, 413 y 429 salen como
 // JSON antes de empezar el stream; lo que falle después llega como `event: error`. No guarda nada: devuelve un borrador.
@@ -21,12 +19,7 @@ export const POST = (req: Request) =>
         try {
           await runCommand(prepared, send, gone.signal);
         } catch (e) {
-          const err = e as { code?: ErrorData["code"]; message?: string };
-          if (!err.code) console.error(e);
-          send({
-            event: "error",
-            data: err.code ? { code: err.code, message: err.message ?? "" } : { code: "internal_error", message: "Error inesperado." },
-          });
+          send({ event: "error", data: sseError(e) });
         } finally {
           if (!gone.signal.aborted) controller.close();
         }
