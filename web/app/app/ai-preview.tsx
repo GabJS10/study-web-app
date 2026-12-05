@@ -180,6 +180,8 @@ export function AiPreview(p: {
       {svg && <div className="flex max-h-80 justify-center overflow-auto" dangerouslySetInnerHTML={{ __html: svg }} />}
 
       {result?.kind === "flashcards" && !saved && (
+        // Mientras se guarda no se edita: lo que dice «guardadas» es lo que se mandó.
+        <fieldset disabled={saving} className="min-w-0">
         <ol className="flex max-h-96 flex-col gap-2 overflow-y-auto">
           {cards.map((c, i) => (
             <li key={c.id} className="flex flex-col gap-1 border-b border-line pb-2">
@@ -217,10 +219,11 @@ export function AiPreview(p: {
             </li>
           ))}
         </ol>
+        </fieldset>
       )}
 
       {quiz && !saved && (
-        <div className="flex flex-col gap-2">
+        <fieldset disabled={saving} className="flex min-w-0 flex-col gap-2">
           <label className="text-xs text-muted">
             Título del quiz
             <input
@@ -246,7 +249,7 @@ export function AiPreview(p: {
               </li>
             ))}
           </ol>
-        </div>
+        </fieldset>
       )}
 
       {error && (

@@ -45,7 +45,8 @@ function Cards({ subjectId }: { subjectId: Id }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
 
-  const [reviewId, setReviewId] = useState(() => v7()); // uno por tarjeta: calificar de nuevo tras un fallo no duplica
+  // Un id y una hora por tarjeta: reintentar tras un fallo manda lo mismo y el servidor reconoce el repaso ya guardado.
+  const attempt = useRef({ id: v7(), at: "" }); // ref: «Reintentar» guarda un cierre viejo y debe ver la hora ya fijada
   const focusNext = useRef(false);
   const showBtn = useRef<HTMLButtonElement>(null);
   const endMsg = useRef<HTMLParagraphElement>(null);
@@ -81,23 +82,25 @@ function Cards({ subjectId }: { subjectId: Id }) {
     if (!card || busy || !cards) return;
     setBusy(true);
     setFailure(null);
-    api.reviewFlashcard(card.id, { id: reviewId, rating, reviewed_at: new Date().toISOString() }).then(
-      () => {
-        setIdx(idx + 1);
-        setReviewed((n) => n + 1);
-        setRevealed(false);
-        setReviewId(v7());
-        setBusy(false);
-        focusNext.current = true;
-        notifyFlashcardsChanged();
-        // Se terminó esta página y hay más: la siguiente.
-        if (idx + 1 >= cards.length && cursor) load(cursor);
-      },
-      (e: Error) => {
-        setBusy(false);
-        setFailure({ message: e.message, retry: () => rate(rating) });
-      },
-    );
+    const a = attempt.current;
+    a.at ||= new Date().toISOString();
+    const done = () => {
+      setIdx(idx + 1);
+      setReviewed((n) => n + 1);
+      setRevealed(false);
+      attempt.current = { id: v7(), at: "" };
+      setBusy(false);
+      focusNext.current = true;
+      notifyFlashcardsChanged();
+      // Se terminó esta página y hay más: la siguiente.
+      if (idx + 1 >= cards.length && cursor) load(cursor);
+    };
+    api.reviewFlashcard(card.id, { id: a.id, rating, reviewed_at: a.at }).then(done, (e: Error & { code?: string }) => {
+      // Ese id ya existe con otra nota: un envío anterior sí se guardó, así que la tarjeta ya está calificada.
+      if (e.code === "id_conflict") return done();
+      setBusy(false);
+      setFailure({ message: e.message, retry: () => rate(rating) });
+    });
   }
 
   // Tras calificar, el foco va a la tarjeta siguiente (o al mensaje final): no se queda en un botón que ya no está.

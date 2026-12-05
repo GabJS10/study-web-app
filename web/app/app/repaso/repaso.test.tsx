@@ -184,6 +184,32 @@ describe("repaso: revisión de la interfaz", () => {
     expect(h.notify).toHaveBeenCalledTimes(1); // la barra lateral vuelve a contar
   });
 
+  it("«Reintentar» manda la misma hora: si el primer envío sí se guardó, el servidor lo reconoce", async () => {
+    h.api.reviewFlashcard.mockRejectedValueOnce(new Error("Falló"));
+    render(<Repaso />);
+    await screen.findByText("Primera");
+    fireEvent.keyDown(window, { key: " " });
+    fireEvent.keyDown(window, { key: "3" });
+    await screen.findByRole("alert");
+    await new Promise((r) => setTimeout(r, 5));
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByText("Segunda")).toBeTruthy();
+    const [a, b] = h.api.reviewFlashcard.mock.calls.map((c) => c[1]);
+    expect(b).toEqual(a);
+  });
+
+  it("si el servidor dice que ese repaso ya existe (otra nota tras un fallo), la tarjeta ya quedó calificada y se pasa a la siguiente", async () => {
+    h.api.reviewFlashcard.mockRejectedValueOnce(new Error("Falló")).mockRejectedValueOnce(Object.assign(new Error("Ese ID ya existe con otros datos."), { code: "id_conflict" }));
+    render(<Repaso />);
+    await screen.findByText("Primera");
+    fireEvent.keyDown(window, { key: " " });
+    fireEvent.keyDown(window, { key: "4" });
+    await screen.findByRole("alert");
+    fireEvent.keyDown(window, { key: "3" });
+    expect(await screen.findByText("Segunda")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("espacio sobre un botón o enlace es del botón; tras calificar el foco va a «Mostrar respuesta» y al final al mensaje", async () => {
     render(<Repaso />);
     await screen.findByText("Primera");

@@ -275,6 +275,23 @@ describe("AiPreview (revisión de la interfaz)", () => {
     expect(await screen.findByRole("button", { name: "Insertar" })).toBeTruthy();
   });
 
+  it("mientras se guarda, las tarjetas y el quiz no se pueden editar (lo guardado es lo que se ve)", async () => {
+    h.api.createFlashcards.mockReturnValue(new Promise(() => {}));
+    h.run = async (_req, on) => on(done({ kind: "flashcards", items: [{ front: "F", back: "B" }] }));
+    const r = render(<AiPreview command="flashcards" source={{ type: "page", id: PAGE }} onClose={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Guardar 1 tarjeta" }));
+    await waitFor(() => expect((screen.getByLabelText("Frente de la tarjeta 1") as HTMLTextAreaElement).matches(":disabled")).toBe(true));
+    expect((screen.getByRole("button", { name: "Quitar la tarjeta 1" }) as HTMLButtonElement).matches(":disabled")).toBe(true);
+    r.unmount();
+
+    h.api.createQuiz.mockReturnValue(new Promise(() => {}));
+    h.run = async (_req, on) => on(done({ kind: "quiz", title: "T", questions: [{ prompt: "¿P?", options: ["a", "b", "c", "d"], answer: 0, explanation: "e", quote: "una cita suficientemente larga" }] }));
+    render(<AiPreview command="quiz" source={{ type: "page", id: PAGE }} onClose={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Guardar quiz" }));
+    await waitFor(() => expect((screen.getByDisplayValue("T") as HTMLInputElement).matches(":disabled")).toBe(true));
+    expect((screen.getByRole("button", { name: "Quitar la pregunta 1" }) as HTMLButtonElement).matches(":disabled")).toBe(true);
+  });
+
   it("guardar tarjetas avisa a la barra lateral", async () => {
     h.notify.mockClear();
     h.api.createFlashcards.mockResolvedValue({ items: [] });
