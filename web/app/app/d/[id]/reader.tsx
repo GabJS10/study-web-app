@@ -212,8 +212,8 @@ export function Reader({ id }: { id: Id }) {
             <p className="p-6 text-muted">Este PDF todavía no está listo para leer.</p>
           )}
         </div>
-        {panel && (
-          <aside id="lector-panel" aria-label="Panel del lector" className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-sheet p-3">
+        {/* Oculto, no desmontado: la vista previa de la IA no vuelve a pedir ni pierde lo generado. */}
+        <aside id="lector-panel" hidden={!panel} aria-label="Panel del lector" className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-sheet p-3">
             <Legend labels={labels} onSave={(l) => run(async () => (setLabels(await api.putHighlightLabels(l)), true))} />
             {notesError && (
               <p role="alert" className="rounded-control border border-focus-line bg-focus-bg px-3 py-2 text-xs text-focus-ink">
@@ -243,8 +243,8 @@ export function Reader({ id }: { id: Id }) {
                 key={side.key}
                 command={side.command}
                 source={{ type: "highlight", id: side.h.id }}
-                onSaveNote={(body) =>
-                  api.createNote({ id: v7(), body, highlight_id: side.h.id }).then((n) => setNotes((ns) => ns && [...ns, n]))
+                onSaveNote={(body, noteId) =>
+                  api.createNote({ id: noteId, body, highlight_id: side.h.id }).then((n) => setNotes((ns) => ns && [...ns, n]))
                 }
                 onClose={() => setSide(null)}
               />
@@ -314,7 +314,6 @@ export function Reader({ id }: { id: Id }) {
               )}
             </div>
           </aside>
-        )}
       </div>
     </section>
   );

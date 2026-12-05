@@ -83,8 +83,9 @@ flowchart LR
 
 **Entra**
 - **Comandos en el editor** (menú `/`, grupo «IA»):
-  - `/resumir`: resumen de la página, o de los bloques seleccionados, en viñetas.
-  - `/explicar`: explicación en palabras simples del bloque actual o de la selección.
+  - `/resumir`: resumen de la página entera, en viñetas. Los comandos de página (resumir, mapa, tarjetas y quiz) usan siempre la página entera.
+  - `/explicar`: explicación en palabras simples del bloque actual o, si el «/» se escribió en un párrafo vacío, del bloque anterior.
+  - Elegir bloques sueltos con una selección queda para después (`block_ids` ya existe en la API).
   - `/mapa`: mapa conceptual como bloque Mermaid (`mindmap`), que se valida dibujándolo antes de ofrecer «Insertar».
   - `/flashcards`: de 3 a 20 tarjetas pregunta–respuesta.
   - `/quiz`: de 5 a 10 preguntas de opción múltiple (4 opciones, una correcta), cada una con su explicación y la frase del texto de la que sale.
@@ -124,7 +125,7 @@ flowchart LR
 | Salida estructurada | Las tarjetas y el quiz se piden con `response_format: json_schema` de OpenRouter, y el servidor los vuelve a validar: forma, largos y cantidad. Si no pasa la validación, se reintenta una vez y después se responde `error` | El JSON del modelo no es de fiar. Validar en el servidor es la frontera |
 | `/mapa` | El modelo devuelve código Mermaid `mindmap`. El navegador lo dibuja con el `mermaid` que ya usa el bloque; si falla, no ofrece «Insertar» | El bloque Mermaid de la fase 1 ya muestra el error dentro del bloque, pero conviene no insertar algo roto |
 | Origen del texto | Página entera (`plain_text`), bloques elegidos (su texto, sacado del contenido con `blocks.ts`) o un subrayado (su texto más el fragmento de PDF de esa página, para dar contexto) | Lo que el usuario está mirando. Sin RAG en esta fase |
-| Límites de tamaño | Hasta unas 6.000 palabras de origen por comando. Si la página es más larga, se pide elegir bloques | Acota el costo y el tiempo |
+| Límites de tamaño | Hasta unas 6.000 palabras de origen por comando. Si la página es más larga: «La página es muy larga para la IA (más de 6.000 palabras). Divídela en páginas más cortas.» | Acota el costo y el tiempo |
 | Modelos | Tareas nuevas en `llamarIA()`: `cmd_summarize`, `cmd_explain`, `cmd_mindmap`, `cmd_flashcards` y `cmd_quiz`, todas con el modelo barato y su respaldo (06). Se confirman con la skill `openrouter-models` y las evals de comandos | 06: resúmenes, flashcards y explicar → barato |
 | Cupo | Cada comando gasta 1 del cupo de preguntas (10 por minuto y 500 por semana) | Un solo cupo, fácil de entender. Si los comandos lo gastan rápido, se separa después |
 | Repetir un comando | El resultado se guarda en Redis con el `id` del comando durante **24 horas**. En ese plazo, repetir el mismo `id` devuelve lo mismo sin gastar cupo ni llamar al modelo. Pasadas las 24 horas, o si Redis perdió la clave, el mismo `id` cuenta como un comando nuevo: gasta cupo y vuelve a llamar al modelo | Un reintento real (red caída, recarga) llega en segundos, y el cliente genera un UUIDv7 nuevo por cada pedido. La idempotencia vale dentro de esas 24 horas, sin guardar borradores en Postgres |
@@ -197,8 +198,10 @@ Sigue el diseño combinado aprobado (tokens de `globals.css`).
 
 - **Editor:**
   - Grupo «IA» en el menú `/`, con los 5 comandos.
-  - Al elegir uno se abre un panel de vista previa bajo el bloque, con el estado («Leyendo tu página…», «Generando…»), el texto en vivo y los botones «Insertar», «Volver a generar» y «Descartar».
-  - Con tarjetas o un quiz, el panel lista cada elemento con «Editar» y «Quitar», y un botón «Guardar N tarjetas» o «Guardar quiz».
+  - Al elegir uno se abre un panel de vista previa al pie del editor (fijo abajo al desplazarse), con el estado («Leyendo tu página…», «Generando…»), el texto en vivo y los botones «Insertar», «Volver a generar» y «Descartar». Lo aceptado se inserta bajo el bloque del comando.
+  - Antes de pedir el comando se guarda la página; si no se puede guardar, el panel dice «Guarda la página antes de usar la IA» y no corre.
+  - Con tarjetas, cada una se edita en el panel (frente y reverso) y tiene «Quitar»; con un quiz, el título se edita y cada pregunta solo tiene «Quitar». Un botón «Guardar N tarjetas» o «Guardar quiz».
+  - Al terminar, el foco pasa al panel; Escape es «Descartar». Si la respuesta se corta sin terminar, el panel lo dice y ofrece «Reintentar».
 - **Lector:**
   - El menú del subrayado suma «Explicar», «Flashcard» y «Preguntar».
   - «Explicar» y «Flashcard» abren el mismo panel de vista previa en el lateral.
@@ -206,7 +209,7 @@ Sigue el diseño combinado aprobado (tokens de `globals.css`).
 - **`/app/repaso`:**
   - Selector de materia y dos pestañas: «Tarjetas» (las que vencen hoy, una a la vez) y «Quizzes» (la lista, con el último puntaje).
   - Al terminar las tarjetas: «Nada más por hoy», con cuántas repasaste.
-  - Atajos: espacio revela la respuesta; 1, 2, 3 y 4 califican.
+  - Atajos: espacio revela la respuesta (salvo con el foco en un botón, enlace o campo); 1, 2, 3 y 4 califican. Tras calificar, el foco pasa a «Mostrar respuesta» o al mensaje final.
   - Un quiz muestra una pregunta por pantalla y, al final, el puntaje con la explicación y la cita de cada una.
 - **Mensajes:** sin cupo, el aviso de siempre con cuándo se reinicia. Si el modelo falla, «No se pudo generar. Reintentar», sin perder lo que ya estaba en la página.
 - **Accesibilidad:**

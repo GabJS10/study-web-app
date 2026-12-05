@@ -1,11 +1,11 @@
 "use client";
 
 // Repaso (fase 6): las tarjetas que vencen hoy (FSRS en el servidor) y los quizzes guardados.
-// cacheComponents: al volver a esta ruta los efectos se repiten y se vuelve a pedir lo que vence.
+// cacheComponents: al volver a esta ruta los efectos se repiten y el repaso empieza de nuevo con lo que vence.
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { v7 } from "uuid";
-import { api } from "@/lib/api-client";
+import { api, notifyFlashcardsChanged } from "@/lib/api-client";
 import type { AttemptResult, Flashcard, FlashcardRating, Id, Quiz, QuizSummary, Subject } from "@/lib/api-types";
 import { hrefFor } from "../references";
 
@@ -32,8 +32,9 @@ function Alert({ failure }: { failure: Failure }) {
   );
 }
 
-/** Escribiendo en un campo, las teclas son del campo. */
+/** Escribiendo en un campo, las teclas son del campo; el espacio sobre un botón o enlace es de ese control. */
 const typing = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+const onControl = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('button, a[href], [role="button"], [role="tab"]');
 
 function Cards({ subjectId }: { subjectId: Id }) {
   const [cards, setCards] = useState<Flashcard[] | null>(null);
@@ -44,25 +45,35 @@ function Cards({ subjectId }: { subjectId: Id }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
 
-  // Página pedida ("" = la primera) y contador para «Reintentar» la carga.
-  const [after, setAfter] = useState("");
-  const [reload, setReload] = useState(0);
+  const [reviewId, setReviewId] = useState(() => v7()); // uno por tarjeta: calificar de nuevo tras un fallo no duplica
+  const focusNext = useRef(false);
+  const showBtn = useRef<HTMLButtonElement>(null);
+  const endMsg = useRef<HTMLParagraphElement>(null);
 
-  useEffect(() => {
-    let live = true;
-    api.listFlashcards({ due: "today", tz: tz(), ...(subjectId && { subject_id: subjectId }), ...(after && { cursor: after }) }).then(
-      (r) => {
-        if (!live) return;
-        setCards((cs) => (after && cs ? [...cs, ...r.items] : r.items));
-        setCursor(r.next_cursor ?? null);
-        setFailure(null);
-      },
-      (e: Error) => live && setFailure({ message: e.message, retry: () => (setFailure(null), setReload((n) => n + 1)) }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [subjectId, after, reload]);
+  // `after` vacío: la primera página, y el repaso empieza de nuevo (también al volver a la ruta: el efecto se repite).
+  const seq = useRef(0);
+  const load = useCallback(
+    (after = "") => {
+      const n = ++seq.current; // solo la carga más nueva
+      api.listFlashcards({ due: "today", tz: tz(), ...(subjectId && { subject_id: subjectId }), ...(after && { cursor: after }) }).then(
+        (r) => {
+          if (n !== seq.current) return;
+          if (after) setCards((cs) => [...(cs ?? []), ...r.items]);
+          else {
+            setCards(r.items);
+            setIdx(0);
+            setReviewed(0);
+            setRevealed(false);
+          }
+          setCursor(r.next_cursor ?? null);
+          setFailure(null);
+        },
+        (e: Error) => n === seq.current && setFailure({ message: e.message, retry: () => (setFailure(null), load(after)) }),
+      );
+    },
+    [subjectId],
+  );
+  useEffect(() => load(), [load]);
 
   const card = cards?.[idx];
 
@@ -70,14 +81,17 @@ function Cards({ subjectId }: { subjectId: Id }) {
     if (!card || busy || !cards) return;
     setBusy(true);
     setFailure(null);
-    api.reviewFlashcard(card.id, { id: v7(), rating, reviewed_at: new Date().toISOString() }).then(
+    api.reviewFlashcard(card.id, { id: reviewId, rating, reviewed_at: new Date().toISOString() }).then(
       () => {
         setIdx(idx + 1);
         setReviewed((n) => n + 1);
         setRevealed(false);
+        setReviewId(v7());
         setBusy(false);
+        focusNext.current = true;
+        notifyFlashcardsChanged();
         // Se terminó esta página y hay más: la siguiente.
-        if (idx + 1 >= cards.length && cursor) setAfter(cursor);
+        if (idx + 1 >= cards.length && cursor) load(cursor);
       },
       (e: Error) => {
         setBusy(false);
@@ -86,11 +100,20 @@ function Cards({ subjectId }: { subjectId: Id }) {
     );
   }
 
+  // Tras calificar, el foco va a la tarjeta siguiente (o al mensaje final): no se queda en un botón que ya no está.
+  useEffect(() => {
+    if (!focusNext.current || busy) return;
+    const el = showBtn.current ?? (cursor ? null : endMsg.current);
+    if (!el) return;
+    focusNext.current = false;
+    el.focus();
+  });
+
   // useLayoutEffect: el atajo ya responde en cuanto la tarjeta está en pantalla (un useEffect llega un poco después).
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!card || typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === " " && !revealed) {
+      if (e.key === " " && !revealed && !onControl(e.target)) {
         e.preventDefault();
         setRevealed(true);
       } else if (revealed && ["1", "2", "3", "4"].includes(e.key)) {
@@ -104,7 +127,7 @@ function Cards({ subjectId }: { subjectId: Id }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <p aria-live="polite" className="text-sm text-muted">
+      <p ref={endMsg} tabIndex={-1} aria-live="polite" className="text-sm text-muted">
         {!cards
           ? failure
             ? ""
@@ -131,7 +154,7 @@ function Cards({ subjectId }: { subjectId: Id }) {
               </div>
             </>
           ) : (
-            <button type="button" onClick={() => setRevealed(true)} aria-keyshortcuts="Space" className={`${PRIMARY} self-start`}>
+            <button ref={showBtn} type="button" onClick={() => setRevealed(true)} aria-keyshortcuts="Space" className={`${PRIMARY} self-start`}>
               Mostrar respuesta <kbd className="font-mono text-xs">(espacio)</kbd>
             </button>
           )}
@@ -160,8 +183,9 @@ function QuizRun({ quiz, onBack }: { quiz: Quiz; onBack: () => void }) {
   const q = quiz.questions[idx] ?? quiz.questions[quiz.questions.length - 1];
   const last = idx === quiz.questions.length - 1;
 
-  // El mismo id al reintentar: si el primer POST llegó, no se guarda dos veces.
-  function finish(all: number[], id = v7()) {
+  // Un id por intento: reintentar o volver a pulsar «Terminar» tras un fallo no lo guarda dos veces.
+  const [attemptId, setAttemptId] = useState(() => v7());
+  function finish(all: number[], id = attemptId) {
     setBusy(true);
     setFailure(null);
     api.createAttempt(quiz.id, { id, answers: all }).then(
@@ -182,6 +206,7 @@ function QuizRun({ quiz, onBack }: { quiz: Quiz; onBack: () => void }) {
     setChoice(null);
   };
   const restart = () => {
+    setAttemptId(v7());
     setAnswers([]);
     setChoice(null);
     setResult(null);

@@ -197,6 +197,9 @@ export async function uploadImage(file: File, pageId: Id): Promise<string> {
 /** Aviso para que la barra lateral recargue el árbol tras crear, renombrar o mover páginas. */
 export const PAGES_CHANGED = "estudio:pages-changed";
 export const notifyPagesChanged = () => window.dispatchEvent(new Event(PAGES_CHANGED));
+/** Tarjetas guardadas o repasadas: la barra lateral vuelve a contar las que vencen hoy. */
+export const FLASHCARDS_CHANGED = "estudio:flashcards-changed";
+export const notifyFlashcardsChanged = () => window.dispatchEvent(new Event(FLASHCARDS_CHANGED));
 
 const MAX_PDF_BYTES = 100 * 1024 * 1024;
 
@@ -228,11 +231,12 @@ export function parseSseBlock(block: string): AskEvent | CommandEvent | null {
 
 /** POST con respuesta SSE: entrega cada evento a `onEvent`. Los errores antes de empezar (400, 404, 409, 413, 429, 503)
  * llegan como ApiRequestError con sus details. */
-async function sseStream<E>(path: string, body: unknown, onEvent: (e: E) => void): Promise<void> {
+async function sseStream<E>(path: string, body: unknown, onEvent: (e: E) => void, signal?: AbortSignal): Promise<void> {
   let res: Response;
   try {
-    res = await fetch(`/api/v1${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  } catch {
+    res = await fetch(`/api/v1${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+  } catch (e) {
+    if (signal?.aborted) throw e; // cancelado a propósito: no es «sin conexión»
     throw new ApiRequestError(0, "offline", "Sin conexión con el servidor.");
   }
   if (!res.ok || !res.body) {
@@ -255,7 +259,7 @@ async function sseStream<E>(path: string, body: unknown, onEvent: (e: E) => void
 }
 
 /** Pregunta al asistente (status → token… → citations → done, o error). */
-export const askStream = (req: AskRequest, onEvent: (e: AskEvent) => void) => sseStream("/assistant/ask", req, onEvent);
+export const askStream = (req: AskRequest, onEvent: (e: AskEvent) => void, signal?: AbortSignal) => sseStream("/assistant/ask", req, onEvent, signal);
 
 /** Corre un comando con IA (status → token… → done con el borrador validado, o error). No guarda nada. */
-export const commandStream = (req: CommandRequest, onEvent: (e: CommandEvent) => void) => sseStream("/ai/commands", req, onEvent);
+export const commandStream = (req: CommandRequest, onEvent: (e: CommandEvent) => void, signal?: AbortSignal) => sseStream("/ai/commands", req, onEvent, signal);
