@@ -19,7 +19,7 @@ Fuentes en Notion:
 **Lo que falta:** la ruta `GET /search` y la pantalla para buscar.
 
 **Criterios de aceptación:**
-1. **Busco una palabra en español y otra en inglés y encuentro páginas, notas y texto de PDFs** (criterio del MVP). Las variaciones también cuentan: «subrayados» encuentra «subrayado» y «studying» encuentra «study».
+1. **Busco una palabra en español y otra en inglés y encuentro páginas, notas y texto de PDFs** (criterio del MVP). «Notas» son las que salen de un subrayado: las sueltas no tienen dónde abrirse (ver «No entra»). Las variaciones también cuentan: «subrayados» encuentra «subrayado» y «studying» encuentra «study», también en una nota de una o dos palabras.
 2. Los resultados aparecen mientras escribo, unos 300 ms después de dejar de teclear, agrupados por tipo y con el fragmento donde está la palabra marcado.
 3. Cada resultado me lleva a su lugar:
    - una página, a la página;
@@ -39,14 +39,15 @@ Fuentes en Notion:
 - **Saltar al bloque exacto dentro de una página:** `plain_text` es de la página entera. El resultado abre la página.
   `shortcut:` buscar por bloque cuando haga falta.
 - **Búsqueda sin tildes** (que «pagina» encuentre «página»): exige cambiar las columnas generadas con `unaccent` y recalcularlas. Ver Decisiones.
-- **Notas sueltas** (sin subrayado): no tienen un lugar donde abrirse y la interfaz todavía no las crea. Quedan fuera de los resultados.
+- **Notas sueltas** (sin subrayado): no tienen un lugar donde abrirse (`/app/go` no las resuelve) y la interfaz todavía no las crea. Quedan fuera de los resultados y del criterio 1. Entran cuando tengan su vista.
 
 ## Decisiones técnicas
 
 | Decisión | Elegido | Por qué |
 |---|---|---|
 | Motor | Una sola consulta SQL (`UNION ALL` de las cuatro tablas), ordenada por puntaje y con `limit` | Lo pide 11; los índices GIN ya existen |
-| Diccionarios | `spanish ∥ english ∥ simple` sobre el mismo texto | Buscas en un idioma sobre un libro en otro. `simple` encuentra lo guardado sin idioma detectado |
+| Diccionarios | La consulta se arma con `spanish ∥ english ∥ simple` y se compara con la columna `search` (indexada) | Buscas en un idioma sobre un libro en otro |
+| Textos sin idioma detectado | `detectLanguage` da `simple` a los textos cortos (menos de unos 10 caracteres, como una nota «Estudiar»), y `simple` no reconoce variaciones. Por eso, en las filas con `language = 'simple'`, la consulta compara además con `to_tsvector('spanish', texto)` y `to_tsvector('english', texto)`, calculados al vuelo. `shortcut:` eso no usa el índice; sirve porque son pocas filas por usuario. Si pesa, se agregan columnas generadas para los dos idiomas | Que «estudiando» encuentre la nota «Estudio» |
 | Palabra a medio escribir | La última palabra también se busca como prefijo (`palabra:*`, solo letras y números) | Así «equil» ya encuentra «equilibrio» mientras escribes. Es un `to_tsquery` más, no autocompletado |
 | Puntaje | `ts_rank` de cada tabla. A igual puntaje gana lo más reciente | Las cuatro tablas usan la misma escala. La tabla 11 pide relevancia y recencia |
 | PDFs | Un resultado por página del libro: el mejor fragmento de cada (documento, página) | Diez fragmentos de la misma página no aportan nada. Esa página es a la que se salta |
@@ -114,7 +115,8 @@ Reglas de siempre: una base de pruebas por worktree, no levantar Docker desde un
 
 - **API** (vitest contra la base):
   - «subrayados» encuentra un subrayado que dice «subrayado».
-  - «studying» encuentra una nota en inglés que dice «study».
+  - «studying» encuentra una nota en inglés: «I need to study the break-even chapter again».
+  - Una nota corta, guardada con `simple`, se encuentra por sus variaciones: «estudiando» encuentra «Estudio» y «studies» encuentra «Study».
   - Una página se encuentra por su título y por su texto, y el título puntúa más.
   - «equil» encuentra «equilibrio» (prefijo).
   - El texto de un PDF da un solo resultado por página del libro, con su `page_number`.
