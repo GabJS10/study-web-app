@@ -93,6 +93,16 @@ describe("lector", () => {
     await screen.findByText("No entiendo");
   });
 
+  it("si guardar la leyenda falla, el borrador queda para reintentar (CodeRabbit, PR #5)", async () => {
+    h.api.putHighlightLabels.mockRejectedValueOnce(new Error("Sin conexión."));
+    render(<Reader id={DOC.id} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar colores" }));
+    fireEvent.change(screen.getByLabelText("Significado del color Duda"), { target: { value: "No entiendo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await screen.findByText("Sin conexión.");
+    expect((screen.getByLabelText("Significado del color Duda") as HTMLInputElement).value).toBe("No entiendo");
+  });
+
   it("un PDF que no está listo no abre el visor", async () => {
     h.api.getDocument.mockResolvedValue({ ...DOC, status: "processing" });
     render(<Reader id={DOC.id} />);

@@ -60,12 +60,14 @@ export async function create(userId: string, body: unknown): Promise<{ note: Not
       const h = await aliveHighlight(tx, highlightId);
       if (subjectId && subjectId.toLowerCase() !== h.subjectId) throw invalid({ subject_id: "no es la materia del documento del subrayado" });
       subjectId = h.subjectId;
-    } else await assertSubject(tx, subjectId);
+    }
+    // FOR SHARE (en assertSubject): espera a una papelera de la materia en curso, que también manda sus notas.
+    await assertSubject(tx, subjectId);
     const values = { id, userId, body: text, highlightId, subjectId, language: detectLanguage(text) };
     const [row] = await tx.insert(notes).values(values).onConflictDoNothing({ target: notes.id }).returning();
     if (row) return { note: toNote(row), created: true };
     const [prev] = await tx.select().from(notes).where(eq(notes.id, id));
-    const same = prev && !prev.deletedAt && prev.body === text && prev.highlightId === highlightId?.toLowerCase() && prev.subjectId === subjectId?.toLowerCase();
+    const same = prev && !prev.deletedAt && prev.body === text && prev.highlightId === (highlightId?.toLowerCase() ?? null) && prev.subjectId === (subjectId?.toLowerCase() ?? null);
     if (!same) throw new ApiErr(409, "id_conflict", "Ese ID ya existe con otros datos.");
     return { note: toNote(prev), created: false };
   });

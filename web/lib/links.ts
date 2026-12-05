@@ -55,27 +55,32 @@ export function readMentions(doc: unknown): Mention[] {
   return [...out.values()];
 }
 
-/** Ids del usuario (RLS) de ese tipo entre `ids`, con si están en la papelera. Un subrayado de un documento en la papelera también lo está. */
-async function lookup(tx: Tx, type: EntityType, ids: string[]): Promise<Map<string, { deleted: boolean }>> {
+/** Ids del usuario (RLS) de ese tipo entre `ids`, con si están en la papelera. Un subrayado de un documento en la papelera también lo está.
+ * `share`: FOR SHARE sobre las filas leídas, para quien va a escribir un enlace. Así espera a un borrado en curso (que
+ * hace UPDATE de esas filas) y ve su resultado; sin esto, el borrado marca rotos los enlaces que ve y el nuestro queda vivo. */
+async function lookup(tx: Tx, type: EntityType, ids: string[], share = false): Promise<Map<string, { deleted: boolean }>> {
   if (!ids.length) return new Map();
   let rows: { id: string; deleted: boolean }[];
+  const lock = <Q extends { for: (s: "share") => unknown }>(q: Q) => (share ? (q.for("share") as Q) : q);
   const gone = (...cols: SQL[]) => sql<boolean>`(${sql.join(cols.map((c) => sql`${c} is not null`), sql` or `)})`;
-  if (type === "page") rows = await tx.select({ id: pages.id, deleted: gone(sql`${pages.deletedAt}`) }).from(pages).where(inArray(pages.id, ids));
-  else if (type === "note") rows = await tx.select({ id: notes.id, deleted: gone(sql`${notes.deletedAt}`) }).from(notes).where(inArray(notes.id, ids));
+  if (type === "page") rows = await lock(tx.select({ id: pages.id, deleted: gone(sql`${pages.deletedAt}`) }).from(pages).where(inArray(pages.id, ids)));
+  else if (type === "note") rows = await lock(tx.select({ id: notes.id, deleted: gone(sql`${notes.deletedAt}`) }).from(notes).where(inArray(notes.id, ids)));
   else if (type === "document")
-    rows = await tx.select({ id: documents.id, deleted: gone(sql`${documents.deletedAt}`) }).from(documents).where(inArray(documents.id, ids));
+    rows = await lock(tx.select({ id: documents.id, deleted: gone(sql`${documents.deletedAt}`) }).from(documents).where(inArray(documents.id, ids)));
   else
-    rows = await tx
-      .select({ id: highlights.id, deleted: gone(sql`${highlights.deletedAt}`, sql`${documents.deletedAt}`) })
-      .from(highlights)
-      .innerJoin(documents, eq(documents.id, highlights.documentId))
-      .where(inArray(highlights.id, ids));
+    rows = await lock(
+      tx
+        .select({ id: highlights.id, deleted: gone(sql`${highlights.deletedAt}`, sql`${documents.deletedAt}`) })
+        .from(highlights)
+        .innerJoin(documents, eq(documents.id, highlights.documentId))
+        .where(inArray(highlights.id, ids)),
+    );
   return new Map(rows.map((r) => [r.id, { deleted: r.deleted }]));
 }
 
 /** El elemento del usuario, vivo; si no (ajeno, inexistente o en la papelera), 404. */
 export async function assertAlive(tx: Tx, type: EntityType, id: string) {
-  const hit = (await lookup(tx, type, [id])).get(id.toLowerCase());
+  const hit = (await lookup(tx, type, [id], true)).get(id.toLowerCase());
   if (!hit || hit.deleted) throw notFound();
 }
 
@@ -85,7 +90,7 @@ export async function syncLinks(tx: Tx, userId: string, pageId: string, content:
   await tx.delete(links).where(and(eq(links.sourceType, "page"), eq(links.sourceId, pageId)));
   const mentions = readMentions(content).filter((m) => !(m.type === "page" && m.id === pageId));
   const found = new Map<EntityType, Map<string, { deleted: boolean }>>();
-  for (const t of ENTITY_TYPES) found.set(t, await lookup(tx, t, [...new Set(mentions.filter((m) => m.type === t).map((m) => m.id))]));
+  for (const t of ENTITY_TYPES) found.set(t, await lookup(tx, t, [...new Set(mentions.filter((m) => m.type === t).map((m) => m.id))], true));
   const rows = mentions.flatMap((m) => {
     const hit = found.get(m.type)!.get(m.id);
     return hit
@@ -135,6 +140,8 @@ export async function create(userId: string, body: unknown): Promise<{ link: Lin
       return { link: toLink(ok), created: false };
     }
     const [existing] = await tx.select().from(links).where(same);
+    // Ni por id ni por clave: el id choca con un enlace que RLS no deja ver (de otro usuario).
+    if (!existing) throw new ApiErr(409, "id_conflict", "Ese ID ya existe con otros datos.");
     return { link: toLink(existing), created: false };
   });
 }

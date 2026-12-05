@@ -168,6 +168,7 @@ export default function PdfView(p: PdfViewProps) {
         file={p.url}
         loading={<p className="p-6 text-muted">Cargando PDF…</p>}
         error={<p role="alert" className="p-6 text-focus-ink">No se pudo abrir el PDF.</p>}
+        // items-center-safe: con zoom la página desborda solo a la derecha y su borde izquierdo se puede ver.
         onLoadSuccess={async (doc) => {
           // shortcut: todas las páginas toman la proporción de la primera hasta que se dibujan; con tamaños muy
           // distintos el salto a una página lejana puede quedar corrido unos píxeles.
@@ -176,7 +177,7 @@ export default function PdfView(p: PdfViewProps) {
           setPages(doc.numPages);
           p.onReady(doc.numPages);
         }}
-        className="relative flex flex-col items-center"
+        className="relative flex flex-col items-center-safe"
       >
         {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
           <div
