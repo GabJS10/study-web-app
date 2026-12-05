@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Repaso (fase 6): tarjetas que vencen hoy y quizzes. La API va simulada.
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Flashcard, Quiz } from "@/lib/api-types";
 
@@ -15,13 +16,21 @@ const h = vi.hoisted(() => ({
     createAttempt: vi.fn(),
     dueCount: vi.fn(),
   },
+  notify: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
   usePathname: () => "/app/repaso",
 }));
-vi.mock("@/lib/api-client", () => ({ api: h.api, ApiRequestError: class extends Error {}, notifyPagesChanged: () => {}, PAGES_CHANGED: "x" }));
+vi.mock("@/lib/api-client", () => ({
+  api: h.api,
+  ApiRequestError: class extends Error {},
+  notifyPagesChanged: () => {},
+  PAGES_CHANGED: "x",
+  FLASHCARDS_CHANGED: "estudio:flashcards-changed",
+  notifyFlashcardsChanged: h.notify,
+}));
 vi.mock("../../sign-out-button", () => ({ SignOutButton: () => null }));
 
 const { Repaso } = await import("./repaso");
@@ -61,6 +70,7 @@ const QUIZ: Quiz = {
 
 beforeEach(() => {
   for (const f of Object.values(h.api)) f.mockReset();
+  h.notify.mockReset();
   h.api.listSubjects.mockResolvedValue({ items: [{ id: S, name: "Costos I" }] });
   h.api.listPages.mockResolvedValue({ items: [] });
   h.api.listFlashcards.mockResolvedValue({
@@ -133,6 +143,89 @@ describe("repaso: tarjetas", () => {
   });
 });
 
+describe("repaso: revisión de la interfaz", () => {
+  it("al volver a la ruta (Activity) empieza de nuevo: primera página sin repetir tarjetas y contadores en cero", async () => {
+    h.api.listFlashcards
+      .mockResolvedValueOnce({ items: [card("c1", "Primera")], next_cursor: "k" })
+      .mockResolvedValueOnce({ items: [card("c2", "Segunda")], next_cursor: null })
+      .mockResolvedValue({ items: [card("c2", "Segunda"), card("c3", "Tercera")], next_cursor: null });
+    const ui = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <Repaso />
+      </Activity>
+    );
+    const r = render(ui("visible"));
+    await screen.findByText("Primera");
+    fireEvent.keyDown(window, { key: " " });
+    fireEvent.keyDown(window, { key: "3" });
+    expect(await screen.findByText("Segunda")).toBeTruthy();
+    r.rerender(ui("hidden"));
+    r.rerender(ui("visible"));
+    expect(await screen.findByText("Tarjeta 1 de 2")).toBeTruthy();
+    expect(screen.getByText("Segunda")).toBeTruthy();
+    expect(h.api.listFlashcards).toHaveBeenLastCalledWith(expect.not.objectContaining({ cursor: expect.anything() }));
+    expect(screen.queryByText("Respuesta de Segunda")).toBeNull();
+  });
+
+  it("calificar de nuevo tras un fallo (con la tecla o «Reintentar») usa el mismo id de repaso", async () => {
+    h.api.reviewFlashcard.mockRejectedValueOnce(new Error("Falló")).mockRejectedValueOnce(new Error("Falló"));
+    render(<Repaso />);
+    await screen.findByText("Primera");
+    fireEvent.keyDown(window, { key: " " });
+    fireEvent.keyDown(window, { key: "4" });
+    await screen.findByRole("alert");
+    fireEvent.keyDown(window, { key: "3" });
+    await waitFor(() => expect(h.api.reviewFlashcard).toHaveBeenCalledTimes(2));
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByText("Segunda")).toBeTruthy();
+    const ids = h.api.reviewFlashcard.mock.calls.map((c) => c[1].id);
+    expect(new Set(ids).size).toBe(1);
+    expect(h.notify).toHaveBeenCalledTimes(1); // la barra lateral vuelve a contar
+  });
+
+  it("espacio sobre un botón o enlace es del botón; tras calificar el foco va a «Mostrar respuesta» y al final al mensaje", async () => {
+    render(<Repaso />);
+    await screen.findByText("Primera");
+    const link = screen.getByRole("link", { name: /Ir al origen/ });
+    fireEvent.keyDown(link, { key: " " });
+    expect(screen.queryByText("Respuesta de Primera")).toBeNull();
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Tarjetas" }), { key: " " });
+    expect(screen.queryByText("Respuesta de Primera")).toBeNull();
+    fireEvent.keyDown(window, { key: " " });
+    fireEvent.keyDown(window, { key: "3" });
+    await screen.findByText("Segunda");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: /Mostrar respuesta/ })));
+    fireEvent.click(screen.getByRole("button", { name: /Mostrar respuesta/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Bien (3)" }));
+    const fin = await screen.findByText(/Nada más por hoy/);
+    await waitFor(() => expect(document.activeElement).toBe(fin));
+  });
+
+  it("terminar un quiz de nuevo tras un fallo usa el mismo id de intento; «Repetir» usa otro", async () => {
+    h.api.createAttempt.mockRejectedValueOnce(new Error("Falló"));
+    render(<Repaso />);
+    fireEvent.click(screen.getByRole("tab", { name: "Quizzes" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Costos/ }));
+    fireEvent.click(within(await screen.findByRole("radiogroup", { name: /costo fijo/ })).getByLabelText("No cambia"));
+    fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: /variable/ })).getByLabelText("Ninguno"));
+    fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
+    await screen.findByText("1 de 2 correctas");
+    const [a, b] = h.api.createAttempt.mock.calls.map((c) => c[1].id);
+    expect(b).toBe(a);
+    fireEvent.click(screen.getByRole("button", { name: "Repetir" }));
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: /costo fijo/ })).getByLabelText("No cambia"));
+    fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: /variable/ })).getByLabelText("Ninguno"));
+    fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
+    await waitFor(() => expect(h.api.createAttempt).toHaveBeenCalledTimes(3));
+    expect(h.api.createAttempt.mock.calls[2][1].id).not.toBe(a);
+  });
+});
+
 describe("repaso: quizzes", () => {
   it("se responde una pregunta por pantalla y al final muestra el puntaje con la cita como texto", async () => {
     render(<Repaso />);
@@ -169,6 +262,22 @@ describe("barra lateral", () => {
     const link = screen.getByRole("link", { name: /Repaso/ });
     expect(link.getAttribute("href")).toBe("/app/repaso");
     await waitFor(() => expect(link.textContent).toContain("7"));
+  });
+
+  it("al guardar o repasar tarjetas vuelve a contar, y solo vale la respuesta más nueva", async () => {
+    let vieja!: (v: unknown) => void;
+    h.api.dueCount
+      .mockResolvedValueOnce({ count: 7, by_subject: [] })
+      .mockReturnValueOnce(new Promise((r) => (vieja = r)))
+      .mockResolvedValueOnce({ count: 3, by_subject: [] });
+    render(<Sidebar />);
+    const link = screen.getByRole("link", { name: /Repaso/ });
+    await waitFor(() => expect(link.textContent).toContain("7"));
+    act(() => void window.dispatchEvent(new Event("estudio:flashcards-changed")));
+    act(() => void window.dispatchEvent(new Event("estudio:flashcards-changed")));
+    await waitFor(() => expect(link.textContent).toContain("3"));
+    await act(async () => vieja({ count: 9, by_subject: [] }));
+    expect(link.textContent).toContain("3");
   });
 
   it("si el número falla, el enlace sigue ahí sin número", async () => {

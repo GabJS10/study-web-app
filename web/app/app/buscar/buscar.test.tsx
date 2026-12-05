@@ -17,7 +17,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: h.replace, push: h.push }),
   usePathname: () => h.pathname,
 }));
-vi.mock("@/lib/api-client", () => ({ api: h.api, ApiRequestError: class extends Error {}, notifyPagesChanged: () => {}, PAGES_CHANGED: "x" }));
+vi.mock("@/lib/api-client", () => ({ api: h.api, ApiRequestError: class extends Error {}, notifyPagesChanged: () => {}, PAGES_CHANGED: "x", FLASHCARDS_CHANGED: "y" }));
 vi.mock("../../sign-out-button", () => ({ SignOutButton: () => null }));
 
 const { Buscar } = await import("./buscar");

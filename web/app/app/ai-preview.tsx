@@ -5,11 +5,12 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { v7 } from "uuid";
-import { api, ApiRequestError, commandStream } from "@/lib/api-client";
+import { api, ApiRequestError, commandStream, notifyFlashcardsChanged } from "@/lib/api-client";
 import type { CommandName, CommandResult, CommandSource, Id, QuizQuestion } from "@/lib/api-types";
 import { renderMermaid } from "@/lib/mermaid";
 import { notice } from "./assistant";
 
+const STAGE = { reading: "Leyendo tu página…", generating: "Generando…" } as const;
 const TITLE: Record<CommandName, string> = { summarize: "Resumen", explain: "Explicación", mindmap: "Mapa conceptual", flashcards: "Tarjetas", quiz: "Quiz" };
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 const btn = "rounded-control border border-line px-2.5 py-1 text-sm text-ink-2 hover:text-ink disabled:opacity-50";
@@ -21,7 +22,7 @@ type Question = QuizQuestion & { id: Id };
 
 function failure(e: unknown) {
   if (e instanceof ApiRequestError && e.code === "rate_limited") return notice(e);
-  if (e instanceof ApiRequestError && e.code === "too_large") return "La página es muy larga: elige algunos bloques.";
+  if (e instanceof ApiRequestError && e.code === "too_large") return "La página es muy larga para la IA (más de 6.000 palabras). Divídela en páginas más cortas.";
   return "No se pudo generar.";
 }
 
@@ -32,8 +33,8 @@ export function AiPreview(p: {
   prepare?: () => Promise<unknown>;
   /** Editor: texto o mapa aceptado. */
   onInsert?: (r: Insertable) => void;
-  /** Lector: «Guardar como nota» de una explicación. */
-  onSaveNote?: (text: string) => Promise<unknown>;
+  /** Lector: «Guardar como nota» de una explicación; `id` es el mismo para un mismo resultado (reintentar no duplica). */
+  onSaveNote?: (text: string, id: Id) => Promise<unknown>;
   onClose: () => void;
 }) {
   const [run, setRun] = useState(() => v7());
@@ -45,42 +46,94 @@ export function AiPreview(p: {
   const [svg, setSvg] = useState("");
   const [saved, setSaved] = useState("");
   const [saving, setSaving] = useState(false);
+  const [stage, setStage] = useState<keyof typeof STAGE>("reading");
+  const [noteId, setNoteId] = useState("");
   const started = useRef("");
+  const ctl = useRef<AbortController | null>(null); // el último pedido
+  const running = useRef(false); // sin terminar (cancelado por ocultar la ruta cuenta como sin terminar)
+  const stop = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const panel = useRef<HTMLElement>(null);
   const svgId = useId().replace(/:/g, "");
   const origin = p.source.type === "page" ? { page_id: p.source.id } : { highlight_id: p.source.id };
 
-  useEffect(() => {
-    // El efecto se repite (StrictMode, y Activity al volver a mostrar la ruta): el mismo pedido no se repite, y sus
-    // eventos siguen llegando. Solo se descartan los de un pedido anterior («Volver a generar»).
-    if (started.current === run) return;
+  function start() {
     started.current = run;
-    const live = () => started.current === run;
+    const c = (ctl.current = new AbortController());
+    running.current = true;
+    const live = () => ctl.current === c && !c.signal.aborted; // cancelado: ni error ni eventos
     const fail = (e: unknown) => live() && setError(failure(e));
+    let ended = false;
     (async () => {
-      await p.prepare?.();
-      await commandStream({ id: run, command: p.command, source: p.source, tz: tz() }, (ev) => {
-        if (!live()) return;
-        if (ev.event === "token") setText((t) => t + ev.data.text);
-        else if (ev.event === "error") fail(new ApiRequestError(500, ev.data.code, ev.data.message));
-        else if (ev.event === "done") {
-          const r = ev.data.result;
-          setResult(r);
-          // Los ids se fijan al llegar: reintentar «Guardar» no duplica.
-          if (r.kind === "flashcards") setCards(r.items.map((c) => ({ ...c, id: v7() })));
-          if (r.kind === "quiz") setQuiz({ id: v7(), title: r.title, questions: r.questions.map((q) => ({ ...q, id: v7() })) });
-          if (r.kind === "mermaid")
-            renderMermaid(`ai-${svgId}`, r.code).then(
-              (s) => live() && setSvg(s),
-              (e: Error) => live() && setError(`El mapa no se pudo dibujar: ${e.message || "código inválido"}`),
-            );
-        }
+      try {
+        await p.prepare?.();
+      } catch {
+        if (live()) setError("Guarda la página antes de usar la IA.");
+        return;
+      }
+      setText(""); // al reanudar tras ocultar la ruta, el texto vuelve a llegar entero
+      await commandStream(
+        { id: run, command: p.command, source: p.source, tz: tz() },
+        (ev) => {
+          if (!live()) return;
+          if (ev.event === "status") setStage(ev.data.stage);
+          else if (ev.event === "token") setText((t) => t + ev.data.text);
+          else if (ev.event === "error") {
+            ended = true;
+            fail(new ApiRequestError(500, ev.data.code, ev.data.message));
+          } else if (ev.event === "done") {
+            ended = true;
+            const r = ev.data.result;
+            setResult(r);
+            // Los ids se fijan al llegar: reintentar «Guardar» no duplica.
+            setNoteId(v7());
+            if (r.kind === "flashcards") setCards(r.items.map((c) => ({ ...c, id: v7() })));
+            if (r.kind === "quiz") setQuiz({ id: v7(), title: r.title, questions: r.questions.map((q) => ({ ...q, id: v7() })) });
+            if (r.kind === "mermaid")
+              renderMermaid(`ai-${svgId}`, r.code).then(
+                (s) => live() && setSvg(s),
+                (e: Error) => live() && setError(`El mapa no se pudo dibujar: ${e.message || "código inválido"}`),
+              );
+          }
+        },
+        c.signal,
+      );
+      if (!ended && live()) setError("La respuesta se cortó antes de terminar.");
+    })()
+      .catch(fail)
+      .finally(() => {
+        if (ctl.current === c && !c.signal.aborted) running.current = false;
       });
-    })().catch(fail);
+  }
+
+  useEffect(() => {
+    // El efecto se repite sin desmontar (StrictMode, y Activity al volver a mostrar la ruta): el mismo pedido no se
+    // repite. La cancelación de la limpieza espera un instante: si el efecto vuelve enseguida (StrictMode), no se cancela.
+    // Si se canceló (la ruta estuvo oculta) y no había terminado, se vuelve a pedir con el mismo id.
+    clearTimeout(stop.current);
+    if (started.current !== run || (running.current && ctl.current?.signal.aborted)) start();
+    return () => {
+      stop.current = setTimeout(() => ctl.current?.abort());
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- un pedido por `run`; el origen no cambia mientras el panel está abierto
   }, [run]);
 
+  // Al terminar, el foco pasa al panel (el lector de pantalla anuncia el resultado y Escape lo descarta).
+  const finished = !!(result || error);
+  useEffect(() => {
+    if (finished) panel.current?.focus();
+  }, [finished]);
+
+  function close() {
+    ctl.current?.abort();
+    p.onClose();
+  }
+
   function again() {
+    ctl.current?.abort();
     setText("");
+    setStage("reading");
+    setCards([]);
+    setQuiz(null);
     setResult(null);
     setError("");
     setSvg("");
@@ -101,11 +154,21 @@ export function AiPreview(p: {
     }
   }
 
-  const status = error ? "" : result ? (saved || "Listo.") : "Generando…";
+  const status = error ? "" : result ? saved || "Listo." : STAGE[stage];
   const shown = plainText(result?.kind === "text" ? result.text : text);
 
   return (
-    <section aria-label={`${TITLE[p.command]} con IA`} className="flex flex-col gap-2 rounded-block border border-line bg-sheet p-3 shadow-sm">
+    <section
+      ref={panel}
+      tabIndex={-1}
+      aria-label={`${TITLE[p.command]} con IA`}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          close();
+        }
+      }}
+      className="flex flex-col gap-2 rounded-block border border-line bg-sheet p-3 shadow-sm">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">{TITLE[p.command]}</h3>
         <span aria-live="polite" className="font-mono text-xs text-muted">
@@ -127,7 +190,10 @@ export function AiPreview(p: {
                   value={c.front}
                   maxLength={1000}
                   rows={2}
-                  onChange={(e) => setCards((cs) => cs.map((x) => (x.id === c.id ? { ...x, front: e.target.value } : x)))}
+                  onChange={(e) => {
+                    const front = e.target.value; // ya: el actualizador corre después, y React puede haber repuesto el valor del campo
+                    setCards((cs) => cs.map((x) => (x.id === c.id ? { ...x, front } : x)));
+                  }}
                   className="mt-0.5 w-full rounded-control border border-line bg-sheet px-2 py-1 text-sm text-ink"
                 />
               </label>
@@ -138,7 +204,10 @@ export function AiPreview(p: {
                   value={c.back}
                   maxLength={4000}
                   rows={2}
-                  onChange={(e) => setCards((cs) => cs.map((x) => (x.id === c.id ? { ...x, back: e.target.value } : x)))}
+                  onChange={(e) => {
+                    const back = e.target.value; // ya: el actualizador corre después, y React puede haber repuesto el valor del campo
+                    setCards((cs) => cs.map((x) => (x.id === c.id ? { ...x, back } : x)));
+                  }}
                   className="mt-0.5 w-full rounded-control border border-line bg-sheet px-2 py-1 text-sm text-ink"
                 />
               </label>
@@ -193,12 +262,12 @@ export function AiPreview(p: {
 
       <div className="flex flex-wrap justify-end gap-2">
         {(result?.kind === "text" || (result?.kind === "mermaid" && svg)) && p.onInsert && (
-          <button type="button" className={primary} onClick={() => (p.onInsert!(result), p.onClose())}>
+          <button type="button" className={primary} onClick={() => (p.onInsert!(result), close())}>
             Insertar
           </button>
         )}
         {result?.kind === "text" && p.onSaveNote && !saved && (
-          <button type="button" className={primary} disabled={saving} onClick={() => save(() => p.onSaveNote!(plainText(result.text).slice(0, 20000)), "Guardada como nota.")}>
+          <button type="button" className={primary} disabled={saving} onClick={() => save(() => p.onSaveNote!(plainText(result.text).slice(0, 20000), noteId), "Guardada como nota.")}>
             Guardar como nota
           </button>
         )}
@@ -209,7 +278,7 @@ export function AiPreview(p: {
             disabled={saving || !cards.length || cards.some((c) => !c.front.trim() || !c.back.trim())}
             onClick={() =>
               save(
-                () => api.createFlashcards({ items: cards.map((c) => ({ id: c.id, front: c.front.trim(), back: c.back.trim(), origin: "ai", ...origin })) }),
+                () => api.createFlashcards({ items: cards.map((c) => ({ id: c.id, front: c.front.trim(), back: c.back.trim(), origin: "ai", ...origin })) }).then(notifyFlashcardsChanged),
                 `${cards.length === 1 ? "Guardada 1 tarjeta" : `Guardadas ${cards.length} tarjetas`}.`,
               )
             }
@@ -234,7 +303,7 @@ export function AiPreview(p: {
             {error && !result ? "Reintentar" : "Volver a generar"}
           </button>
         )}
-        <button type="button" className={btn} onClick={p.onClose}>
+        <button type="button" className={btn} onClick={close}>
           {saved ? "Cerrar" : "Descartar"}
         </button>
       </div>

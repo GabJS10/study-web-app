@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { v7 } from "uuid";
-import { api, ApiRequestError, notifyPagesChanged, PAGES_CHANGED } from "@/lib/api-client";
+import { api, ApiRequestError, FLASHCARDS_CHANGED, notifyPagesChanged, PAGES_CHANGED } from "@/lib/api-client";
 import type { Id, PageSummary, Subject } from "@/lib/api-types";
 import { buildTree, dropTarget, isInside, positionAtEnd, type Drop, type TreeNode } from "@/lib/tree";
 import { SignOutButton } from "../sign-out-button";
@@ -41,12 +41,23 @@ export function Sidebar() {
     return () => window.removeEventListener(PAGES_CHANGED, load);
   }, [load]);
 
-  // Tarjetas que vencen hoy; se vuelve a contar al cambiar de pantalla (p. ej., al salir del repaso). Si falla, sin número.
+  // Tarjetas que vencen hoy; se vuelve a contar al cambiar de pantalla y al guardar o repasar tarjetas. Si falla, sin
+  // número. Solo vale la respuesta más nueva.
   const [due, setDue] = useState(0);
+  const dueSeq = useRef(0);
   useEffect(() => {
-    Promise.resolve()
-      .then(() => api.dueCount(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"))
-      .then((r) => setDue(r.count), () => setDue(0));
+    const count = () => {
+      const n = ++dueSeq.current;
+      Promise.resolve()
+        .then(() => api.dueCount(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"))
+        .then(
+          (r) => n === dueSeq.current && setDue(r.count),
+          () => n === dueSeq.current && setDue(0),
+        );
+    };
+    count();
+    window.addEventListener(FLASHCARDS_CHANGED, count);
+    return () => window.removeEventListener(FLASHCARDS_CHANGED, count);
   }, [pathname]);
 
   // Ctrl+K / ⌘K abre la búsqueda desde cualquier pantalla, salvo escribiendo en un campo o en el editor.
