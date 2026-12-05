@@ -5,7 +5,7 @@ import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { documents, highlights } from "../db/schema";
 import type { Document, DocumentUpload } from "./api-types";
-import { type Tx, withUser } from "./db";
+import { lockUser, type Tx, withUser } from "./db";
 import { ApiErr, check, invalid, notFound } from "./http";
 import { breakLinksTo } from "./links";
 import { enviar, PDF_QUEUE } from "./queue";
@@ -146,6 +146,7 @@ export function retry(userId: string, id: string) {
 /** Papelera. */
 export function remove(userId: string, id: string) {
   return withUser(userId, async (tx) => {
+    await lockUser(tx, userId); // papelera: en fila con quien escribe enlaces
     await aliveDoc(tx, id);
     await tx.update(documents).set({ deletedAt: new Date().toISOString() }).where(eq(documents.id, id));
     // Sus subrayados dejan de verse con él: los enlaces a ambos quedan rotos.

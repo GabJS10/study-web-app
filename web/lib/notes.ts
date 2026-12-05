@@ -1,8 +1,8 @@
 // Notas (fase 5, 00.2): texto plano, sueltas en una materia o creadas desde un subrayado. Todo pasa por withUser() (RLS).
-import { and, asc, eq, gt, isNull, sql } from "drizzle-orm";
-import { notes } from "../db/schema";
+import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { documents, highlights, notes } from "../db/schema";
 import type { Note } from "./api-types";
-import { withUser } from "./db";
+import { lockUser, withUser } from "./db";
 import { ApiErr, check, invalid, notFound } from "./http";
 import { aliveHighlight } from "./highlights";
 import { breakLinksTo } from "./links";
@@ -22,23 +22,40 @@ const toNote = (r: Row): Note => ({
 });
 const alive = isNull(notes.deletedAt);
 
-/** Notas de un subrayado o de una materia (una de las dos), de 50 en 50 por cursor. */
+/** Notas de un subrayado, de una materia o de los subrayados vivos de un documento (una de las tres), de 50 en 50 por cursor. */
 export async function list(userId: string, q: Record<string, string | undefined>) {
   const v = check(q);
   const highlightId = v.uuidOpt("highlight_id");
   const subjectId = v.uuidOpt("subject_id");
+  const documentId = v.uuidOpt("document_id");
   const cursor = v.uuidOpt("cursor");
   const limit = q.limit === undefined ? 50 : Number(q.limit);
   v.done();
-  if (!highlightId === !subjectId) throw invalid({ highlight_id: "pasa highlight_id o subject_id (uno de los dos)" });
+  if ([highlightId, subjectId, documentId].filter(Boolean).length !== 1)
+    throw invalid({ highlight_id: "pasa highlight_id, subject_id o document_id (uno de los tres)" });
   if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw invalid({ limit: "entero de 1 a 200" });
   return withUser(userId, async (tx) => {
     if (highlightId) await aliveHighlight(tx, highlightId);
-    else await assertSubject(tx, subjectId);
+    else if (subjectId) await assertSubject(tx, subjectId);
+    else {
+      const [d] = await tx.select({ id: documents.id }).from(documents).where(and(eq(documents.id, documentId!), isNull(documents.deletedAt)));
+      if (!d) throw notFound();
+    }
+    const of = highlightId
+      ? eq(notes.highlightId, highlightId)
+      : subjectId
+        ? eq(notes.subjectId, subjectId)
+        : inArray(
+            notes.highlightId,
+            tx
+              .select({ id: highlights.id })
+              .from(highlights)
+              .where(and(eq(highlights.documentId, documentId!), isNull(highlights.deletedAt))),
+          );
     const rows = await tx
       .select()
       .from(notes)
-      .where(and(alive, highlightId ? eq(notes.highlightId, highlightId) : eq(notes.subjectId, subjectId!), cursor ? gt(notes.id, cursor) : undefined))
+      .where(and(alive, of, cursor ? gt(notes.id, cursor) : undefined))
       .orderBy(asc(notes.id))
       .limit(limit + 1);
     const items = rows.slice(0, limit).map(toNote);
@@ -55,13 +72,14 @@ export async function create(userId: string, body: unknown): Promise<{ note: Not
   v.done();
   if (!highlightId && !subjectId) throw invalid({ subject_id: "pasa highlight_id o subject_id" });
   return withUser(userId, async (tx) => {
+    // En fila con las papeleras: la del subrayado o la de la materia también mandan sus notas.
+    await lockUser(tx, userId);
     if (highlightId) {
       // Con solo el subrayado, la nota va a la materia de su documento.
       const h = await aliveHighlight(tx, highlightId);
       if (subjectId && subjectId.toLowerCase() !== h.subjectId) throw invalid({ subject_id: "no es la materia del documento del subrayado" });
       subjectId = h.subjectId;
     }
-    // FOR SHARE (en assertSubject): espera a una papelera de la materia en curso, que también manda sus notas.
     await assertSubject(tx, subjectId);
     const values = { id, userId, body: text, highlightId, subjectId, language: detectLanguage(text) };
     const [row] = await tx.insert(notes).values(values).onConflictDoNothing({ target: notes.id }).returning();
@@ -91,6 +109,7 @@ export async function update(userId: string, id: string, body: unknown) {
 /** Papelera: la nota; los enlaces que llegan a ella quedan rotos. */
 export function remove(userId: string, id: string) {
   return withUser(userId, async (tx) => {
+    await lockUser(tx, userId); // papelera: en fila con quien escribe enlaces
     const [row] = await tx.update(notes).set({ deletedAt: sql`now()` }).where(and(eq(notes.id, id), alive)).returning({ id: notes.id });
     if (!row) throw notFound();
     await breakLinksTo(tx, "note", [id]);

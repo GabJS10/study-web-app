@@ -8,6 +8,11 @@ export const db = drizzle(process.env.APP_DATABASE_URL!, { schema: { ...schema, 
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
+/** Pone en fila, hasta el fin de la transacción, los cambios de un usuario al árbol de páginas, a los enlaces y a la
+ * papelera. Sin esto, dos move cruzados crean un ciclo, y guardar o enlazar mientras algo va a la papelera se bloquean
+ * entre sí (deadlock) o dejan un enlace vivo a algo borrado. */
+export const lockUser = (tx: Tx, userId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`pages:${userId}`}))`);
+
 /** Corre `fn` en una transacción donde RLS solo deja ver y escribir las filas de `userId` (00.1). */
 export function withUser<T>(userId: string, fn: (tx: Tx) => Promise<T>) {
   return db.transaction(async (tx) => {

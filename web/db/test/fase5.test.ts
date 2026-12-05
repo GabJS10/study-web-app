@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { auth } from "../../lib/auth";
-import { db, withUser } from "../../lib/db";
+import { db, lockUser, withUser } from "../../lib/db";
 import * as documents from "../../lib/documents";
 import * as highlights from "../../lib/highlights";
 import { positionError } from "../../lib/highlights";
@@ -71,6 +71,7 @@ async function durantePapelera<T>(u: string, papelera: (tx: Tx) => Promise<unkno
   let hecho!: () => void;
   const empezo = new Promise<void>((r) => (hecho = r));
   const t = withUser(u, async (tx) => {
+    await lockUser(tx, u); // como las papeleras reales
     await papelera(tx);
     hecho();
     await new Promise((r) => setTimeout(r, 300));
@@ -276,6 +277,7 @@ describe("enlaces", () => {
     const empezo = new Promise<void>((r) => (hecho = r));
     const papelera = settle(
       withUser(u, async (tx) => {
+        await lockUser(tx, u); // como las papeleras reales
         await tx.select().from(pagesT).where(eq(pagesT.id, destino.id)).for("update");
         hecho();
         await new Promise((r) => setTimeout(r, 300));
@@ -338,7 +340,7 @@ describe("enlaces", () => {
     expect((await enlacesDe(u, p.id)).map((l) => l.targetId)).toEqual([destino.id]);
     const backs = await links.backlinks(u, { target_type: "page", target_id: destino.id });
     expect(backs).toEqual([expect.objectContaining({ source_type: "page", source_id: p.id, source_title: "Apuntes", source_block_id: "b1", broken: false })]);
-    expect(backs[0].snippet).toBe("ver ");
+    expect(backs[0].snippet).toBe("ver @x"); // la mención se lee como @etiqueta
   });
 
   it("DELETE de un enlace de página → 409 y sigue; uno de un subrayado se borra", async () => {
@@ -449,5 +451,181 @@ describe("ir al elemento (/app/go)", () => {
     expect(await links.hrefOf(await usuario(), "highlight", h)).toBeNull();
     await highlights.remove(u, h);
     expect(await links.hrefOf(u, "highlight", h)).toBeNull();
+  });
+});
+
+/** Ok, o un error de la API (< 500). Un deadlock o un error de Postgres sin manejar sale como 500. */
+const sin500 = (r: { ok: boolean; e?: unknown }) => r.ok || ((r.e as { status?: number }).status ?? 500) < 500;
+const motivos = (rs: { ok: boolean; e?: unknown }[]) => JSON.stringify(rs.map((x) => (x.ok ? "ok" : String((x.e as Error).message).slice(0, 80))));
+
+describe("PR de arreglos de la fase 5", () => {
+  it("guardar una subpágina que menciona a su padre mientras el padre va a la papelera: nunca 500 (revisor A1)", async () => {
+    const u = await usuario();
+    const s = await materia(u);
+    for (let i = 0; i < 12; i++) {
+      const padre = await pagina(u, s);
+      const { page: hija } = await pages.create(u, {
+        id: id(),
+        subject_id: s,
+        parent_page_id: padre.id,
+        title: "Hija",
+        position: "a0",
+        content: [parrafo("b1", mention("page", padre.id))],
+      });
+      const r = await Promise.all([
+        settle(pages.update(u, hija.id, { base_version: 1, content: [parrafo("b1", mention("page", padre.id)), parrafo(`x${i}`)] })),
+        settle(pages.remove(u, padre.id)),
+      ]);
+      expect(r.every(sin500), motivos(r)).toBe(true);
+    }
+  });
+
+  it("enlazar una nota a una página mientras su materia va a la papelera: nunca 500 (revisor A2)", async () => {
+    const u = await usuario();
+    for (let i = 0; i < 12; i++) {
+      const s = await materia(u);
+      const p = await pagina(u, s);
+      const { note } = await notes.create(u, { id: id(), body: "n", subject_id: s });
+      const r = await Promise.all([
+        settle(links.create(u, { id: id(), source_type: "note", source_id: note.id, target_type: "page", target_id: p.id })),
+        settle(subjects.remove(u, s)),
+      ]);
+      expect(r.every(sin500), motivos(r)).toBe(true);
+    }
+  });
+
+  it("dos páginas que se mencionan entre sí y se guardan a la vez: nunca 500 (revisor A3)", async () => {
+    const u = await usuario();
+    const s = await materia(u);
+    for (let i = 0; i < 12; i++) {
+      const a = await pagina(u, s);
+      const b = await pagina(u, s);
+      const r = await Promise.all([
+        settle(pages.update(u, a.id, { base_version: 1, content: [parrafo("b1", mention("page", b.id))] })),
+        settle(pages.update(u, b.id, { base_version: 1, content: [parrafo("b1", mention("page", a.id))] })),
+      ]);
+      expect(r.every(sin500), motivos(r)).toBe(true);
+    }
+  });
+
+  it("una automención con el id de la página en mayúsculas no da 500 ni crea un enlace (revisor A4)", async () => {
+    const u = await usuario();
+    const p = await pagina(u, await materia(u));
+    await pages.update(u, p.id.toUpperCase(), { base_version: 1, content: [parrafo("b1", mention("page", p.id))] });
+    expect(await enlacesDe(u, p.id)).toEqual([]);
+  });
+
+  it("position guarda solo las claves conocidas; el reintento con las mismas claves de más es idempotente (revisor A5)", async () => {
+    const u = await usuario();
+    const d = await documento(u, await materia(u));
+    const sucio = { ...posicion(3), junk: "x".repeat(1000), boundingRect: { ...rect(3), more: 1 }, rects: [{ ...rect(3), extra: [1, 2] }] };
+    const body = subrayado(d, { position: sucio });
+    const a = await highlights.create(u, body);
+    expect(a.highlight.position).toEqual(posicion(3));
+    expect((await highlights.list(u, d))[0].position).toEqual(posicion(3));
+    expect(await highlights.create(u, body)).toEqual({ highlight: a.highlight, created: false });
+  });
+
+  it("una página con miles de menciones se guarda: los enlaces se insertan por lotes (revisor A6)", async () => {
+    const u = await usuario();
+    const s = await materia(u);
+    const destinos = [await pagina(u, s), await pagina(u, s), await pagina(u, s)];
+    const p = await pagina(u, s);
+    // 3.200 bloques con 3 menciones = 9.600 enlaces: con 7 parámetros por fila, más que los 65.535 de un solo INSERT.
+    const content = Array.from({ length: 3200 }, (_, i) => ({ id: `b${i}`, type: "paragraph", content: destinos.map((d) => mention("page", d.id)) }));
+    await pages.update(u, p.id, { base_version: 1, content });
+    expect(await enlacesDe(u, p.id)).toHaveLength(9600);
+  });
+
+  it("menú @: con 20 páginas que coinciden también aparecen notas y subrayados", async () => {
+    const u = await usuario();
+    const { s } = await conSubrayado(u); // subrayado: «El punto de equilibrio»
+    for (let i = 0; i < 21; i++) await pages.create(u, { id: id(), subject_id: s, title: `Equilibrio ${i}`, position: "a0" });
+    await notes.create(u, { id: id(), body: "Equilibrio en la nota", subject_id: s });
+    const r = await links.searchMentions(u, { q: "equilibrio" });
+    expect(r.items.length).toBeLessThanOrEqual(20);
+    expect(new Set(r.items.map((i) => i.type))).toEqual(new Set(["page", "note", "highlight"]));
+  });
+
+  it("mandar un subrayado a la papelera manda también sus notas y rompe los enlaces que llegan a ellas", async () => {
+    const u = await usuario();
+    const { s, h } = await conSubrayado(u);
+    const { note } = await notes.create(u, { id: id(), body: "De él", highlight_id: h });
+    const p = await pagina(u, s, [parrafo("b1", mention("note", note.id))]);
+    await highlights.remove(u, h);
+    expect((await notes.list(u, { subject_id: s })).items).toEqual([]);
+    expect(await enlacesDe(u, p.id)).toEqual([expect.objectContaining({ targetId: note.id, broken: true })]);
+  });
+
+  it("GET /notes?document_id=: solo las notas de los subrayados vivos de ese documento; ajeno → 404", async () => {
+    const u = await usuario();
+    const { s, d, h } = await conSubrayado(u);
+    const otroDoc = await documento(u, s);
+    const { highlight: h2 } = await highlights.create(u, subrayado(otroDoc));
+    const { note } = await notes.create(u, { id: id(), body: "Del primero", highlight_id: h });
+    await notes.create(u, { id: id(), body: "Del segundo", highlight_id: h2.id });
+    await notes.create(u, { id: id(), body: "Suelta", subject_id: s });
+    expect((await notes.list(u, { document_id: d })).items.map((n) => n.id)).toEqual([note.id]);
+    expect(await settle(notes.list(await usuario(), { document_id: d }))).toEqual(apiErr(404));
+    expect(await settle(notes.list(u, { document_id: d, subject_id: s }))).toEqual(apiErr(400));
+  });
+
+  it("GET /backlinks?targets=: varios destinos en una llamada, cada uno con target_*; lo ajeno se ignora; validación", async () => {
+    const u = await usuario();
+    const { s, d, h } = await conSubrayado(u);
+    const p = await pagina(u, s, [parrafo("b1", mention("highlight", h), mention("document", d))]);
+    const otro = await usuario();
+    const ajena = await pagina(otro, await materia(otro));
+    const r = await links.backlinks(u, { targets: `highlight:${h},document:${d},page:${ajena.id}` });
+    expect(r.map((b) => [b.target_type, b.target_id, b.source_id]).sort()).toEqual(
+      [
+        ["document", d, p.id],
+        ["highlight", h, p.id],
+      ].sort(),
+    );
+    expect((await links.backlinks(u, { target_type: "highlight", target_id: h }))[0]).toMatchObject({ target_type: "highlight", target_id: h });
+    expect(await settle(links.backlinks(u, { target_type: "page", target_id: ajena.id }))).toEqual(apiErr(404));
+    expect(await settle(links.backlinks(u, { targets: "" }))).toEqual(apiErr(400));
+    expect(await settle(links.backlinks(u, { targets: "page:no-uuid" }))).toEqual(apiErr(400));
+    expect(await settle(links.backlinks(u, { targets: `raro:${h}` }))).toEqual(apiErr(400));
+    expect(await settle(links.backlinks(u, { targets: Array.from({ length: 201 }, () => `page:${id()}`).join(",") }))).toEqual(apiErr(400));
+    expect(await settle(links.backlinks(u, { targets: `highlight:${h}`, target_type: "highlight", target_id: h }))).toEqual(apiErr(400));
+  });
+
+  it("backlinks de una nota: el extracto no repite la primera línea", async () => {
+    const u = await usuario();
+    const { s, h } = await conSubrayado(u);
+    const p = await pagina(u, s);
+    for (const body of ["Título\nel resto", "Una sola línea"]) {
+      const { note } = await notes.create(u, { id: id(), body, highlight_id: h });
+      await links.create(u, { id: id(), source_type: "note", source_id: note.id, target_type: "page", target_id: p.id });
+    }
+    const r = await links.backlinks(u, { target_type: "page", target_id: p.id });
+    expect(r.map((b) => [b.source_title, b.snippet])).toEqual([
+      ["Título", "el resto"],
+      ["Una sola línea", ""],
+    ]);
+  });
+
+  it("GET /links?source_type=&source_id=: lo que enlaza un elemento, con el nombre del destino y si está roto; ajeno → 404", async () => {
+    const u = await usuario();
+    const { s, d, h } = await conSubrayado(u);
+    const { note } = await notes.create(u, { id: id(), body: "Idea\nmás", highlight_id: h });
+    const destino = await pages.create(u, { id: id(), subject_id: s, title: "Costos", position: "a1" });
+    const p = await pagina(u, s, [parrafo("b1", mention("page", destino.page.id), mention("note", note.id), mention("highlight", h), mention("document", d))]);
+    await pages.remove(u, destino.page.id);
+    const r = await links.outgoing(u, { source_type: "page", source_id: p.id });
+    expect(r.map((l) => [l.target_type, l.target_label, l.broken]).sort()).toEqual(
+      [
+        ["document", "Libro de prueba", false],
+        ["highlight", "El punto de equilibrio", false],
+        ["note", "Idea", false],
+        ["page", "Costos", true],
+      ].sort(),
+    );
+    const desdeSubrayado = await links.create(u, { id: id(), source_type: "highlight", source_id: h, target_type: "page", target_id: p.id });
+    expect(await links.outgoing(u, { source_type: "highlight", source_id: h })).toEqual([{ ...desdeSubrayado.link, target_label: "Apuntes" }]);
+    expect(await settle(links.outgoing(await usuario(), { source_type: "page", source_id: p.id }))).toEqual(apiErr(404));
+    expect(await settle(links.outgoing(u, { source_type: "raro", source_id: p.id }))).toEqual(apiErr(400));
   });
 });

@@ -4,7 +4,7 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { pages, subjects } from "../db/schema";
 import type { MovePage, Page, PageSummary } from "./api-types";
-import { type Tx, withUser } from "./db";
+import { lockUser, type Tx, withUser } from "./db";
 import { ApiErr, check, invalid, notFound } from "./http";
 import { iso } from "./subjects";
 import { plainText as extractText } from "./blocks";
@@ -41,9 +41,8 @@ function noNul(fields: Record<string, string | null | undefined>) {
   if (bad.length) throw invalid(Object.fromEntries(bad.map(([k]) => [k, "no puede contener el carácter NUL"])));
 }
 
-/** Pone en fila los cambios al árbol de páginas de un usuario (crear, mover, borrar) hasta el fin de la transacción.
- * Sin esto, dos move cruzados crean un ciclo y un borrado en paralelo con una creación deja una huérfana viva. */
-const lockTree = (tx: Tx, userId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`pages:${userId}`}))`);
+/** Crear, mover y borrar páginas, y guardar su contenido (que rehace sus enlaces), van en fila por usuario (lockUser). */
+const lockTree = lockUser;
 
 function textColumns(title: string, content: unknown[]) {
   const error = contentError(content);
@@ -147,6 +146,8 @@ export async function update(userId: string, id: string, body: unknown) {
   v.done();
   noNul({ title, icon });
   return withUser(userId, async (tx) => {
+    // Con contenido se rehacen sus enlaces: en fila con las papeleras y otros guardados, antes del UPDATE de la fila.
+    if (content !== undefined) await lockTree(tx, userId);
     const current = await alivePage(tx, id);
     if (!current) throw notFound();
     const set: PgUpdateSetSource<typeof pages> = { updatedAt: sql`now()` };
