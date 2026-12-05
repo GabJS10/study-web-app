@@ -2,6 +2,7 @@
 // Lector de PDF (fase 5): el visor de pdf.js va simulado (no corre en jsdom); se prueba lo nuestro alrededor.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Document, Highlight, HighlightLabels, Note } from "@/lib/api-types";
 import type { PdfViewProps } from "./pdf-view";
@@ -218,6 +219,25 @@ describe("arreglos de la revisión", () => {
     h.search = new URLSearchParams(`h=${HL.id}`);
     rerender(<Reader id={DOC.id} />);
     await waitFor(() => expect(h.view!.jump.highlightId).toBe(HL.id));
+  });
+
+  it("al volver de la caché de Next (Activity) no repite el salto ni recarga encima de lo hecho (CodeRabbit, PR #7)", async () => {
+    saved = [HL];
+    const ui = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <Reader id={DOC.id} />
+      </Activity>
+    );
+    const { rerender } = render(ui("visible"));
+    await screen.findByTestId("visor");
+    await waitFor(() => expect(h.api.listNotes).toHaveBeenCalledTimes(1));
+    const n = h.view!.jump.n;
+    rerender(ui("hidden"));
+    rerender(ui("visible"));
+    await act(async () => {});
+    expect(h.view!.jump.n).toBe(n);
+    expect(h.api.listNotes).toHaveBeenCalledTimes(1);
+    expect(h.api.listHighlights).toHaveBeenCalledTimes(1);
   });
 
   it("avisa la materia del PDF abierto (el asistente la usa como alcance) y la quita al salir", async () => {

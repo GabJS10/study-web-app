@@ -48,12 +48,13 @@ export function toPosition(rects: Box[], page: PageBox, pageNumber: number): Hig
 export function clipToPage(range: Range, page: HTMLElement): Range | null {
   const layer = page.querySelector(".textLayer");
   if (!layer) return null;
+  // Solo los textos que la selección toca: un extremo en un borde entre elementos no la estira a lo que sigue.
   const texts: Text[] = [];
   const walk = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
-  for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.textContent) texts.push(n as Text);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.textContent && range.intersectsNode(n)) texts.push(n as Text);
   if (!texts.length) return null;
   const clipped = range.cloneRange();
-  const outside = (n: Node) => n === layer || !layer.contains(n); // la capa misma: el borde puede incluir .endOfContent
+  const outside = (n: Node) => !(n instanceof Text && layer.contains(n)); // en un elemento: el borde puede incluir .endOfContent
   if (outside(range.startContainer)) clipped.setStart(texts[0], 0);
   if (outside(range.endContainer)) clipped.setEnd(texts.at(-1)!, texts.at(-1)!.length);
   return clipped;

@@ -154,11 +154,11 @@ export function remove(userId: string, id: string) {
     const hls = tx.select({ id: highlights.id }).from(highlights).where(eq(highlights.documentId, id));
     await breakLinksTo(tx, "highlight", hls.getSQL());
     // Las notas de sus subrayados también (como highlights.remove): sin el documento no tienen lugar.
-    const gone = await tx
+    await tx
       .update(notes)
       .set({ deletedAt: new Date().toISOString() })
-      .where(and(inArray(notes.highlightId, hls), isNull(notes.deletedAt)))
-      .returning({ id: notes.id });
-    await breakLinksTo(tx, "note", gone.map((n) => n.id));
+      .where(and(inArray(notes.highlightId, hls), isNull(notes.deletedAt)));
+    // Subconsulta, no lista de ids: sin tope de parámetros. Las que ya estaban en la papelera ya tenían sus enlaces rotos.
+    await breakLinksTo(tx, "note", tx.select({ id: notes.id }).from(notes).where(inArray(notes.highlightId, hls)).getSQL());
   });
 }

@@ -4,7 +4,7 @@
 // las referencias y la leyenda de colores editable. `?page=N` y `?h=<id>` abren en ese lugar.
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { v7 } from "uuid";
 import { api } from "@/lib/api-client";
 import type { Document, Highlight, HighlightColor, HighlightLabels, HighlightPosition, Id, Note } from "@/lib/api-types";
@@ -40,7 +40,18 @@ export function Reader({ id }: { id: Id }) {
     n: 0,
   }));
 
+  const reloadNotes = useCallback(() => {
+    setNotesError("");
+    loadNotes(id).then(setNotes, (e: Error) => setNotesError(e.message));
+  }, [id]);
+
+  // Una vez por documento: al volver de la caché de Next (Activity) los efectos se repiten, y una carga tardía
+  // pisaría los subrayados y notas creados mientras tanto.
+  const loaded = useRef<Id | null>(null);
   useEffect(() => {
+    if (loaded.current === id) return;
+    loaded.current = id;
+    reloadNotes();
     Promise.all([api.getDocument(id), api.listHighlights(id)]).then(
       ([d, hs]) => {
         setDoc(d);
@@ -51,20 +62,16 @@ export function Reader({ id }: { id: Id }) {
       (e: Error) => setError(e.message),
     );
     api.getHighlightLabels().then(setLabels, () => {}); // sin significados guardados se ven los de por defecto
-  }, [id]);
-
-  const reloadNotes = useCallback(() => {
-    setNotesError("");
-    loadNotes(id).then(setNotes, (e: Error) => setNotesError(e.message));
-  }, [id]);
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- primera carga de las notas del documento
-  useEffect(reloadNotes, [reloadNotes]);
+  }, [id, reloadNotes]);
 
   // ?page= y ?h= también con el lector ya abierto (una cita o un chip del mismo documento solo cambian la URL).
+  // Solo si la URL cambió: el salto inicial ya está en el estado, y al volver de la caché no se repite.
   const searchKey = search.toString();
+  const lastKey = useRef(searchKey);
   useEffect(() => {
+    if (searchKey === lastKey.current) return;
+    lastKey.current = searchKey;
     const q = new URLSearchParams(searchKey);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- la URL manda el salto
     setJump((j) => ({ page: Number(q.get("page")) || undefined, highlightId: q.get("h") ?? undefined, n: j.n + 1 }));
   }, [searchKey]);
 

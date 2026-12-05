@@ -80,4 +80,14 @@ describe("clipToPage", () => {
     r2.setEnd(p1.querySelectorAll("span")[1].firstChild!, 2);
     expect(clipToPage(r2, p1)!.toString()).toBe("no do");
   });
+
+  it("si la selección termina en un borde entre elementos de la capa, no se estira al texto que sigue (CodeRabbit, PR #7)", () => {
+    document.body.innerHTML = `<div data-page="1"><div class="textLayer"><span>uno </span><span>dos</span><span> tres</span></div></div>`;
+    const p1 = document.querySelector<HTMLElement>("[data-page]")!;
+    const layer = p1.querySelector(".textLayer")!;
+    const r = document.createRange();
+    r.setStart(layer, 1);
+    r.setEnd(layer, 2);
+    expect(clipToPage(r, p1)!.toString()).toBe("dos");
+  });
 });

@@ -130,12 +130,12 @@ export function remove(userId: string, id: string) {
     await aliveHighlight(tx, id);
     await tx.update(highlights).set({ deletedAt: sql`now()` }).where(eq(highlights.id, id));
     await breakLinksTo(tx, "highlight", [id]);
-    const gone = await tx
+    await tx
       .update(notes)
       .set({ deletedAt: sql`now()` })
-      .where(and(eq(notes.highlightId, id), isNull(notes.deletedAt)))
-      .returning({ id: notes.id });
-    await breakLinksTo(tx, "note", gone.map((n) => n.id));
+      .where(and(eq(notes.highlightId, id), isNull(notes.deletedAt)));
+    // Subconsulta, no lista de ids: sin tope de parámetros. Las que ya estaban en la papelera ya tenían sus enlaces rotos.
+    await breakLinksTo(tx, "note", tx.select({ id: notes.id }).from(notes).where(eq(notes.highlightId, id)).getSQL());
   });
 }
 

@@ -28,8 +28,12 @@ export function PageView({ id }: { id: string }) {
   const conflictVersion = useRef<number | null>(null);
   // Destinos de sus menciones que están en la papelera: el editor tacha esos chips.
   const [broken, setBroken] = useState<ReadonlySet<string>>(() => new Set());
+  const brokenSeq = useRef(0);
   const refreshBroken = useCallback(
-    () => api.listLinks("page", id).then((r) => setBroken(new Set(r.items.filter((l) => l.broken).map((l) => l.target_id))), () => {}),
+    () => {
+      const n = ++brokenSeq.current; // solo la respuesta más nueva: una vieja no pisa a otra posterior
+      api.listLinks("page", id).then((r) => n === brokenSeq.current && setBroken(new Set(r.items.filter((l) => l.broken).map((l) => l.target_id))), () => {});
+    },
     [id],
   );
 
@@ -48,9 +52,13 @@ export function PageView({ id }: { id: string }) {
     }
   }, [id, refreshBroken]);
 
+  // Guardado en curso (o el último): al volver de la caché de Next (Activity) se recarga cuando termina, y nunca encima
+  // de lo que quedó sin guardar. «Recargar la versión nueva» del conflicto sí descarta, a propósito.
+  const saving = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
+    saving.current.then(() => {
+      if (!Object.keys(pending.current).length) load();
+    });
   }, [load]);
 
   // El pomodoro liga cada sesión a la página y materia abiertas.
@@ -61,9 +69,13 @@ export function PageView({ id }: { id: string }) {
     return () => notifyPageOpen(null);
   }, [subjectId, id]);
 
-  async function flush(baseVersion?: number) {
+  function flush(baseVersion?: number): Promise<void> {
     clearTimeout(timer.current);
-    if (inFlight.current || Object.keys(pending.current).length === 0) return;
+    if (inFlight.current || Object.keys(pending.current).length === 0) return saving.current;
+    return (saving.current = save(baseVersion));
+  }
+
+  async function save(baseVersion?: number) {
     const sent = pending.current;
     pending.current = {};
     inFlight.current = true;
@@ -92,7 +104,7 @@ export function PageView({ id }: { id: string }) {
       inFlight.current = false;
     }
     // Cambios hechos mientras se guardaba: se guardan a continuación.
-    if (Object.keys(pending.current).length) flush();
+    if (Object.keys(pending.current).length) await flush();
   }
   // Los listeners de ventana usan siempre la versión actual de flush.
   const flushRef = useRef(flush);
