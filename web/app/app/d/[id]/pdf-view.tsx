@@ -29,6 +29,7 @@ export type PdfViewProps = {
   onDelete: (h: Highlight) => void;
   onNote?: (h: Highlight) => void;
   onLink?: (h: Highlight) => void;
+  fallback?: React.ReactNode; // enlace para abrir el PDF de otra forma si pdf.js no puede
 };
 
 const GAP = 16; // px entre páginas y a los lados
@@ -167,7 +168,12 @@ export default function PdfView(p: PdfViewProps) {
       <Document
         file={p.url}
         loading={<p className="p-6 text-muted">Cargando PDF…</p>}
-        error={<p role="alert" className="p-6 text-focus-ink">No se pudo abrir el PDF.</p>}
+        error={
+          <div className="flex flex-col gap-2 p-6">
+            <p role="alert" className="text-focus-ink">No se pudo abrir el PDF.</p>
+            {p.fallback}
+          </div>
+        }
         // items-center-safe: con zoom la página desborda solo a la derecha y su borde izquierdo se puede ver.
         onLoadSuccess={async (doc) => {
           // shortcut: todas las páginas toman la proporción de la primera hasta que se dibujan; con tamaños muy

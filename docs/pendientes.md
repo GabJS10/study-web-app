@@ -46,3 +46,11 @@ Cosas conocidas que no bloquean, pero que hay que resolver más adelante. Al cer
 **Por qué está bien por ahora:** con un solo worker que recibe un mensaje a la vez, la entrega doble casi no ocurre.
 
 **Qué hacer:** reproducirlo con dos workers sobre el mismo mensaje (prueba con dos hilos, como en `worker/tests/test_review.py`). Luego hacer que cada intento solo pueda cerrar el documento que él mismo marcó, por ejemplo comparando `attempts` en el `update` final y en `_error()`.
+
+## 6. El lector necesita CORS de lectura en el bucket de producción (anotado el 4 dic. 2026, CodeRabbit en el PR #5)
+
+**Qué pasa:** `/api/v1/documents/{id}/file` redirige al enlace firmado de S3 y el lector (pdf.js) lo descarga con `fetch` desde el navegador. Con S3 real eso es otro origen: si el bucket no permite `GET` desde el dominio de la app, el lector muestra «No se pudo abrir el PDF.». El seed solo configura CORS para `localhost:3000` en el emulador.
+
+**Mientras tanto:** el lector ofrece «Abrir el PDF en el navegador», que navega directo al archivo y no depende de CORS.
+
+**Qué hacer al desplegar:** configurar el CORS del bucket con `GET` (y `PUT` para la subida) desde el origen de la app, y comprobar que el lector abre un PDF antes de darlo por listo.

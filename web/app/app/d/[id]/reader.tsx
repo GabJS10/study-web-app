@@ -81,7 +81,19 @@ export function Reader({ id, onNote, onLink }: { id: Id; onNote?: (h: Highlight)
   const zoom = (f: number) => setScale((s) => String(Math.min(4, Math.max(0.5, (Number(s) || 1) * f))));
   const go = (j: Omit<Jump, "n">) => setJump((x) => ({ ...j, n: x.n + 1 }));
 
-  if (error && !doc) return <p role="alert" className="p-6 text-focus-ink">{error}</p>;
+  // Si el lector no puede cargar, el PDF todavía se puede abrir en el visor del navegador.
+  const fallback = (
+    <a href={`/api/v1/documents/${id}/file`} target="_blank" rel="noreferrer" className="text-accent-ink underline">
+      Abrir el PDF en el navegador
+    </a>
+  );
+  if (error && !doc)
+    return (
+      <div className="flex flex-col gap-2 p-6">
+        <p role="alert" className="text-focus-ink">{error}</p>
+        {fallback}
+      </div>
+    );
   if (!doc) return <p className="p-6 text-muted">Cargando…</p>;
 
   const btn = "rounded-control border border-line px-2 py-1 text-sm text-ink-2 hover:bg-app focus-visible:outline-2 focus-visible:outline-accent";
@@ -128,6 +140,7 @@ export function Reader({ id, onNote, onLink }: { id: Id; onNote?: (h: Highlight)
               onDelete={onDelete}
               onNote={onNote}
               onLink={onLink}
+              fallback={fallback}
             />
           ) : (
             <p className="p-6 text-muted">Este PDF todavía no está listo para leer.</p>

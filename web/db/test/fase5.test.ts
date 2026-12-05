@@ -12,7 +12,7 @@ import { readMentions } from "../../lib/links";
 import * as notes from "../../lib/notes";
 import * as pages from "../../lib/pages";
 import * as subjects from "../../lib/subjects";
-import { documents as documentsT, links as linksT, notes as notesT, subjects as subjectsT } from "../schema";
+import { documents as documentsT, links as linksT, notes as notesT, pages as pagesT, subjects as subjectsT } from "../schema";
 import type { Tx } from "../../lib/db";
 
 const id = () => randomUUID();
@@ -263,6 +263,31 @@ describe("enlaces", () => {
       () => links.create(u, { id: id(), source_type: "highlight", source_id: h, target_type: "note", target_id: note.id }),
     );
     expect(r).toEqual(apiErr(404));
+  });
+
+  it("guardar una página mientras el destino de una mención se manda a la papelera: sin deadlock, el enlace queda roto (CodeRabbit, PR #5)", async () => {
+    const u = await usuario();
+    const s = await materia(u);
+    const destino = await pagina(u, s);
+    const content = [parrafo("b1", mention("page", destino.id))];
+    const p = await pagina(u, s, content);
+    // Como la papelera: primero bloquea el destino y, más tarde, toca los enlaces que llegan a él.
+    let hecho!: () => void;
+    const empezo = new Promise<void>((r) => (hecho = r));
+    const papelera = settle(
+      withUser(u, async (tx) => {
+        await tx.select().from(pagesT).where(eq(pagesT.id, destino.id)).for("update");
+        hecho();
+        await new Promise((r) => setTimeout(r, 300));
+        await links.breakLinksTo(tx, "page", [destino.id]);
+        await tx.update(pagesT).set({ deletedAt: sql`now()` }).where(eq(pagesT.id, destino.id));
+      }),
+    );
+    await empezo;
+    const guardar = await settle(pages.update(u, p.id, { base_version: 1, title: "Otra", content }));
+    expect(await papelera).toEqual(expect.objectContaining({ ok: true }));
+    expect(guardar).toEqual(expect.objectContaining({ ok: true }));
+    expect(await enlacesDe(u, p.id)).toEqual([expect.objectContaining({ targetId: destino.id, broken: true })]);
   });
 
   it("crear una página con menciones ya crea sus enlaces (CodeRabbit, PR #5)", async () => {

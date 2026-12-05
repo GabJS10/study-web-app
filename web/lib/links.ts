@@ -9,6 +9,7 @@ import { type Tx, withUser } from "./db";
 import { ApiErr, check, invalid, isUuid, notFound } from "./http";
 import { iso } from "./subjects";
 
+const MAX_BACKLINKS = 200; // tope por petición: cada uno puede cargar el contenido entero de su página de origen
 export const ENTITY_TYPES: readonly EntityType[] = ["page", "note", "highlight", "document"];
 
 type Row = typeof links.$inferSelect;
@@ -87,10 +88,12 @@ export async function assertAlive(tx: Tx, type: EntityType, id: string) {
 /** Rehace los enlaces que salen de una página a partir de sus menciones (dentro de la transacción del PATCH).
  * Los destinos ajenos o inexistentes se descartan; los que están en la papelera se conservan como rotos. */
 export async function syncLinks(tx: Tx, userId: string, pageId: string, content: unknown) {
-  await tx.delete(links).where(and(eq(links.sourceType, "page"), eq(links.sourceId, pageId)));
   const mentions = readMentions(content).filter((m) => !(m.type === "page" && m.id === pageId));
   const found = new Map<EntityType, Map<string, { deleted: boolean }>>();
+  // Primero los destinos (FOR SHARE) y después los enlaces, en el mismo orden que la papelera (destino y luego sus
+  // enlaces): al revés, guardar y mandar a la papelera a la vez se bloquean entre sí y Postgres aborta uno.
   for (const t of ENTITY_TYPES) found.set(t, await lookup(tx, t, [...new Set(mentions.filter((m) => m.type === t).map((m) => m.id))], true));
+  await tx.delete(links).where(and(eq(links.sourceType, "page"), eq(links.sourceId, pageId)));
   const rows = mentions.flatMap((m) => {
     const hit = found.get(m.type)!.get(m.id);
     return hit
@@ -183,7 +186,9 @@ export async function backlinks(userId: string, q: Record<string, string | undef
       .select()
       .from(links)
       .where(and(eq(links.targetType, targetType), eq(links.targetId, targetId)))
-      .orderBy(links.createdAt);
+      .orderBy(links.createdAt)
+      // shortcut: los primeros MAX_BACKLINKS, sin paginar; agregar cursor si la interfaz necesita ver más.
+      .limit(MAX_BACKLINKS);
     const ids = (t: EntityType) => rows.filter((r) => r.sourceType === t).map((r) => r.sourceId);
     const pageRows = ids("page").length
       ? await tx
