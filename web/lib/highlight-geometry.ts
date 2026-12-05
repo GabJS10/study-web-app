@@ -22,6 +22,8 @@ export function toPosition(rects: Box[], page: PageBox, pageNumber: number): Hig
     }))
     .filter((r) => r.x2 > r.x1 && r.y2 > r.y1)
     .sort((a, b) => a.y1 - b.y1 || a.x1 - b.x1);
+  // shortcut: en un PDF a dos columnas, trozos a la misma altura se unen en un rectángulo que cruza el hueco entre
+  // columnas; agrupar también por hueco horizontal si aparece en PDFs reales.
   for (const r of norm) {
     const line = lines.find((l) => Math.abs(l.y1 - r.y1) < LINE);
     if (line) Object.assign(line, { x1: Math.min(line.x1, r.x1), y1: Math.min(line.y1, r.y1), x2: Math.max(line.x2, r.x2), y2: Math.max(line.y2, r.y2) });
@@ -39,4 +41,20 @@ export function toPosition(rects: Box[], page: PageBox, pageNumber: number): Hig
       }
     : { x1: 0, y1: 0, x2: 0, y2: 0, width: 1, height: 1, pageNumber };
   return { pageNumber, boundingRect, rects: lines };
+}
+
+/** La selección recortada a la capa de texto de `page` (donde empieza): sin `.endOfContent`, sin los rectángulos ni
+ * botones de los subrayados y sin lo que siga en otra página. Sus getClientRects() son solo texto. null si no hay capa. */
+export function clipToPage(range: Range, page: HTMLElement): Range | null {
+  const layer = page.querySelector(".textLayer");
+  if (!layer) return null;
+  const texts: Text[] = [];
+  const walk = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.textContent) texts.push(n as Text);
+  if (!texts.length) return null;
+  const clipped = range.cloneRange();
+  const outside = (n: Node) => n === layer || !layer.contains(n); // la capa misma: el borde puede incluir .endOfContent
+  if (outside(range.startContainer)) clipped.setStart(texts[0], 0);
+  if (outside(range.endContainer)) clipped.setEnd(texts.at(-1)!, texts.at(-1)!.length);
+  return clipped;
 }

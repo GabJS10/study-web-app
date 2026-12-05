@@ -26,6 +26,12 @@ export function PageView({ id }: { id: string }) {
   const inFlight = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const conflictVersion = useRef<number | null>(null);
+  // Destinos de sus menciones que están en la papelera: el editor tacha esos chips.
+  const [broken, setBroken] = useState<ReadonlySet<string>>(() => new Set());
+  const refreshBroken = useCallback(
+    () => api.listLinks("page", id).then((r) => setBroken(new Set(r.items.filter((l) => l.broken).map((l) => l.target_id))), () => {}),
+    [id],
+  );
 
   const load = useCallback(async () => {
     try {
@@ -36,10 +42,11 @@ export function PageView({ id }: { id: string }) {
       setEditorKey((k) => k + 1);
       setStatus("saved");
       setLoadError("");
+      refreshBroken();
     } catch (e) {
       setLoadError(e instanceof ApiRequestError && e.code === "not_found" ? "Esta página no existe o está en la papelera." : (e as Error).message);
     }
-  }, [id]);
+  }, [id, refreshBroken]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -66,6 +73,7 @@ export function PageView({ id }: { id: string }) {
       version.current = res.version;
       conflictVersion.current = null;
       if (sent.title !== undefined || sent.icon !== undefined) notifyPagesChanged();
+      if (sent.content !== undefined) refreshBroken(); // los enlaces se rehicieron con este contenido
       setStatus(Object.keys(pending.current).length ? "saving" : "saved");
     } catch (e) {
       // No se pierde nada: lo no guardado vuelve a la cola (lo más nuevo gana).
@@ -110,7 +118,9 @@ export function PageView({ id }: { id: string }) {
     return () => {
       window.removeEventListener("online", retry);
       window.removeEventListener("beforeunload", warn);
-      clearTimeout(timer.current);
+      // Al salir (navegación del cliente, o la página queda oculta en la caché de Next) se guarda ya lo pendiente:
+      // sin esto, el temporizador se cancelaba y se perdía lo último escrito.
+      flushRef.current();
     };
   }, []);
 
@@ -163,7 +173,7 @@ export function PageView({ id }: { id: string }) {
               onChange={(e) => change({ title: e.currentTarget.value })}
               className="w-full bg-transparent text-[40px] leading-tight font-semibold tracking-[-0.025em] placeholder:text-muted focus:outline-none"
             />
-            <Editor key={editorKey} pageId={page.id} initialContent={page.content} onChange={(content: PageContent) => change({ content })} />
+            <Editor key={editorKey} pageId={page.id} initialContent={page.content} broken={broken} onChange={(content: PageContent) => change({ content })} />
             <section aria-labelledby="referencias" className="mt-8 border-t border-line pt-4">
               <h2 id="referencias" className="mb-2 font-mono text-xs text-muted">
                 Referencias

@@ -4,11 +4,12 @@
 // las referencias y la leyenda de colores editable. `?page=N` y `?h=<id>` abren en ese lugar.
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { v7 } from "uuid";
 import { api } from "@/lib/api-client";
 import type { Document, Highlight, HighlightColor, HighlightLabels, HighlightPosition, Id, Note } from "@/lib/api-types";
 import { COLOR_BG, COLORS, DEFAULT_LABELS } from "@/lib/highlight-colors";
+import { notifyPageOpen } from "../../pomodoro";
 import { References } from "../../references";
 import type { Jump } from "./pdf-view";
 import { LinkPanel, type LinkSource, NotePanel } from "./side";
@@ -28,7 +29,9 @@ export function Reader({ id }: { id: Id }) {
   const [scale, setScale] = useState("page-width");
   const [panel, setPanel] = useState(true);
   const [tab, setTab] = useState<"highlights" | "refs">("highlights");
-  const [notes, setNotes] = useState<Note[]>([]);
+  // null mientras cargan: hasta entonces no se crean ni editan notas (la carga pisaría esos cambios).
+  const [notes, setNotes] = useState<Note[] | null>(null);
+  const [notesError, setNotesError] = useState("");
   // Panel abierto desde un subrayado: sus notas o «Enlazar a página».
   const [side, setSide] = useState<{ kind: "note"; h: Highlight } | { kind: "link"; source: LinkSource } | null>(null);
   const [jump, setJump] = useState<Jump>(() => ({
@@ -42,7 +45,6 @@ export function Reader({ id }: { id: Id }) {
       ([d, hs]) => {
         setDoc(d);
         setHighlights(hs.items);
-        loadNotes(d.subject_id).then(setNotes, () => {});
         // ?h=: el salto espera a que los subrayados estén cargados.
         setJump((j) => (j.highlightId ? { ...j, n: j.n + 1 } : j));
       },
@@ -51,9 +53,32 @@ export function Reader({ id }: { id: Id }) {
     api.getHighlightLabels().then(setLabels, () => {}); // sin significados guardados se ven los de por defecto
   }, [id]);
 
+  const reloadNotes = useCallback(() => {
+    setNotesError("");
+    loadNotes(id).then(setNotes, (e: Error) => setNotesError(e.message));
+  }, [id]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- primera carga de las notas del documento
+  useEffect(reloadNotes, [reloadNotes]);
+
+  // ?page= y ?h= también con el lector ya abierto (una cita o un chip del mismo documento solo cambian la URL).
+  const searchKey = search.toString();
+  useEffect(() => {
+    const q = new URLSearchParams(searchKey);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- la URL manda el salto
+    setJump((j) => ({ page: Number(q.get("page")) || undefined, highlightId: q.get("h") ?? undefined, n: j.n + 1 }));
+  }, [searchKey]);
+
+  // El asistente (y el pomodoro) toman como alcance la materia del PDF abierto.
+  const subjectId = doc?.subject_id;
+  useEffect(() => {
+    if (!subjectId) return;
+    notifyPageOpen({ subject_id: subjectId, page_id: null });
+    return () => notifyPageOpen(null);
+  }, [subjectId]);
+
   const notesOf = useMemo(() => {
     const m = new Map<Id, Note[]>();
-    for (const n of notes) if (n.highlight_id) m.set(n.highlight_id, [...(m.get(n.highlight_id) ?? []), n]);
+    for (const n of notes ?? []) if (n.highlight_id) m.set(n.highlight_id, [...(m.get(n.highlight_id) ?? []), n]);
     return m;
   }, [notes]);
   const onNote = (h: Highlight) => (setPanel(true), setTab("highlights"), setSide({ kind: "note", h }));
@@ -91,6 +116,10 @@ export function Reader({ id }: { id: Id }) {
     run(async () => {
       await api.deleteHighlight(h.id);
       setHighlights((hs) => hs.filter((x) => x.id !== h.id));
+      // Sus notas van a la papelera con él (servidor): se quitan, y se cierra el panel que lo tenía abierto.
+      const gone = new Set([h.id, ...(notesOf.get(h.id) ?? []).map((n) => n.id)]);
+      setNotes((ns) => ns && ns.filter((n) => n.highlight_id !== h.id));
+      setSide((s) => (s && gone.has(s.kind === "note" ? s.h.id : s.source.id) ? null : s));
     });
   const zoom = (f: number) => setScale((s) => String(Math.min(4, Math.max(0.5, (Number(s) || 1) * f))));
   const go = (j: Omit<Jump, "n">) => setJump((x) => ({ ...j, n: x.n + 1 }));
@@ -163,13 +192,24 @@ export function Reader({ id }: { id: Id }) {
         {panel && (
           <aside id="lector-panel" aria-label="Panel del lector" className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-sheet p-3">
             <Legend labels={labels} onSave={(l) => run(async () => (setLabels(await api.putHighlightLabels(l)), true))} />
-            {side?.kind === "note" && (
+            {notesError && (
+              <p role="alert" className="rounded-control border border-focus-line bg-focus-bg px-3 py-2 text-xs text-focus-ink">
+                No se pudieron cargar las notas: {notesError}{" "}
+                <button type="button" onClick={reloadNotes} className="underline">
+                  Reintentar
+                </button>
+              </p>
+            )}
+            {side?.kind === "note" && !notes && !notesError && <p className="text-xs text-muted">Cargando notas…</p>}
+            {side?.kind === "note" && notes && (
               <NotePanel
                 key={side.h.id}
                 highlight={side.h}
                 notes={notesOf.get(side.h.id) ?? []}
-                onSaved={(n) => setNotes((ns) => [...ns.filter((x) => x.id !== n.id), n])}
-                onDeleted={(nid) => setNotes((ns) => ns.filter((x) => x.id !== nid))}
+                onCreated={(n) => setNotes((ns) => ns && [...ns, n])}
+                // Una edición nunca da de alta: si la nota ya se borró, su respuesta tardía se descarta.
+                onSaved={(n) => setNotes((ns) => ns && ns.map((x) => (x.id === n.id ? n : x)))}
+                onDeleted={(nid) => setNotes((ns) => ns && ns.filter((x) => x.id !== nid))}
                 onLink={(source) => setSide({ kind: "link", source })}
                 onClose={() => setSide(null)}
                 run={run}
@@ -223,7 +263,7 @@ export function Reader({ id }: { id: Id }) {
                             <button
                               key={n.id}
                               type="button"
-                              onClick={() => onNote(h)}
+                              onClick={() => (onNote(h), go({ highlightId: h.id }))}
                               className="ml-5 block w-[calc(100%-1.25rem)] rounded-control border-l-2 border-line px-2 py-1 text-left text-xs whitespace-pre-line text-ink-2 hover:bg-app focus-visible:outline-2 focus-visible:outline-accent"
                             >
                               <span className="sr-only">Nota: </span>
@@ -301,12 +341,12 @@ function Legend({ labels, onSave }: { labels: HighlightLabels; onSave: (l: Highl
   );
 }
 
-/** Notas de la materia (todas las páginas de la lista); el lector las agrupa por subrayado. */
-async function loadNotes(subjectId: Id) {
+/** Notas de los subrayados del documento (todas las páginas de la lista); el lector las agrupa por subrayado. */
+async function loadNotes(documentId: Id) {
   const out: Note[] = [];
   let cursor: string | undefined;
   do {
-    const r = await api.listNotes({ subject_id: subjectId }, cursor);
+    const r = await api.listNotes({ document_id: documentId }, cursor);
     out.push(...r.items);
     cursor = r.next_cursor ?? undefined;
   } while (cursor);
