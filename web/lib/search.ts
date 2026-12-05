@@ -33,11 +33,16 @@ export async function search(userId: string, q: Record<string, string | undefine
   const limit = q.limit === undefined ? LIMIT : Number(q.limit);
   if (!/^\d+$/.test(q.limit ?? "1") || limit < 1 || limit > MAX_LIMIT) throw invalid({ limit: `entero de 1 a ${MAX_LIMIT}` });
   const has = (t: EntityType) => types.includes(t);
-  // La última palabra también como prefijo («equil» → «equilibrio»), solo con letras y números.
-  const prefix = text.trim().split(/\s+/).at(-1)!.replace(/[^\p{L}\p{N}]/gu, "");
-  const tsq = sql`websearch_to_tsquery('spanish', ${text}) || websearch_to_tsquery('english', ${text}) || websearch_to_tsquery('simple', ${text})${
-    prefix ? sql` || to_tsquery('simple', ${prefix} || ':*')` : sql``
-  }`;
+  const words = text.trim().split(/\s+/);
+  const any = (s: string) => sql`(websearch_to_tsquery('spanish', ${s}) || websearch_to_tsquery('english', ${s}) || websearch_to_tsquery('simple', ${s}))`;
+  // La última palabra también como prefijo («equil» → «equilibrio»), junto con las anteriores (Y, no O), solo con letras y
+  // números, desde 3, y nunca si es una exclusión «-palabra» o hay comillas. Con 1 o 2 letras coincidiría con casi todo.
+  const last = words.at(-1)!;
+  const prefix = last.startsWith("-") || text.includes('"') ? "" : last.replace(/[^\p{L}\p{N}]/gu, "");
+  const tsq =
+    prefix.length >= 3 ? sql`${any(text)} || (${any(words.slice(0, -1).join(" "))} && to_tsquery('simple', ${prefix} || ':*'))` : any(text);
+  // Solo exclusiones («-fijos»): coincidiría con todo.
+  const positive = words.some((w) => !w.startsWith("-") && /[\p{L}\p{N}]/u.test(w));
   const inSubject = (col: string) => (subjectId ? sql`and ${sql.raw(col)} = ${subjectId}` : sql``);
   // Lo guardado como 'simple' (textos cortos sin idioma detectado) se compara además en español e inglés, para que
   // «estudiando» encuentre la nota «Estudio». shortcut: va calculado al vuelo y sin índice; agregar columnas generadas
@@ -50,6 +55,7 @@ export async function search(userId: string, q: Record<string, string | undefine
 
   return withUser(userId, async (tx) => {
     await assertSubject(tx, subjectId);
+    if (!positive) return { items: [] };
     const rows = (
       await tx.execute(sql`
         with q as (select ${tsq} as q),

@@ -64,3 +64,19 @@ Así, todos los cambios al árbol y a los enlaces de un mismo usuario se hacen u
 **Qué pasa:** desde la fase 5 el contenido de una página puede tener inline content `mention`. Una versión anterior del editor no registra ese tipo: si se vuelve a desplegar, BlockNote recibe un nodo que no conoce.
 
 **Qué hacer si hay que volver atrás:** desplegar una versión que siga registrando `mention` (aunque sea solo para mostrarla como texto), o convertir antes las menciones a texto en la base. No volver atrás solo la aplicación.
+
+## 8. La búsqueda no usa los índices GIN en páginas, notas y subrayados (anotado el 5 dic. 2026, revisión de la fase 5b)
+
+**Qué pasa:** `lib/search.ts` compara cada fila con `search @@ q`, o, si su idioma es `simple`, además con `to_tsvector('spanish' | 'english', texto)` calculado al vuelo. Esa segunda rama no tiene índice, así que Postgres recorre las tablas enteras (de todos los usuarios: `notes` y `highlights` no tienen índice por `user_id`) y RLS filtra fila a fila. `simple` no son solo las notas cortas: `franc` lo da a todo lo que no reconoce como español o inglés.
+
+**Por qué está así:** con un usuario y pocos datos responde al instante, y la alternativa pide una migración.
+
+**Qué hacer cuando crezca:** índices de expresión parciales `gin ((to_tsvector('spanish', x) || to_tsvector('english', x))) WHERE language = 'simple'` (escribiendo la condición con la misma expresión para que haya BitmapOr), o partir cada rama en una consulta indexada más otra solo para `simple`, e índices `(user_id) WHERE deleted_at IS NULL` en `notes` y `highlights`. Medir antes con `EXPLAIN ANALYZE` y datos reales.
+
+**Aceptado:** la consulta une los diccionarios con O, así que una palabra que es vacía en un idioma y no en otro («de» en inglés) no exige coincidir.
+
+## 9. Abrir otra vez el mismo resultado de un PDF no salta a su página (anotado el 5 dic. 2026, revisión de la fase 5b)
+
+**Qué pasa:** el lector salta solo cuando cambia la URL (así, al volver desde la caché de Next no pierde dónde ibas). Si abres «Libro, p. 12» desde la búsqueda, avanzas a la 30, vuelves y pulsas otra vez «p. 12», el lector sale de la caché con la misma URL y se queda en la 30.
+
+**Qué hacer:** distinguir «atrás» de un clic nuevo, por ejemplo reflejando la página actual en la URL (`?page=` con `history.replaceState` al desplazarse, sin disparar el salto), de modo que un clic a otra página siempre cambie la URL.

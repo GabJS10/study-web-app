@@ -3,8 +3,8 @@
 // Búsqueda (fase 5b): páginas, notas, subrayados y texto de los PDFs, en español e inglés (GET /search).
 // Busca 300 ms después de la última tecla; q y la materia quedan en la URL para que «atrás» vuelva aquí.
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Fragment, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api-client";
 import type { EntityType, SearchResult, Subject } from "@/lib/api-types";
 import { hrefFor } from "../references";
@@ -38,8 +38,16 @@ function Snippet({ text }: { text: string }) {
   );
 }
 
+/** q y la materia en la URL sin navegar: un router.replace tardío pisaría el clic en un resultado. Next lo refleja en
+ * useSearchParams. Solo si seguimos en la búsqueda. */
+function setUrl(q: string, materia: string) {
+  if (location.pathname !== "/app/buscar") return;
+  const qs = new URLSearchParams({ ...(q && { q }), ...(materia && { materia }) }).toString();
+  const url = `/app/buscar${qs ? `?${qs}` : ""}`;
+  if (location.pathname + location.search !== url) window.history.replaceState(null, "", url);
+}
+
 export function Buscar() {
-  const router = useRouter();
   const params = useSearchParams();
   const [q, setQ] = useState(() => params.get("q") ?? "");
   const [subjectId, setSubjectId] = useState(() => params.get("materia") ?? "");
@@ -49,8 +57,16 @@ export function Buscar() {
   const [loading, setLoading] = useState(false);
   const [retry, setRetry] = useState(0);
 
+  const input = useRef<HTMLInputElement>(null);
+  // Foco al abrir y también al volver desde la caché de Next (Activity repite los efectos; autoFocus no).
+  useEffect(() => input.current?.focus(), []);
+
   useEffect(() => {
-    api.listSubjects().then((r) => setSubjects(r.items), () => {}); // sin materias se busca en todas
+    api.listSubjects().then((r) => {
+      setSubjects(r.items);
+      // Una materia de la URL que ya no existe: el selector mostraría «Todas» pero se seguiría filtrando por ella.
+      setSubjectId((id) => (id && !r.items.some((x) => x.id === id) ? "" : id));
+    }, () => {}); // sin materias se busca en todas
   }, []);
 
   const text = q.trim();
@@ -59,11 +75,12 @@ export function Buscar() {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- campo vacío: no hay búsqueda
       setResults(null);
       setError("");
-      return;
+      const t = setTimeout(() => setUrl("", subjectId), DELAY_MS);
+      return () => clearTimeout(t);
     }
     let live = true; // solo la última búsqueda pinta: una respuesta vieja no pisa a la nueva
     const t = setTimeout(() => {
-      router.replace(`/app/buscar?${new URLSearchParams({ q: text, ...(subjectId && { materia: subjectId }) })}`, { scroll: false });
+      setUrl(text, subjectId);
       setLoading(true);
       api.search(text, subjectId ? { subject_id: subjectId } : {}).then(
         (r) => live && (setResults(r.items), setError("")),
@@ -74,7 +91,7 @@ export function Buscar() {
       live = false;
       clearTimeout(t);
     };
-  }, [text, subjectId, retry, router]);
+  }, [text, subjectId, retry]);
 
   return (
     <section aria-label="Búsqueda" className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6">
@@ -85,8 +102,8 @@ export function Buscar() {
         </label>
         <input
           id="buscar-q"
+          ref={input}
           type="search"
-          autoFocus
           value={q}
           maxLength={200}
           onChange={(e) => setQ(e.target.value)}
@@ -113,7 +130,7 @@ export function Buscar() {
             ? "Buscando…"
             : results && !error
               ? results.length
-                ? `${results.length} ${results.length === 1 ? "resultado" : "resultados"}`
+                ? `${results.length} ${results.length === 1 ? "resultado" : "resultados"} para «${text}»`
                 : `Sin resultados para «${text}».`
               : ""}
       </p>
@@ -121,7 +138,7 @@ export function Buscar() {
       {error && text && (
         <p role="alert" className="rounded-control border border-focus-line bg-focus-bg px-3 py-2 text-sm text-focus-ink">
           {error}{" "}
-          <button type="button" onClick={() => setRetry((n) => n + 1)} className="underline">
+          <button type="button" onClick={() => (setError(""), setRetry((n) => n + 1))} className="underline">
             Reintentar
           </button>
         </p>

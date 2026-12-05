@@ -44,14 +44,17 @@ export function Sidebar() {
   // Ctrl+K / ⌘K abre la búsqueda desde cualquier pantalla, salvo escribiendo en un campo o en el editor.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "k" || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      // `key` falta en el keydown del autocompletado de Chrome.
+      if (e.key?.toLowerCase() !== "k" || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
       if ((e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
       e.preventDefault();
-      router.push("/app/buscar");
+      // Ya en la búsqueda: solo el foco al campo (navegar perdería q de la URL).
+      if (pathname === "/app/buscar") document.getElementById("buscar-q")?.focus();
+      else router.push("/app/buscar");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [router]);
+  }, [router, pathname]);
 
   async function run(action: () => Promise<unknown>) {
     try {

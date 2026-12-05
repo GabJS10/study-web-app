@@ -162,4 +162,18 @@ describe("GET /search", () => {
       expect((await settle(search(u, { q }))).ok).toBe(true);
     expect((await buscar(u, { q: '"inventario' })).length).toBe(3);
   });
+
+  it("con varias palabras el prefijo no amplía la búsqueda; «-palabra» excluye y sola no trae nada; prefijo desde 3 letras (revisión)", async () => {
+    const u = await usuario();
+    const s = await materia(u);
+    const solo = await pagina(u, s, "Equilibrio");
+    const ambos = await pagina(u, s, "Costos y punto de equilibrio");
+    const fijos = await pagina(u, s, "Costos fijos");
+    expect(ids(await buscar(u, { q: "costos equil" }))).toEqual([ambos]);
+    expect(ids(await buscar(u, { q: "costos -fijos" }))).toEqual([ambos]);
+    expect(await buscar(u, { q: "-fijos" })).toEqual([]);
+    expect(ids(await buscar(u, { q: "equ" }))).toEqual(expect.arrayContaining([solo, ambos]));
+    expect(await buscar(u, { q: "eq" })).toEqual([]);
+    expect(ids(await buscar(u, { q: "fijos" }))).toEqual([fijos]);
+  });
 });

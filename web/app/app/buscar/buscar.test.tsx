@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Búsqueda (fase 5b): la API va simulada; se prueba la pantalla y el atajo Ctrl+K.
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SearchResult } from "@/lib/api-types";
 
@@ -9,11 +10,12 @@ const h = vi.hoisted(() => ({
   search: new URLSearchParams(),
   replace: vi.fn(),
   push: vi.fn(),
+  pathname: "/app",
 }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => h.search,
   useRouter: () => ({ replace: h.replace, push: h.push }),
-  usePathname: () => "/app",
+  usePathname: () => h.pathname,
 }));
 vi.mock("@/lib/api-client", () => ({ api: h.api, ApiRequestError: class extends Error {}, notifyPagesChanged: () => {}, PAGES_CHANGED: "x" }));
 vi.mock("../../sign-out-button", () => ({ SignOutButton: () => null }));
@@ -33,6 +35,8 @@ beforeEach(() => {
   h.search = new URLSearchParams();
   h.replace.mockReset();
   h.push.mockReset();
+  h.pathname = "/app";
+  window.history.replaceState(null, "", "/app/buscar");
   h.api.search.mockReset().mockResolvedValue({ items: R });
   h.api.listSubjects.mockResolvedValue({ items: [{ id: S, name: "Costos I" }] });
   h.api.listPages.mockResolvedValue({ items: [] });
@@ -57,7 +61,33 @@ describe("búsqueda", () => {
     await act(async () => vi.advanceTimersByTime(300));
     expect(h.api.search).toHaveBeenCalledTimes(1);
     expect(h.api.search).toHaveBeenCalledWith("costo", {});
-    expect(h.replace).toHaveBeenLastCalledWith("/app/buscar?q=costo", { scroll: false });
+    // Sin navegar (un router.replace tardío pisaría el clic en un resultado): solo se reescribe la URL.
+    expect(h.replace).not.toHaveBeenCalled();
+    expect(location.pathname + location.search).toBe("/app/buscar?q=costo");
+    // Vaciar el campo también limpia la URL; y si ya se salió de la búsqueda, la URL no se toca.
+    fireEvent.change(campo, { target: { value: "" } });
+    await act(async () => vi.advanceTimersByTime(300));
+    expect(location.pathname + location.search).toBe("/app/buscar");
+    fireEvent.change(campo, { target: { value: "otro" } });
+    window.history.replaceState(null, "", "/app/p/p1");
+    await act(async () => vi.advanceTimersByTime(300));
+    expect(location.pathname).toBe("/app/p/p1");
+  });
+
+  it("al volver desde la caché el campo recibe el foco; una materia que ya no existe se descarta (revisión)", async () => {
+    h.search = new URLSearchParams("q=costo&materia=0193f0aa-0000-7000-8000-0000000000ff");
+    const ui = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <Buscar />
+      </Activity>
+    );
+    const { rerender } = render(ui("visible"));
+    await screen.findByText("4 resultados para «costo»");
+    expect(h.api.search).toHaveBeenLastCalledWith("costo", {});
+    (document.activeElement as HTMLElement | null)?.blur();
+    rerender(ui("hidden"));
+    rerender(ui("visible"));
+    expect(document.activeElement).toBe(screen.getByLabelText("Buscar"));
   });
 
   it("al volver restaura q y la materia de la URL y busca", async () => {
@@ -72,7 +102,7 @@ describe("búsqueda", () => {
   it("agrupa por tipo, cada resultado lleva a su lugar y las marcas son <mark> (nunca HTML)", async () => {
     h.search = new URLSearchParams("q=costo");
     render(<Buscar />);
-    await screen.findByText("4 resultados");
+    await screen.findByText("4 resultados para «costo»");
     const grupo = (n: string) => screen.getByRole("region", { name: n });
     expect(within(grupo("Páginas")).getByRole("link").getAttribute("href")).toBe("/app/p/p1");
     expect(within(grupo("Notas")).getByRole("link").getAttribute("href")).toBe("/app/go/note/n1");
@@ -94,7 +124,8 @@ describe("búsqueda", () => {
     fireEvent.change(screen.getByLabelText("Materia"), { target: { value: S } });
     await screen.findByText("Sin conexión.", {}, { timeout: 2000 });
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
-    await screen.findByText("4 resultados", {}, { timeout: 2000 });
+    expect(screen.queryByText("Sin conexión.")).toBeNull(); // el clic se nota en el acto
+    await screen.findByText("4 resultados para «nada»", {}, { timeout: 2000 });
   });
 });
 
@@ -118,5 +149,18 @@ describe("Ctrl+K", () => {
     expect(h.push).not.toHaveBeenCalled();
     editor.remove();
     input.remove();
+  });
+
+  it("en la búsqueda solo lleva el foco al campo; una tecla sin `key` (autocompletado de Chrome) no rompe (revisión)", () => {
+    h.pathname = "/app/buscar";
+    render(<Sidebar />);
+    const campo = document.createElement("input");
+    campo.id = "buscar-q";
+    document.body.append(campo);
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    expect(h.push).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(campo);
+    campo.remove();
+    expect(() => window.dispatchEvent(new Event("keydown"))).not.toThrow();
   });
 });

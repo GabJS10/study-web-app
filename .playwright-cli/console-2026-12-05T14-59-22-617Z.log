@@ -1,0 +1,569 @@
+[    1236ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[    1371ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[   45061ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[   45964ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://localhost:3000/api/v1/subjects:0
+[   45968ms] [LOG] [Fast Refresh] done in 1004ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[   77865ms] [ERROR] Failed to load resource: the server responded with a status of 400 (Bad Request) @ http://localhost:3000/api/v1/pages:0
+[   82945ms] [ERROR] Failed to load resource: the server responded with a status of 400 (Bad Request) @ http://localhost:3000/api/v1/pages:0
+[   96893ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[   96928ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[   97152ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[   97178ms] [LOG] [Fast Refresh] done in 143ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[   99156ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  100285ms] [LOG] [Fast Refresh] done in 1230ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  126564ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  126596ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  130478ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  131107ms] [LOG] [Fast Refresh] done in 728ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  157878ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:3000/_s3/study-files/pdfs/qWVuBFPGqu9ZliOBo7FYnPkbtlFSxAqy/01a24402-f18d-74ec-8859-1a0a04eee324.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Credential=EMULATOR5F638A454BB6%2F20261205%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261205T150200Z&X-Amz-Expires=900&X-Amz-Signature=7d438f9a8b2e60f8114f6f793223aa5579e58adb35f5f51968b83aa6b87f2bcd&X-Amz-SignedHeaders=host&x-amz-checksum-mode=ENABLED&x-id=GetObject:0
+[  157947ms] ResponseException
+[  215552ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  215612ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  215975ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  216003ms] [LOG] [Fast Refresh] done in 131ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  229913ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  229942ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  251534ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  251587ms] [LOG] [Fast Refresh] done in 61ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  251686ms] [LOG] [Fast Refresh] done in 61ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  256368ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  256419ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  266175ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  266213ms] [LOG] [Fast Refresh] done in 16ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  266311ms] [LOG] [Fast Refresh] done in 16ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  266383ms] [LOG] [Fast Refresh] done in 16ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  266668ms] [LOG] [Fast Refresh] done in 16ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  266792ms] [LOG] [Fast Refresh] done in 16ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  278626ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  278667ms] [LOG] [Fast Refresh] done in 8ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  283193ms] [LOG] [Fast Refresh] done in 8ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  283527ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  283570ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  285080ms] [LOG] JUMPDBG {"page":10,"n":0} 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  285085ms] [LOG] JUMPDBG {"page":10,"n":0} 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  285185ms] [LOG] JUMPDBG {"page":10,"n":0} 176 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  285197ms] [LOG] JUMPDBG {"page":10,"n":0} 176 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  285255ms] [LOG] JUMPDBG {"page":10,"n":0} 176 1001 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  285353ms] [LOG] JUMPDBG {"page":10,"n":0} 176 0 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  285391ms] [LOG] JUMPDBG {"page":10,"n":0} 176 1001 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  285451ms] [LOG] JUMPDBG {"page":10,"n":0} 176 0 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  285495ms] [LOG] JUMPDBG {"page":10,"n":0} 176 1001 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  285564ms] [LOG] JUMPDBG {"page":10,"n":0} 176 0 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  285612ms] [LOG] JUMPDBG {"page":10,"n":0} 176 1001 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  285686ms] [LOG] JUMPDBG {"page":10,"n":0} 176 0 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  285691ms] [LOG] JUMPDBG {"page":10,"n":0} 176 0 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  285745ms] [LOG] JUMPDBG {"page":10,"n":0} 176 1001 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  305691ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  305729ms] [LOG] [Fast Refresh] done in 23ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  305797ms] [LOG] [Fast Refresh] done in 23ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  305867ms] [LOG] [Fast Refresh] done in 23ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  306388ms] [LOG] JUMPDBG {"page":10,"n":2} 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  306390ms] [LOG] JUMPDBG {"page":10,"n":2} 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  306463ms] [LOG] JUMPDBG {"page":10,"n":2} 176 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  306468ms] [LOG] JUMPDBG {"page":10,"n":2} 176 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  306510ms] [LOG] JUMPDBG {"page":10,"n":2} 176 1001 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  306606ms] [LOG] JUMPDBG {"page":10,"n":2} 176 0 2 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  306641ms] [LOG] JUMPDBG {"page":10,"n":2} 176 1001 2 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  306719ms] [LOG] JUMPDBG {"page":10,"n":2} 176 0 2 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  306750ms] [LOG] JUMPDBG {"page":10,"n":2} 176 1001 2 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  306811ms] [LOG] JUMPDBG {"page":10,"n":2} 176 0 2 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  306835ms] [LOG] JUMPDBG {"page":10,"n":2} 176 1001 2 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  306895ms] [LOG] JUMPDBG {"page":10,"n":2} 176 1001 2 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  310507ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  310544ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  312048ms] [LOG] JUMPDBG {"page":10,"n":2} 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  312051ms] [LOG] JUMPDBG {"page":10,"n":2} 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  312153ms] [LOG] JUMPDBG {"page":10,"n":2} 176 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  312166ms] [LOG] JUMPDBG {"page":10,"n":2} 176 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  312238ms] [LOG] JUMPDBG {"page":10,"n":2} 176 1001 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  312342ms] [LOG] JUMPDBG {"page":10,"n":2} 176 0 2 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  312374ms] [LOG] JUMPDBG {"page":10,"n":2} 176 1001 2 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  312423ms] [LOG] JUMPDBG {"page":10,"n":2} 176 1001 2 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  320227ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  320342ms] [LOG] [Fast Refresh] done in 11ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  320664ms] [LOG] [Fast Refresh] done in 11ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  320806ms] [LOG] [Fast Refresh] done in 11ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  320813ms] [LOG] JUMPDBG {"page":10,"n":0} 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  320815ms] [LOG] JUMPDBG {"page":10,"n":0} 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  320868ms] [LOG] JUMPDBG {"page":10,"n":0} 176 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  320870ms] [LOG] JUMPDBG {"page":10,"n":0} 176 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  320968ms] [LOG] JUMPDBG {"page":10,"n":0} 176 1001 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  321057ms] [LOG] JUMPDBG {"page":10,"n":0} 176 0 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  321082ms] [LOG] JUMPDBG {"page":10,"n":0} 176 1001 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  321175ms] [LOG] JUMPDBG {"page":10,"n":0} 176 0 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  321180ms] [LOG] JUMPDBG {"page":10,"n":0} 176 0 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  321222ms] [LOG] JUMPDBG {"page":10,"n":0} 176 1001 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  321316ms] [LOG] JUMPDBG {"page":10,"n":0} 176 0 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  321321ms] [LOG] JUMPDBG {"page":10,"n":0} 176 0 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  321381ms] [LOG] JUMPDBG {"page":10,"n":0} 176 1001 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  335468ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  335497ms] [LOG] [Fast Refresh] done in 7ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  340057ms] [LOG] [Fast Refresh] done in 7ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  340432ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  340476ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  349921ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  349952ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  363122ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  363157ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  371584ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  371619ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  380096ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  380132ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  388582ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  388616ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  403184ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  403218ms] [LOG] [Fast Refresh] done in 8ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  407771ms] [LOG] [Fast Refresh] done in 8ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  408091ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  408132ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  409482ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  409490ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  409827ms] [LOG] DBG layout 200 0 48367 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  409841ms] [LOG] DBG layout 200 0 48367 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  409904ms] [LOG] DBG layout 969 0 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  409930ms] [LOG] DBG jump 0 11446 969 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  409942ms] [LOG] DBG scroll 11430 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  410052ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  410163ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  410274ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  410378ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  416602ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  416633ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  417972ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  417983ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  418328ms] [LOG] DBG layout 200 0 48367 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  418343ms] [LOG] DBG layout 200 0 48367 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  418388ms] [LOG] DBG layout 969 0 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  418398ms] [LOG] DBG jump 0 11446 969 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  418402ms] [LOG] DBG scroll 11430 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  418503ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  418624ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  418730ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  425098ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  425141ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  426428ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  426432ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  426765ms] [LOG] DBG layout 200 0 48367 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  426775ms] [LOG] DBG layout 200 0 48367 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  426823ms] [LOG] DBG layout 969 0 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  426834ms] [LOG] DBG jump 0 11446 969 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  426841ms] [LOG] DBG scroll 11430 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  426939ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  427039ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  439331ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  439368ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  440621ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  440634ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  441009ms] [LOG] DBG layout 984 0 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  441022ms] [LOG] DBG jump 0 11621 984 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  441028ms] [LOG] DBG layout 984 0 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  441036ms] [LOG] DBG scroll 0 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  441079ms] [LOG] DBG layout 969 0 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  441191ms] [LOG] DBG layout 969 0 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  447317ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  447367ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  448485ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  448492ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  448826ms] [LOG] DBG layout 984 0 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  448838ms] [LOG] DBG jump 0 11621 984 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  448843ms] [LOG] DBG layout 984 0 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  448850ms] [LOG] DBG scroll 0 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  448901ms] [LOG] DBG layout 969 0 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  449013ms] [LOG] DBG layout 969 0 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  455330ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  455383ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  456614ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  456620ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  456967ms] [LOG] DBG layout 984 0 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  456980ms] [LOG] DBG jump 0 11621 984 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  456983ms] [LOG] DBG layout 984 0 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  456991ms] [LOG] DBG scroll 0 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  457034ms] [LOG] DBG layout 969 0 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  457137ms] [LOG] DBG layout 969 0 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  463334ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  463371ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  464571ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  464575ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  464917ms] [LOG] DBG layout 200 0 48367 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  464940ms] [LOG] DBG layout 200 0 48367 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  464986ms] [LOG] DBG layout 969 0 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  464994ms] [LOG] DBG jump 0 11446 969 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  465000ms] [LOG] DBG scroll 11430 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  465090ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  465188ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  465290ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  471288ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  471328ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  472461ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  472470ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  472827ms] [LOG] DBG layout 200 0 48367 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  472837ms] [LOG] DBG layout 200 0 48367 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  472887ms] [LOG] DBG layout 969 0 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  472898ms] [LOG] DBG jump 0 11446 969 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  472903ms] [LOG] DBG scroll 11430 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  472990ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  473097ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  473219ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  494089ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  494117ms] [LOG] [Fast Refresh] done in 7ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  504664ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  504695ms] [LOG] [Fast Refresh] done in 7ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  515247ms] [LOG] [Fast Refresh] done in 7ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  515546ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  515578ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  523049ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  523083ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  530511ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  530546ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  538017ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  538051ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  545522ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  545580ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  553065ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  553098ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  568725ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  568776ms] [LOG] [Fast Refresh] done in 12ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  573249ms] [LOG] [Fast Refresh] done in 12ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  573508ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  573549ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  574952ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  574965ms] [LOG] DBG jumpfx 0 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  574968ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  574972ms] [LOG] DBG jumpfx 0 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  575019ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  575339ms] [LOG] DBG layout 200 0 48367 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  575341ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  575356ms] [LOG] DBG jumpfx 0 176 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  575361ms] [LOG] DBG layout 200 0 48367 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  575365ms] [LOG] DBG jumpfx 0 176 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  575375ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  575413ms] [LOG] DBG layout 969 0 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  575421ms] [LOG] DBG jumpfx 0 176 1001 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  575427ms] [LOG] DBG scroll 11430 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  575473ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  575529ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  575538ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  575575ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  575609ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  575612ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  575670ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  575711ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  575713ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  581026ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  581058ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582199ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582207ms] [LOG] DBG jumpfx 0 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582209ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582211ms] [LOG] DBG jumpfx 0 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582240ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582545ms] [LOG] DBG layout 200 0 48367 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582548ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582557ms] [LOG] DBG jumpfx 0 176 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582562ms] [LOG] DBG layout 200 0 48367 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582565ms] [LOG] DBG jumpfx 0 176 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582571ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582612ms] [LOG] DBG layout 969 0 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582623ms] [LOG] DBG jumpfx 0 176 1001 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582632ms] [LOG] DBG scroll 11430 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582682ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582744ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582748ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582820ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582869ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582877ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582934ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582988ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  582991ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  588669ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  588724ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  590425ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  590435ms] [LOG] DBG jumpfx 0 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  590438ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  590441ms] [LOG] DBG jumpfx 0 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  590445ms] [LOG] DBG ro 1016 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  590491ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  590801ms] [LOG] DBG layout 984 0 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  590804ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  590819ms] [LOG] DBG jumpfx 0 176 1016 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  590827ms] [LOG] DBG layout 984 0.05113776571368139 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  590832ms] [LOG] DBG jumpfx 0 176 1016 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  590838ms] [LOG] DBG scroll 11605 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  590845ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  590979ms] [LOG] DBG layout 969 0.05113776571368139 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  590982ms] [LOG] DBG scroll 11430 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  591038ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  591119ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  591125ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  591188ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  591251ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  591261ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  591309ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  591342ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  591346ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  596178ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  596205ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  597489ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  597494ms] [LOG] DBG jumpfx 0 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  597498ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  597500ms] [LOG] DBG jumpfx 0 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  597541ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  597846ms] [LOG] DBG layout 200 0 48367 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  597849ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  597857ms] [LOG] DBG jumpfx 0 176 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  597861ms] [LOG] DBG layout 200 0 48367 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  597868ms] [LOG] DBG jumpfx 0 176 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  597881ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  597916ms] [LOG] DBG layout 969 0 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  597926ms] [LOG] DBG jumpfx 0 176 1001 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  597937ms] [LOG] DBG scroll 11430 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  597991ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  598053ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  598056ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  598103ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  598162ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  598166ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  598240ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  598277ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  598280ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  603671ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  603701ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  604884ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  604889ms] [LOG] DBG jumpfx 0 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  604892ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  604894ms] [LOG] DBG jumpfx 0 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  604899ms] [LOG] DBG ro 1016 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  604930ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  605240ms] [LOG] DBG layout 984 0 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  605244ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  605256ms] [LOG] DBG jumpfx 0 176 1016 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  605264ms] [LOG] DBG layout 984 0.05113776571368139 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  605267ms] [LOG] DBG jumpfx 0 176 1016 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  605273ms] [LOG] DBG scroll 11605 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  605278ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  605340ms] [LOG] DBG layout 969 0.05113776571368139 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  605344ms] [LOG] DBG scroll 11430 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  605410ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  605500ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  605504ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  605555ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  605604ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  605607ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  605671ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  605756ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  605762ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  611122ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  611155ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  612470ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  612478ms] [LOG] DBG jumpfx 0 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  612482ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  612483ms] [LOG] DBG jumpfx 0 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  612525ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  612829ms] [LOG] DBG layout 200 0 48367 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  612832ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  612844ms] [LOG] DBG jumpfx 0 176 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  612849ms] [LOG] DBG layout 200 0 48367 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  612853ms] [LOG] DBG jumpfx 0 176 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  612858ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  612898ms] [LOG] DBG layout 969 0 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  612908ms] [LOG] DBG jumpfx 0 176 1001 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  612913ms] [LOG] DBG scroll 11430 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  612957ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  612992ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  612998ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  613045ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  613094ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  613100ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  613196ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  613238ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  613244ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  613303ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  613340ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  613342ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  618601ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  618634ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  619764ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  619770ms] [LOG] DBG jumpfx 0 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  619773ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  619776ms] [LOG] DBG jumpfx 0 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  619780ms] [LOG] DBG ro 1016 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  619817ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  620120ms] [LOG] DBG layout 984 0 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  620122ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  620129ms] [LOG] DBG jumpfx 0 176 1016 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  620134ms] [LOG] DBG layout 984 0.05113776571368139 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  620137ms] [LOG] DBG jumpfx 0 176 1016 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  620142ms] [LOG] DBG scroll 11605 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  620149ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  620219ms] [LOG] DBG layout 969 0.05113776571368139 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  620225ms] [LOG] DBG scroll 11430 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  620290ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  620369ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  620375ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  620426ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  620485ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  620490ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  620582ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  620633ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  620639ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  626262ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  626297ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  627438ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  627445ms] [LOG] DBG jumpfx 0 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  627447ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  627449ms] [LOG] DBG jumpfx 0 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  627453ms] [LOG] DBG ro 1016 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  627483ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  627786ms] [LOG] DBG layout 984 0 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  627789ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  627795ms] [LOG] DBG jumpfx 0 176 1016 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  627800ms] [LOG] DBG layout 984 0.05113776571368139 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  627803ms] [LOG] DBG jumpfx 0 176 1016 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  627807ms] [LOG] DBG scroll 11605 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  627812ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  627861ms] [LOG] DBG layout 969 0.05113776571368139 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  627865ms] [LOG] DBG scroll 11430 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  627905ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  627969ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  627972ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  628017ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  628068ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  628071ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  628123ms] [LOG] DBG ro 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  628167ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  628178ms] [LOG] DBG ro 1001 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  640198ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  640230ms] [LOG] [Fast Refresh] done in 10ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  644768ms] [LOG] [Fast Refresh] done in 10ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  645060ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  645101ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  654639ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  654671ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  664169ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  664210ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  673703ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  673730ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  683175ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  683219ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  692731ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  692768ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  702230ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  702280ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  719525ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  719564ms] [LOG] [Fast Refresh] done in 13ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  721113ms] [LOG] [Fast Refresh] done in 13ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  721416ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  721447ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  722206ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  722213ms] [LOG] [Fast Refresh] done in 107ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  722714ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  722722ms] [LOG] DBG jumpfx 0 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  722724ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  722726ms] [LOG] DBG jumpfx 0 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  723066ms] [LOG] DBG layout 984 0 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  723074ms] [LOG] DBG jumpfx 0 176 1016 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  723080ms] [LOG] DBG layout 984 0.05113776571368139 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  723085ms] [LOG] DBG jumpfx 0 176 1016 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  723090ms] [LOG] DBG scroll 11605 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  723135ms] [LOG] DBG layout 969 0.05113776571368139 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  723139ms] [LOG] DBG scroll 11430 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  723258ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  723357ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  730890ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  730927ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  732163ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  732176ms] [LOG] DBG jumpfx 0 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  732182ms] [LOG] DBG layout 200 0 718 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  732188ms] [LOG] DBG jumpfx 0 0 0 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  732567ms] [LOG] DBG layout 984 0 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  732577ms] [LOG] DBG jumpfx 0 176 1016 -1 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  732584ms] [LOG] DBG layout 984 0.05113776571368139 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  732588ms] [LOG] DBG jumpfx 0 176 1016 0 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  732596ms] [LOG] DBG scroll 11605 226936 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  732690ms] [LOG] DBG layout 969 0.05113776571368139 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  732698ms] [LOG] DBG scroll 11430 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  732847ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  732967ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  733060ms] [LOG] DBG layout 969 0.05113636363636364 223520 @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  745509ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  745536ms] [LOG] [Fast Refresh] done in 8ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  750105ms] [LOG] [Fast Refresh] done in 8ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  750393ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  750428ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  766878ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  766914ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  775472ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  775504ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  784013ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  784077ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  792621ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  792656ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  801142ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  801180ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  809605ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  809644ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  818053ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  818091ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  826509ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  826545ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  842226ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  842259ms] [LOG] [Fast Refresh] done in 9ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  846830ms] [LOG] [Fast Refresh] done in 9ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  847149ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  847191ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  863687ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  863717ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  880084ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  880133ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  888586ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  888624ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  907764ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  907818ms] [LOG] [Fast Refresh] done in 12ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  907821ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  907857ms] [LOG] [Fast Refresh] done in 5ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  923764ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  923791ms] [LOG] [Fast Refresh] done in 7ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  928334ms] [LOG] [Fast Refresh] done in 7ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  928753ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  928792ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  945847ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  945928ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  946255ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  946264ms] [LOG] [Fast Refresh] done in 112ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  953457ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  953509ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  961024ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  961081ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  968539ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  968569ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  976074ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  976098ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  983684ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  983721ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  991439ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  991511ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  998962ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[  998990ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[ 1006509ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[ 1006567ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[ 1014131ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[ 1014199ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[ 1034919ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[ 1035043ms] [LOG] [Fast Refresh] done in 224ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[ 1094101ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[ 1094147ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[ 1094356ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[ 1094394ms] [LOG] [Fast Refresh] done in 138ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[ 1097605ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[ 1097689ms] [LOG] [Fast Refresh] done in 184ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[ 1121885ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[ 1121985ms] [LOG] [Fast Refresh] done in 199ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[ 1487597ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[ 1487683ms] [ERROR] The final argument passed to %s changed size between renders. The order and size of this array must remain constant.
+
+Previous: %s
+Incoming: %s useEffect [[object Object]] [[object Object], /app/buscar] @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:1036
+[ 1487739ms] [LOG] [Fast Refresh] done in 158ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[ 1488118ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[ 1488378ms] [LOG] [Fast Refresh] done in 361ms @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[ 1532127ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
+[ 1532182ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/16ab_next_dist_0atsa035eiegd._.js:760
