@@ -48,19 +48,32 @@ Las pruebas que, según 00.1, ya se hicieron (versión 1→2, búsqueda en espa�
 
 ```mermaid
 flowchart LR
-  Dev["make dev"] --> Compose["docker compose"]
-  Compose --> PG[("Postgres 17 + pgvector<br/>puerto 5433, RLS")]
-  Compose --> Redis[("Redis")]
-  Compose --> Emu["AWS Emulator, HTTPS 9297<br/>S3 + SQS pdf-jobs"]
-  Emu -->|"3 intentos fallidos"| DLQ["pdf-jobs-dlq"]
-  Nav["Navegador"] -->|"registro e inicio de sesión"| Web["Next.js /web<br/>Better Auth + Drizzle"]
-  Web -->|"withUser(): app.user_id por transacción"| PG
-  Web -->|"enlace firmado PUT"| Nav
-  Nav -->|"PUT directo: CORS y certificado"| Emu
-  Web -->|"GET firmado y enviar() a la cola"| Emu
-  Worker["Worker Python /worker"] -->|"ReceiveMessage: valida, registra y borra"| Emu
-  Seed["make seed y make smoke"] --> Emu
+  Dev["make dev"] -->|"1. levanta"| Compose["docker compose"]
+  Compose -->|"2"| PG[("Postgres 17 + pgvector<br/>puerto 5433, RLS")]
+  Compose -->|"2"| Redis[("Redis")]
+  Compose -->|"2"| Emu["AWS Emulator, HTTPS 9297<br/>S3 + SQS pdf-jobs"]
+  Seed["make seed"] -->|"3. bucket con CORS, pdf-jobs y DLQ"| Emu
+  Nav["Navegador"] -->|"4. registro e inicio de sesión"| Web["Next.js /web<br/>Better Auth + Drizzle"]
+  Web -->|"5. withUser(): app.user_id por transacción"| PG
+  Web -->|"6. enlace firmado PUT"| Nav
+  Nav -->|"7. PUT directo: CORS y certificado"| Emu
+  Web -->|"8. GET firmado y enviar() a la cola"| Emu
+  Worker["Worker Python /worker"] -->|"9. ReceiveMessage: valida, registra y borra"| Emu
+  Emu -->|"10. tras 3 intentos fallidos"| DLQ["pdf-jobs-dlq"]
 ```
+
+**Paso a paso** (los números son los de las flechas):
+
+1. `make dev` levanta los servicios con `docker compose`.
+2. Quedan arriba Postgres (con pgvector y RLS, en el puerto 5433), Redis y el AWS Emulator con S3 y SQS.
+3. `make seed` crea en el emulador el bucket con CORS, la cola `pdf-jobs` y su cola de fallidos (DLQ).
+4. El navegador se registra e inicia sesión en la web con Better Auth.
+5. Cada consulta de la web a Postgres pasa por `withUser()`, que fija el usuario de la transacción para que RLS filtre sus filas.
+6. Para subir un archivo, la web firma un enlace PUT y se lo da al navegador.
+7. El navegador sube el archivo directo al emulador. Por eso hacen falta CORS en el bucket y confiar en el certificado del emulador.
+8. La web lee el archivo con un enlace GET firmado y deja un mensaje en la cola con `enviar()` (es lo que prueba `make smoke`).
+9. El worker recibe el mensaje; si es válido, lo registra y lo borra.
+10. Si el mensaje es inválido, el worker no lo borra, y tras 3 intentos pasa a la DLQ.
 
 ## Qué voy a construir
 

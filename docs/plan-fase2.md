@@ -27,10 +27,21 @@ flowchart LR
     Tab["Tablero por estado"]
     Panel["Panel lateral de edición"]
   end
-  Agenda -->|"/tasks y /readings<br/>crear, editar, mover y papelera"| API["/api/v1"]
-  API --> Lib["lib/tasks.ts y readings.ts"]
-  Lib -->|"withUser + RLS"| PG[("Postgres, migración 0003_agenda<br/>tasks (tarea o examen) y readings")]
+  Agenda -->|"1. GET /tasks y /readings"| API["/api/v1"]
+  Panel -->|"2. crear y editar"| API
+  Cal -->|"3. arrastrar a otro día"| API
+  Tab -->|"3. arrastrar entre columnas"| API
+  API -->|"4"| Lib["lib/tasks.ts y readings.ts"]
+  Lib -->|"5. withUser + RLS"| PG[("Postgres, migración 0003_agenda<br/>tasks (tarea o examen) y readings")]
 ```
+
+**Paso a paso** (los números son los de las flechas):
+
+1. La agenda carga las tareas, los exámenes y las lecturas, y los muestra en tabla, calendario o tablero.
+2. El panel lateral crea o edita un elemento sin cambiar de página.
+3. Arrastrar en el calendario cambia la fecha; arrastrar en el tablero cambia el estado o el orden.
+4. La API valida y llama a los servicios de `web/lib`.
+5. Los servicios escriben en Postgres con RLS.
 
 ## Alcance
 

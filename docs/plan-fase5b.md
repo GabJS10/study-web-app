@@ -32,18 +32,26 @@ Fuentes en Notion:
 
 ```mermaid
 flowchart LR
-  K["Ctrl+K o «Buscar»"] --> UI["/app/buscar<br/>espera 300 ms, q en la URL"]
-  UI -->|"GET /search?q=&subject_id="| S["lib/search.ts<br/>español, inglés y simple + prefijo"]
-  S -->|"una consulta sin lo borrado;<br/>RLS: solo lo del usuario"| PG
+  K["Ctrl+K o «Buscar»"] -->|"1"| UI["/app/buscar<br/>espera 300 ms, q en la URL"]
+  UI -->|"2. GET /search?q=&subject_id="| S["lib/search.ts<br/>español, inglés y simple + prefijo"]
+  S -->|"3. una consulta sin lo borrado;<br/>RLS: solo lo del usuario"| PG
   subgraph PG["Postgres: columnas search con índice GIN"]
     P["pages"]
     N["notes de subrayados"]
     H["highlights"]
     C["chunks: el mejor fragmento<br/>de cada página del libro"]
   end
-  S -->|"resultados con el fragmento marcado"| UI
-  UI -->|"abre en su lugar"| Go["/app/p/{id}, /app/go/{tipo}/{id}<br/>o /app/d/{doc}?page=N"]
+  S -->|"4. resultados con el fragmento marcado"| UI
+  UI -->|"5. abre en su lugar"| Go["/app/p/{id}, /app/go/{tipo}/{id}<br/>o /app/d/{doc}?page=N"]
 ```
+
+**Paso a paso** (los números son los de las flechas):
+
+1. `Ctrl+K` o el enlace «Buscar» abren `/app/buscar`. Mientras escribes, la pantalla espera 300 ms sin teclear y deja la búsqueda en la URL.
+2. La pantalla llama a `GET /search`, opcionalmente limitada a una materia.
+3. `lib/search.ts` arma la consulta en español, inglés y `simple`, con la última palabra como prefijo, y busca en una sola consulta en páginas, notas, subrayados y fragmentos de PDFs. Deja fuera lo borrado, y RLS deja solo lo del usuario.
+4. Vuelven los mejores resultados, con las palabras encontradas marcadas, y se muestran agrupados por tipo.
+5. Cada resultado abre su lugar: la página, el lector en el subrayado o el lector en la página del PDF.
 
 ## Alcance
 

@@ -42,17 +42,28 @@ flowchart LR
     Editor["Editor de páginas<br/>menciones @"]
     Refs["Panel «Referencias»"]
   end
-  Lector -->|"PDF por enlace firmado (302)"| S3[("S3")]
-  Lector -->|"subrayados (posición 0..1), notas y «Enlazar a página»"| API["/api/v1"]
-  Editor -->|"PATCH /pages/{id} y GET /mentions/search"| API
-  Refs -->|"GET /backlinks"| API
-  API --> Sync["syncLinks: el contenido de la página<br/>rehace sus enlaces"]
-  API --> Trash["Papelera: los enlaces que llegan<br/>quedan rotos"]
-  API -->|"subrayados, notas y enlaces"| PG
-  Sync --> PG[("Postgres<br/>highlights, notes, links, highlight_labels")]
-  Trash --> PG
-  PG --> RAG["RAG: más peso a lo subrayado<br/>y a lo que menciona la página"]
+  Lector -->|"1. PDF por enlace firmado (302)"| S3[("S3")]
+  Lector -->|"2. subrayados (posición 0..1), notas y «Enlazar a página»"| API["/api/v1"]
+  API -->|"3. subrayados, notas y enlaces"| PG
+  Editor -->|"4. GET /mentions/search y PATCH /pages/{id}"| API
+  API -->|"5"| Sync["syncLinks: el contenido de la página<br/>rehace sus enlaces"]
+  Sync -->|"5"| PG
+  Refs -->|"6. GET /backlinks"| API
+  API -->|"7"| Trash["Papelera: los enlaces que llegan<br/>quedan rotos"]
+  Trash -->|"7"| PG[("Postgres<br/>highlights, notes, links, highlight_labels")]
+  PG -->|"8"| RAG["RAG: más peso a lo subrayado<br/>y a lo que menciona la página"]
 ```
+
+**Paso a paso** (los números son los de las flechas):
+
+1. El lector abre el PDF con un enlace firmado y dibuja solo las páginas visibles y las cercanas.
+2. Al seleccionar texto se crea un subrayado, con su posición relativa a la página; desde él se crean notas y enlaces a páginas.
+3. La API los guarda en Postgres.
+4. En el editor, `@` busca páginas, notas y subrayados, y al guardar la página se manda su contenido con las menciones.
+5. En el mismo guardado, `syncLinks` rehace los enlaces de esa página a partir de sus menciones.
+6. El panel «Referencias» muestra quién enlaza a lo que estás viendo.
+7. Al mandar algo a la papelera, los enlaces que llegan a él quedan marcados como rotos.
+8. El asistente da más peso a los fragmentos subrayados y a lo que menciona la página abierta.
 
 ## Alcance
 

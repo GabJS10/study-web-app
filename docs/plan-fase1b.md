@@ -11,17 +11,33 @@ La fase 1 está cerrada y revisada: editor, páginas, imágenes y los 16 fallos 
 ```mermaid
 flowchart LR
   subgraph Nav["Navegador"]
-    Pill["Pastilla del pomodoro y su panel"] --> Timer["lib/pomodoro.ts<br/>fase y hora de fin"]
-    Timer -->|"sesión terminada"| Pill
-    Pill --> LS[("localStorage")]
-    Pill --> Audio["lib/audio.ts con Web Audio<br/>ruidos generados y grabaciones en bucle"]
+    Pill["Pastilla del pomodoro y su panel"]
+    Timer["lib/pomodoro.ts<br/>fase y hora de fin"]
+    LS[("localStorage")]
+    Audio["lib/audio.ts con Web Audio<br/>ruidos generados y grabaciones en bucle"]
   end
-  Audio -->|"lluvia, cafetería y bosque (.m4a)"| Pub["web/public/sounds"]
-  Pill -->|"GET y PUT /focus/settings, GET /sounds"| API["/api/v1"]
-  Pill -->|"POST /focus-sessions<br/>con la materia y la página abiertas"| API
-  Pill -->|"GET /focus-sessions/stats"| API
-  API --> PG[("Postgres<br/>focus_settings, focus_sessions, sounds")]
+  Pill -->|"1. GET /focus/settings y /sounds"| API["/api/v1"]
+  Pill -->|"2. Iniciar"| Timer
+  Pill -->|"3. guarda el estado"| LS
+  Pill -->|"4. suena la mezcla"| Audio
+  Audio -->|"5. lluvia, cafetería y bosque (.m4a)"| Pub["web/public/sounds"]
+  Timer -->|"6. sesión terminada"| Pill
+  Pill -->|"7. POST /focus-sessions<br/>con la materia y la página abiertas"| API
+  Pill -->|"8. PUT /focus/settings y GET /focus-sessions/stats"| API
+  API -->|"9"| PG[("Postgres<br/>focus_settings, focus_sessions, sounds")]
 ```
+
+**Paso a paso** (los números son los de las flechas):
+
+1. Al cargar, la pastilla pide los ajustes del usuario y la lista de sonidos.
+2. Al tocar «Iniciar», el temporizador calcula la hora de fin de la fase.
+3. La pastilla guarda el estado en `localStorage`, así sobrevive a recargar la página.
+4. El audio arranca con la mezcla elegida: ruido blanco y marrón generados, o grabaciones.
+5. Las grabaciones se descargan de `web/public/sounds` y se repiten en bucle sin cortes.
+6. Al llegar la hora de fin, el temporizador avisa que la sesión terminó y pasa a la fase siguiente.
+7. La pastilla registra la sesión, con la materia y la página abiertas.
+8. Al cambiar los ajustes se guardan, y el panel muestra los minutos de enfoque del día y de la semana.
+9. Todo eso queda en Postgres.
 
 ## Alcance
 

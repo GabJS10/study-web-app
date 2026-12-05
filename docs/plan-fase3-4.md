@@ -32,21 +32,38 @@ flowchart LR
   Nav["Navegador"] -->|"1. POST /documents/upload-url"| API["/api/v1"]
   Nav -->|"2. PUT firmado"| S3[("S3")]
   Nav -->|"3. POST /documents/{id}/complete"| API
-  API -->|"mensaje"| SQS["SQS pdf-jobs"]
-  SQS --> W["Worker Python<br/>pypdf, fragmentos de ~500 palabras por página"]
-  W -->|"descarga el PDF"| S3
-  W -->|"vectores bge-m3"| OR["OpenRouter"]
-  W -->|"chunks, estado y ai_calls"| PG[("Postgres + pgvector")]
-  Nav -->|"POST /assistant/ask (SSE)"| API
-  API --> Quota["lib/quota.ts<br/>límite por minuto y semana en Redis"]
-  API --> Asis["lib/assistant.ts<br/>solo lectura"]
-  Evals["make evals"] --> Asis
-  Asis --> RAG["lib/rag.ts<br/>vectores + palabras, mezcla RRF"]
-  RAG --> PG
-  Asis --> GW["llamarIA() en lib/ai.ts"]
-  GW --> OR
-  GW -->|"tokens y costo"| PG
+  API -->|"4. mensaje"| SQS["SQS pdf-jobs"]
+  SQS -->|"5"| W["Worker Python<br/>pypdf, fragmentos de ~500 palabras por página"]
+  W -->|"6. descarga el PDF"| S3
+  W -->|"7. vectores bge-m3"| OR["OpenRouter"]
+  W -->|"8. chunks, estado y ai_calls"| PG[("Postgres + pgvector")]
+  Nav -->|"9. POST /assistant/ask (SSE)"| API
+  API -->|"10"| Quota["lib/quota.ts<br/>límite por minuto y semana en Redis"]
+  API -->|"11"| Asis["lib/assistant.ts<br/>solo lectura"]
+  Evals["make evals"] -.->|"11"| Asis
+  Asis -->|"12"| RAG["lib/rag.ts<br/>vectores + palabras, mezcla RRF"]
+  RAG -->|"12"| PG
+  Asis -->|"13"| GW["llamarIA() en lib/ai.ts"]
+  GW -->|"13"| OR
+  GW -->|"14. tokens y costo"| PG
 ```
+
+**Paso a paso** (los números son los de las flechas):
+
+1. El navegador pide un enlace firmado para subir el PDF.
+2. Sube el PDF directo a S3.
+3. Confirma la subida.
+4. La API deja un mensaje en la cola `pdf-jobs`.
+5. El worker toma el mensaje.
+6. Descarga el PDF y saca el texto de cada página con pypdf, en fragmentos de unas 500 palabras.
+7. Calcula los vectores de los fragmentos con bge-m3 en OpenRouter.
+8. Guarda los fragmentos y su costo, y marca el documento como *listo* (o *error*).
+9. El estudiante hace una pregunta; la respuesta llega en vivo por SSE.
+10. Antes de nada, se revisa el límite de preguntas por minuto y por semana en Redis.
+11. El asistente, solo de lectura, atiende la pregunta. `make evals` llama a la misma función.
+12. La búsqueda RAG trae los mejores fragmentos, mezclando vectores y palabras.
+13. `llamarIA()` manda la pregunta y los fragmentos citados al modelo en OpenRouter.
+14. Cada llamada queda registrada con sus tokens y su costo.
 
 ## Alcance
 

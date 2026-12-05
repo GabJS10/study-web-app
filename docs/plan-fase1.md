@@ -14,14 +14,26 @@ flowchart LR
     Side["Barra lateral<br/>materias y árbol de páginas"]
     Ed["Editor BlockNote<br/>código, imagen, Mermaid y fórmula"]
   end
-  Side -->|"/subjects, /pages, /pages/{id}/move"| API["Route handlers /api/v1"]
-  Ed -->|"PATCH /pages/{id} con base_version<br/>(guardado automático)"| API
-  API -->|"409 version_conflict"| Ed
-  Ed -->|"POST /images/upload-url y /images/{id}/complete"| API
-  Ed -->|"PUT firmado"| S3[("S3 del emulador")]
-  API --> Lib["lib/pages.ts y subjects.ts<br/>plain_text e idioma al guardar"]
-  Lib -->|"withUser + RLS"| PG[("Postgres<br/>subjects, pages, images")]
+  Side -->|"1. /subjects, /pages, /pages/{id}/move"| API["Route handlers /api/v1"]
+  Ed -->|"2. POST /images/upload-url"| API
+  Ed -->|"3. PUT firmado"| S3[("S3 del emulador")]
+  Ed -->|"4. POST /images/{id}/complete"| API
+  Ed -->|"5. PATCH /pages/{id} con base_version<br/>(guardado automático)"| API
+  API -->|"6"| Lib["lib/pages.ts y subjects.ts<br/>plain_text e idioma al guardar"]
+  Lib -->|"7. withUser + RLS"| PG[("Postgres<br/>subjects, pages, images")]
+  API -->|"8. 409 version_conflict"| Ed
 ```
+
+**Paso a paso** (los números son los de las flechas):
+
+1. Desde la barra lateral se crean, mueven y reordenan materias y páginas.
+2. Al pegar una imagen, el editor pide a la API un enlace firmado.
+3. El navegador sube la imagen directo a S3 con ese enlace.
+4. El editor confirma la subida, y el bloque guarda la ruta `/api/v1/images/{id}`.
+5. Un segundo después de dejar de escribir, el editor guarda la página con la versión en la que se basó (`base_version`).
+6. La API llama a los servicios de `web/lib`, que sacan el texto plano y detectan el idioma.
+7. Los servicios escriben en Postgres dentro de `withUser()`, con RLS.
+8. Si otra pestaña guardó antes, la API responde `409` y el editor ofrece recargar o guardar encima.
 
 ## Alcance
 
