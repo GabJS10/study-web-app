@@ -1,0 +1,356 @@
+"use client";
+
+// Repaso (fase 6): las tarjetas que vencen hoy (FSRS en el servidor) y los quizzes guardados.
+// cacheComponents: al volver a esta ruta los efectos se repiten y se vuelve a pedir lo que vence.
+import Link from "next/link";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { v7 } from "uuid";
+import { api } from "@/lib/api-client";
+import type { AttemptResult, Flashcard, FlashcardRating, Id, Quiz, QuizSummary, Subject } from "@/lib/api-types";
+import { hrefFor } from "../references";
+
+const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+const RATINGS: [FlashcardRating, string][] = [
+  [1, "Otra vez"],
+  [2, "Difícil"],
+  [3, "Bien"],
+  [4, "Fácil"],
+];
+const BTN = "rounded-control border border-line bg-sheet px-3 py-1.5 text-sm hover:bg-app focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
+const PRIMARY = "rounded-control bg-accent px-3 py-1.5 text-sm text-on-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
+
+type Failure = { message: string; retry: () => void };
+
+function Alert({ failure }: { failure: Failure }) {
+  return (
+    <p role="alert" className="rounded-control border border-focus-line bg-focus-bg px-3 py-2 text-sm text-focus-ink">
+      {failure.message}{" "}
+      <button type="button" onClick={failure.retry} className="underline">
+        Reintentar
+      </button>
+    </p>
+  );
+}
+
+/** Escribiendo en un campo, las teclas son del campo. */
+const typing = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+
+function Cards({ subjectId }: { subjectId: Id }) {
+  const [cards, setCards] = useState<Flashcard[] | null>(null);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [idx, setIdx] = useState(0);
+  const [revealed, setRevealed] = useState(false);
+  const [reviewed, setReviewed] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<Failure | null>(null);
+
+  // Página pedida ("" = la primera) y contador para «Reintentar» la carga.
+  const [after, setAfter] = useState("");
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    api.listFlashcards({ due: "today", tz: tz(), ...(subjectId && { subject_id: subjectId }), ...(after && { cursor: after }) }).then(
+      (r) => {
+        if (!live) return;
+        setCards((cs) => (after && cs ? [...cs, ...r.items] : r.items));
+        setCursor(r.next_cursor ?? null);
+        setFailure(null);
+      },
+      (e: Error) => live && setFailure({ message: e.message, retry: () => (setFailure(null), setReload((n) => n + 1)) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [subjectId, after, reload]);
+
+  const card = cards?.[idx];
+
+  function rate(rating: FlashcardRating) {
+    if (!card || busy || !cards) return;
+    setBusy(true);
+    setFailure(null);
+    api.reviewFlashcard(card.id, { id: v7(), rating, reviewed_at: new Date().toISOString() }).then(
+      () => {
+        setIdx(idx + 1);
+        setReviewed((n) => n + 1);
+        setRevealed(false);
+        setBusy(false);
+        // Se terminó esta página y hay más: la siguiente.
+        if (idx + 1 >= cards.length && cursor) setAfter(cursor);
+      },
+      (e: Error) => {
+        setBusy(false);
+        setFailure({ message: e.message, retry: () => rate(rating) });
+      },
+    );
+  }
+
+  // useLayoutEffect: el atajo ya responde en cuanto la tarjeta está en pantalla (un useEffect llega un poco después).
+  useLayoutEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!card || typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === " " && !revealed) {
+        e.preventDefault();
+        setRevealed(true);
+      } else if (revealed && ["1", "2", "3", "4"].includes(e.key)) {
+        e.preventDefault();
+        rate(Number(e.key) as FlashcardRating);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }); // sin dependencias: se vuelve a suscribir en cada render y siempre ve la tarjeta y el estado de ahora
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p aria-live="polite" className="text-sm text-muted">
+        {!cards
+          ? failure
+            ? ""
+            : "Cargando tarjetas…"
+          : card
+            ? `Tarjeta ${idx + 1} de ${cards.length}${cursor ? "+" : ""}`
+            : cursor
+              ? "Cargando más tarjetas…"
+              : `Nada más por hoy. Repasaste ${reviewed} ${reviewed === 1 ? "tarjeta" : "tarjetas"}.`}
+      </p>
+      {failure && <Alert failure={failure} />}
+      {card && (
+        <article aria-label="Tarjeta" className="flex flex-col gap-4 rounded-sheet border border-line bg-sheet p-6">
+          <p className="whitespace-pre-wrap text-lg font-medium">{card.front}</p>
+          {revealed ? (
+            <>
+              <p className="whitespace-pre-wrap border-t border-line pt-4 text-ink-2">{card.back}</p>
+              <div role="group" aria-label="Calificar" className="flex flex-wrap gap-2">
+                {RATINGS.map(([r, label]) => (
+                  <button key={r} type="button" disabled={busy} onClick={() => rate(r)} aria-keyshortcuts={String(r)} className={BTN}>
+                    {label} ({r})
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <button type="button" onClick={() => setRevealed(true)} aria-keyshortcuts="Space" className={`${PRIMARY} self-start`}>
+              Mostrar respuesta <kbd className="font-mono text-xs">(espacio)</kbd>
+            </button>
+          )}
+          <p className="text-xs text-muted">
+            {card.source_trashed ? (
+              "Origen en la papelera"
+            ) : card.highlight_id || card.page_id ? (
+              <Link href={card.highlight_id ? hrefFor("highlight", card.highlight_id) : hrefFor("page", card.page_id!)} className="underline">
+                Ir al origen
+              </Link>
+            ) : null}
+          </p>
+        </article>
+      )}
+    </div>
+  );
+}
+
+function QuizRun({ quiz, onBack }: { quiz: Quiz; onBack: () => void }) {
+  const [answers, setAnswers] = useState<number[]>([]);
+  const [result, setResult] = useState<AttemptResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const idx = answers.length;
+  const [choice, setChoice] = useState<number | null>(null);
+  const q = quiz.questions[idx] ?? quiz.questions[quiz.questions.length - 1];
+  const last = idx === quiz.questions.length - 1;
+
+  // El mismo id al reintentar: si el primer POST llegó, no se guarda dos veces.
+  function finish(all: number[], id = v7()) {
+    setBusy(true);
+    setFailure(null);
+    api.createAttempt(quiz.id, { id, answers: all }).then(
+      (r) => {
+        setResult(r);
+        setBusy(false);
+      },
+      (e: Error) => {
+        setBusy(false);
+        setFailure({ message: e.message, retry: () => finish(all, id) });
+      },
+    );
+  }
+  const next = () => {
+    if (choice === null) return;
+    if (last) return finish([...answers, choice]);
+    setAnswers([...answers, choice]);
+    setChoice(null);
+  };
+  const restart = () => {
+    setAnswers([]);
+    setChoice(null);
+    setResult(null);
+  };
+
+  if (result)
+    return (
+      <section aria-label={`Resultado de ${quiz.title}`} className="flex flex-col gap-4">
+        <p aria-live="polite" className="text-lg font-medium">
+          {result.score} de {result.total} correctas
+        </p>
+        <ol className="flex flex-col gap-3">
+          {quiz.questions.map((qq, i) => {
+            const mine = result.attempt.answers[i];
+            const ok = mine === result.correct[i];
+            return (
+              <li key={i} className="flex flex-col gap-1 rounded-block border border-line bg-sheet p-3 text-sm">
+                <p className="font-medium">
+                  {ok ? "✓" : "✗"} {qq.prompt}
+                </p>
+                {!ok && <p className="text-ink-2">Tu respuesta: {qq.options[mine] ?? "—"}</p>}
+                <p>Correcta: {qq.options[result.correct[i]]}</p>
+                <p className="text-ink-2">{qq.explanation}</p>
+                <blockquote className="border-l-2 border-line pl-2 text-muted">{qq.quote}</blockquote>
+              </li>
+            );
+          })}
+        </ol>
+        <div className="flex gap-2">
+          <button type="button" onClick={restart} className={PRIMARY}>
+            Repetir
+          </button>
+          <button type="button" onClick={onBack} className={BTN}>
+            Volver a los quizzes
+          </button>
+        </div>
+      </section>
+    );
+
+  return (
+    <section aria-label={quiz.title} className="flex flex-col gap-4">
+      <p aria-live="polite" className="text-sm text-muted">
+        Pregunta {Math.min(idx + 1, quiz.questions.length)} de {quiz.questions.length}
+      </p>
+      {failure && <Alert failure={failure} />}
+      <fieldset role="radiogroup" aria-labelledby={`q-${idx}`} className="flex flex-col gap-2 rounded-sheet border border-line bg-sheet p-6">
+        <legend id={`q-${idx}`} className="text-lg font-medium">
+          {q.prompt}
+        </legend>
+        {q.options.map((o, i) => (
+          <label key={i} className="flex items-center gap-2 rounded-control px-2 py-1 hover:bg-app">
+            <input type="radio" name={`q-${idx}`} checked={choice === i} onChange={() => setChoice(i)} />
+            {o}
+          </label>
+        ))}
+      </fieldset>
+      <div className="flex gap-2">
+        <button type="button" disabled={choice === null || busy} onClick={next} className={PRIMARY}>
+          {last ? "Terminar" : "Siguiente"}
+        </button>
+        <button type="button" onClick={onBack} className={BTN}>
+          Salir
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function Quizzes({ subjectId }: { subjectId: Id }) {
+  const [items, setItems] = useState<QuizSummary[] | null>(null);
+  const [open, setOpen] = useState<Quiz | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+
+  const [reload, setReload] = useState(0); // «Reintentar» y volver de un quiz (puntaje nuevo)
+
+  useEffect(() => {
+    let live = true;
+    api.listQuizzes(subjectId || undefined).then(
+      (r) => {
+        if (!live) return;
+        setItems(r.items);
+        setFailure(null);
+      },
+      (e: Error) => live && setFailure({ message: e.message, retry: () => (setFailure(null), setReload((n) => n + 1)) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [subjectId, reload]);
+
+  function start(id: Id) {
+    setFailure(null);
+    api.getQuiz(id).then(setOpen, (e: Error) => setFailure({ message: e.message, retry: () => start(id) }));
+  }
+
+  const back = () => {
+    setOpen(null);
+    setReload((n) => n + 1);
+  };
+  if (open) return <QuizRun quiz={open} onBack={back} />;
+  return (
+    <div className="flex flex-col gap-3">
+      <p aria-live="polite" className="text-sm text-muted">
+        {!items ? (failure ? "" : "Cargando quizzes…") : items.length ? "" : "Todavía no hay quizzes. Créalos con /quiz en una página."}
+      </p>
+      {failure && <Alert failure={failure} />}
+      <ul className="flex flex-col gap-2">
+        {items?.map((q) => (
+          <li key={q.id}>
+            <button type="button" onClick={() => start(q.id)} className="flex w-full items-center gap-3 rounded-block border border-line bg-sheet p-3 text-left hover:bg-app focus-visible:outline-2 focus-visible:outline-accent">
+              <span className="flex-1 font-medium">{q.title}</span>
+              <span className="font-mono text-xs text-muted">
+                {q.question_count} preg.{q.last_attempt ? ` · último: ${q.last_attempt.score} / ${q.last_attempt.total}` : ""}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function Repaso() {
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [subjectId, setSubjectId] = useState("");
+  const [tab, setTab] = useState<"cards" | "quizzes">("cards");
+
+  useEffect(() => {
+    api.listSubjects().then((r) => setSubjects(r.items), () => {}); // sin materias se repasa todo
+  }, []);
+
+  return (
+    <section aria-label="Repaso" className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="flex-1 text-2xl font-semibold tracking-tight">Repaso</h1>
+        <label className="flex items-center gap-2 text-sm text-ink-2">
+          Materia
+          <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="rounded-control border border-line bg-sheet px-2 py-1 text-ink">
+            <option value="">Todas</option>
+            {subjects.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div role="tablist" aria-label="Qué repasar" className="flex gap-1 border-b border-line">
+        {(
+          [
+            ["cards", "Tarjetas"],
+            ["quizzes", "Quizzes"],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={tab === k}
+            onClick={() => setTab(k)}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === k ? "border-accent font-medium text-ink" : "border-transparent text-muted"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" aria-label={tab === "cards" ? "Tarjetas" : "Quizzes"}>
+        {tab === "cards" ? <Cards key={subjectId} subjectId={subjectId} /> : <Quizzes key={subjectId} subjectId={subjectId} />}
+      </div>
+    </section>
+  );
+}
