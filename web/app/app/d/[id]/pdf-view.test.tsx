@@ -2,7 +2,7 @@
 // Visor de PDF (fase 5): react-pdf va simulado con 3 páginas; jsdom no mide, así que tamaños y posiciones van fijos.
 import { Activity, useEffect } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Highlight } from "@/lib/api-types";
 import type { PdfViewProps } from "./pdf-view";
 
@@ -116,6 +116,26 @@ describe("visor", () => {
     );
     await act(async () => {});
     expect(scrollSets).not.toContain(2000 - 16);
+  });
+
+  it("tras un salto, el contador muestra la página y volver a mostrar el visor no lo devuelve al comienzo (?page= al abrir)", async () => {
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get: () => 100000 });
+    const onPage = vi.fn();
+    const p = props({ jump: { page: 2, n: 0 }, onPage });
+    const ui = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <PdfView {...p} />
+      </Activity>
+    );
+    const { rerender } = render(ui("visible"));
+    onTestFinished(() => void delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight);
+    await waitFor(() => expect(scrollSets).toContain(2000 - 16));
+    expect(onPage).toHaveBeenLastCalledWith(2); // el contador de páginas, sin esperar un evento de scroll
+    // Sin evento de scroll de por medio: el ajuste por ancho corre otra vez y debe conservar el salto.
+    rerender(ui("hidden"));
+    rerender(ui("visible"));
+    await act(async () => {});
+    expect(scrollSets.at(-1)).toBe(2000 - 16);
   });
 
   it("menú de selección: con desplazamiento horizontal sale junto a la selección; se cierra con un clic fuera", async () => {

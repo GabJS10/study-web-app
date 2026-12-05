@@ -41,6 +41,21 @@ export function Sidebar() {
     return () => window.removeEventListener(PAGES_CHANGED, load);
   }, [load]);
 
+  // Ctrl+K / ⌘K abre la búsqueda desde cualquier pantalla, salvo escribiendo en un campo o en el editor.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // `key` falta en el keydown del autocompletado de Chrome.
+      if (e.key?.toLowerCase() !== "k" || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      if ((e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
+      e.preventDefault();
+      // Ya en la búsqueda: solo el foco al campo (navegar perdería q de la URL).
+      if (pathname === "/app/buscar") document.getElementById("buscar-q")?.focus();
+      else router.push("/app/buscar");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [router, pathname]);
+
   async function run(action: () => Promise<unknown>) {
     try {
       await action();
@@ -96,6 +111,21 @@ export function Sidebar() {
         </Link>
       </div>
 
+      <Link
+        href="/app/buscar"
+        aria-current={pathname === "/app/buscar" ? "page" : undefined}
+        aria-keyshortcuts="Control+K Meta+K"
+        className={`flex h-8 items-center gap-2.5 rounded-control px-2.5 ${pathname === "/app/buscar" ? "border border-line bg-sheet font-medium" : "hover:bg-sheet"}`}
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
+        Buscar
+        <kbd aria-hidden="true" className="ml-auto font-mono text-[11px] text-muted">
+          Ctrl K
+        </kbd>
+      </Link>
       <Link
         href="/app/agenda"
         aria-current={pathname === "/app/agenda" ? "page" : undefined}

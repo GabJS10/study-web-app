@@ -17,3 +17,6 @@ __pycache__/
 
 # PDFs con derechos de autor para las evals (p. ej. el libro): nunca al repo. Su ruta va en EVAL_BOOK_PDF (.env).
 /*.pdf
+
+# Capturas y registros locales de playwright-cli (pueden traer datos de la sesión)
+.playwright-cli/

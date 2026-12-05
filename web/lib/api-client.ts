@@ -37,6 +37,7 @@ import type {
   PageSummary,
   Quota,
   Reading,
+  SearchResult,
   Sound,
   Subject,
   Task,
@@ -143,6 +144,15 @@ export const api = {
     call<List<Backlink>>(`/backlinks?${new URLSearchParams({ targets: targets.map((t) => `${t.type}:${t.id}`).join(",") })}`),
   searchMentions: (q: string, types?: EntityType[]) =>
     call<List<MentionResult>>(`/mentions/search?${new URLSearchParams({ q, ...(types && { types: types.join(",") }) })}`),
+  search: (q: string, opts: { subject_id?: Id; types?: EntityType[]; limit?: number } = {}) =>
+    call<List<SearchResult>>(
+      `/search?${new URLSearchParams({
+        q,
+        ...(opts.subject_id && { subject_id: opts.subject_id }),
+        ...(opts.types && { types: opts.types.join(",") }),
+        ...(opts.limit && { limit: String(opts.limit) }),
+      })}`,
+    ),
 };
 
 const IMAGE_TYPES: readonly string[] = ["image/png", "image/jpeg", "image/webp", "image/gif"];
