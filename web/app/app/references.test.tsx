@@ -102,8 +102,8 @@ describe("chips de mención", () => {
       </BrokenTargets.Provider>,
     );
     const roto = screen.getByRole("link", { name: /Apuntes.*en la papelera/ });
-    expect(roto.className).toContain("line-through");
-    expect(screen.getByRole("link", { name: "@Viva" }).className).not.toContain("line-through");
+    expect(roto.className).toContain("line-through!");
+    expect(screen.getByRole("link", { name: "@Viva" }).className).not.toContain("line-through!");
   });
 
   it("latestOnly: espera entre teclas y solo la última búsqueda llega a pedir", async () => {
