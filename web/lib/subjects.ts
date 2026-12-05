@@ -2,7 +2,7 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { documents, highlights, notes, pages, readings, subjects, tasks } from "../db/schema";
 import type { CreateSubject, Subject, UpdateSubject } from "./api-types";
-import { withUser } from "./db";
+import { lockUser, withUser } from "./db";
 import { ApiErr, check, notFound } from "./http";
 import { breakLinksTo } from "./links";
 
@@ -78,8 +78,8 @@ export async function update(userId: string, id: string, body: unknown) {
 /** Papelera: la materia, sus páginas y sus documentos. */
 export function remove(userId: string, id: string) {
   return withUser(userId, async (tx) => {
-    // Mismo candado que pages.ts (lockTree): mandar la materia a la papelera no puede cruzarse con crear una página en ella.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`pages:${userId}`}))`);
+    // En fila con crear páginas, guardar su contenido, enlazar y las otras papeleras del usuario (lockUser).
+    await lockUser(tx, userId);
     const now = sql`now()`;
     const [row] = await tx
       .update(subjects)

@@ -30,7 +30,8 @@ const alive = isNull(tasks.deletedAt);
 /** Materia para asignar: ajena (no se ve) → 404; propia en la papelera → 400. */
 export async function assertSubject(tx: Tx, id: string | null | undefined) {
   if (!id) return;
-  // FOR SHARE: quien crea algo en la materia espera a una papelera en curso y ve la materia ya borrada.
+  // FOR SHARE: quien crea algo en la materia sin tomar lockUser (tareas, lecturas, documentos) espera a una papelera en
+  // curso y ve la materia ya borrada; si no, lo nuevo queda vivo en una materia en la papelera.
   const [s] = await tx.select({ deletedAt: subjects.deletedAt }).from(subjects).where(eq(subjects.id, id)).for("share");
   if (!s) throw notFound();
   if (s.deletedAt) throw invalid({ subject_id: "la materia está en la papelera" });

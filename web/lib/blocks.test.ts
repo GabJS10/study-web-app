@@ -2,6 +2,19 @@ import { describe, expect, it } from "vitest";
 import { plainText } from "./blocks";
 
 describe("plainText", () => {
+  it("incluye las menciones como @etiqueta (fase 5): el extracto de backlinks y la búsqueda no las pierden", () => {
+    const doc = [
+      {
+        id: "1",
+        type: "paragraph",
+        props: {},
+        content: [{ type: "text", text: "ver ", styles: {} }, { type: "mention", props: { type: "page", id: "x", label: "Costos" } }, { type: "text", text: " y más", styles: {} }],
+        children: [],
+      },
+    ];
+    expect(plainText(doc)).toBe("ver @Costos y más");
+  });
+
   it("une el texto de párrafos, títulos e hijos, una línea por bloque", () => {
     const doc = [
       { id: "1", type: "heading", props: { level: 1 }, content: [{ type: "text", text: "Punto de ", styles: {} }, { type: "text", text: "equilibrio", styles: { bold: true } }], children: [] },
