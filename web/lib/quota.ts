@@ -96,7 +96,7 @@ const clients = new Map<string, Promise<Redis | null>>();
 const downUntil = new Map<string, number>();
 
 /** Cliente de Redis para REDIS_URL, o null si no responde (se vuelve a intentar a los 30 s). */
-async function redis(): Promise<Redis | null> {
+export async function redis(): Promise<Redis | null> {
   const url = process.env.REDIS_URL ?? "redis://127.0.0.1:6379";
   if (Date.now() < (downUntil.get(url) ?? 0)) return null;
   if (!clients.has(url))
