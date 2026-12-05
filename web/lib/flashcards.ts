@@ -68,19 +68,27 @@ const select = (tx: Tx, where: SQL | undefined) =>
 /** Fin del día local de `now` en `tz`: las tarjetas que vencen antes «tocan hoy». */
 const endOfToday = (tz: string, now: Date) => sql`(((${now.toISOString()}::timestamptz at time zone ${tz})::date + 1)::timestamp at time zone ${tz})`;
 
+const TS = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{1,6})?([+-]\d{2}(:?\d{2})?|Z)$/; // timestamptz de Postgres
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Cursor opaco `base64url(due|id)`; false si no se entiende. */
+function parseCursor(c: string): { due: string; id: string } | false {
+  const [due, id, extra] = Buffer.from(c, "base64url").toString().split("|");
+  return extra === undefined && id && UUID.test(id) && TS.test(due) ? { due, id: id.toLowerCase() } : false;
+}
+
 /** Lista por (due, id), de 50 en 50 por cursor. `due=today` deja solo las que vencen hasta el fin del día en `tz`. */
 export async function list(userId: string, q: Record<string, string | undefined>, now = new Date()) {
   const v = check(q);
   const subjectId = v.uuidOpt("subject_id");
-  const cursor = v.uuidOpt("cursor");
+  const cursor = q.cursor === undefined ? null : parseCursor(q.cursor);
+  if (cursor === false) throw invalid({ cursor: "cursor inválido" });
   const due = q.due === undefined ? undefined : v.oneOf("due", ["today"] as const);
   v.done();
   const tz = due ? await assertTimeZone(q.tz ?? "UTC") : null;
   return withUser(userId, async (tx) => {
     if (subjectId) await assertSubject(tx, subjectId, false);
-    const after = cursor
-      ? sql`(${flashcards.due}, ${flashcards.id}) > (select due, id from ${flashcards} where id = ${cursor})`
-      : undefined;
+    // El cursor trae (due, id) de la última fila: calificar o borrar esa tarjeta no mueve el punto de corte.
+    const after = cursor ? sql`(${flashcards.due}, ${flashcards.id}) > (${cursor.due}::timestamptz, ${cursor.id}::uuid)` : undefined;
     const rows = await select(
       tx,
       and(subjectId ? eq(flashcards.subjectId, subjectId) : undefined, tz ? sql`${flashcards.due} < ${endOfToday(tz, now)}` : undefined, after),
@@ -88,7 +96,8 @@ export async function list(userId: string, q: Record<string, string | undefined>
       .orderBy(asc(flashcards.due), asc(flashcards.id))
       .limit(51);
     const items = rows.slice(0, 50).map((r) => toFlashcard(r.f, r.trashed));
-    return { items, next_cursor: rows.length > 50 ? items.at(-1)!.id : null };
+    const last = rows[49]?.f; // `due` tal cual viene de Postgres (microsegundos): el ISO de la respuesta los recorta
+    return { items, next_cursor: rows.length > 50 && last ? Buffer.from(`${last.due}|${last.id}`).toString("base64url") : null };
   });
 }
 
@@ -228,6 +237,7 @@ export async function review(userId: string, cardId: string, body: unknown, now 
       return { flashcard: toFlashcard(r.f, r.trashed), review: toReview(prev), created: false };
     }
     if (card.f.lastReview && at < Date.parse(card.f.lastReview)) throw invalid({ reviewed_at: "anterior al último repaso" });
+    if (at < Date.parse(card.f.createdAt) - CLOCK_SKEW_MS) throw invalid({ reviewed_at: "anterior a la creación de la tarjeta" });
 
     const next = scheduler.next(toCard(card.f), new Date(at), rating as Grade).card;
     const f = card.f; // estado anterior, para poder deshacer

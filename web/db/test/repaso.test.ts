@@ -77,7 +77,7 @@ describe("flashcards", () => {
     const u = await usuario();
     const s = await materia(u);
     const [c1, c2] = (await flashcards.create(u, { items: [tarjeta({ subject_id: s }), tarjeta({ subject_id: s })] })).items;
-    const now = Date.parse("2026-12-05T15:00:00Z");
+    const now = Date.now(); // no antes de que existan las tarjetas
     const at = new Date(now).toISOString();
     const bien = await flashcards.review(u, c1.id, { id: id(), rating: 3, reviewed_at: at }, now);
     expect(Date.parse(bien.flashcard.due)).toBeGreaterThan(now);
@@ -94,7 +94,7 @@ describe("flashcards", () => {
     expect(await settle(flashcards.review(u, c2.id, { id: revId, rating: 2, reviewed_at: at }, now))).toEqual(apiErr(409, "id_conflict"));
 
     expect(await settle(flashcards.review(u, c2.id, { id: id(), rating: 5, reviewed_at: at }, now))).toEqual(apiErr(400));
-    expect(await settle(flashcards.review(u, c2.id, { id: id(), rating: 3, reviewed_at: "2026-12-05T16:00:00Z" }, now))).toEqual(apiErr(400));
+    expect(await settle(flashcards.review(u, c2.id, { id: id(), rating: 3, reviewed_at: new Date(now + 3600_000).toISOString() }, now))).toEqual(apiErr(400));
     expect(await settle(flashcards.review(u, c2.id, { id: id(), rating: 3, reviewed_at: "ayer" }, now))).toEqual(apiErr(400));
   });
 
@@ -133,6 +133,32 @@ describe("flashcards", () => {
 
     await subjects.remove(u, s); // materia en la papelera: sus tarjetas tampoco salen
     expect((await flashcards.list(u, {})).items).toEqual([]);
+  });
+});
+
+describe("arreglos de la revisión (fase 6)", () => {
+  it("el cursor lleva (due, id): calificar o borrar la última tarjeta de la página 1 no vacía la página 2", async () => {
+    const u = await usuario();
+    const s = await materia(u);
+    for (let i = 0; i < 3; i++) await flashcards.create(u, { items: Array.from({ length: 17 }, () => tarjeta({ subject_id: s })) });
+    const p1 = await flashcards.list(u, { due: "today", tz: "UTC" });
+    expect(p1.items).toHaveLength(50);
+    expect(p1.next_cursor).toBeTruthy();
+    const ultima = p1.items.at(-1)!;
+    await flashcards.review(u, ultima.id, { id: id(), rating: 4, reviewed_at: new Date().toISOString() });
+    const p2 = await flashcards.list(u, { due: "today", tz: "UTC", cursor: p1.next_cursor! });
+    expect(p2.items).toHaveLength(1);
+    await flashcards.remove(u, ultima.id);
+    expect((await flashcards.list(u, { due: "today", tz: "UTC", cursor: p1.next_cursor! })).items).toHaveLength(1);
+    expect(await settle(flashcards.list(u, { cursor: "no-es-un-cursor" }))).toEqual(apiErr(400, "validation_error"));
+  });
+
+  it("reviewed_at anterior a la creación de la tarjeta da 400", async () => {
+    const u = await usuario();
+    const s = await materia(u);
+    const [t] = (await flashcards.create(u, { items: [tarjeta({ subject_id: s })] })).items;
+    const r = await settle(flashcards.review(u, t.id, { id: id(), rating: 3, reviewed_at: "2001-01-01T00:00:00Z" }));
+    expect(r).toEqual(apiErr(400, "validation_error"));
   });
 });
 
