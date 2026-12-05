@@ -52,9 +52,9 @@ export function Buscar() {
   const [q, setQ] = useState(() => params.get("q") ?? "");
   const [subjectId, setSubjectId] = useState(() => params.get("materia") ?? "");
   const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [results, setResults] = useState<SearchResult[] | null>(null);
+  // Con la búsqueda que los trajo: mientras llega la nueva no se muestran los de la anterior.
+  const [found, setFound] = useState<{ key: string; items: SearchResult[] } | null>(null);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
   const [retry, setRetry] = useState(0);
 
   const input = useRef<HTMLInputElement>(null);
@@ -70,10 +70,12 @@ export function Buscar() {
   }, []);
 
   const text = q.trim();
+  const key = `${text}|${subjectId}`;
+  const results = found?.key === key ? found.items : null;
   useEffect(() => {
     if (!text) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- campo vacío: no hay búsqueda
-      setResults(null);
+      setFound(null);
       setError("");
       const t = setTimeout(() => setUrl("", subjectId), DELAY_MS);
       return () => clearTimeout(t);
@@ -81,11 +83,10 @@ export function Buscar() {
     let live = true; // solo la última búsqueda pinta: una respuesta vieja no pisa a la nueva
     const t = setTimeout(() => {
       setUrl(text, subjectId);
-      setLoading(true);
       api.search(text, subjectId ? { subject_id: subjectId } : {}).then(
-        (r) => live && (setResults(r.items), setError("")),
+        (r) => live && (setFound({ key: `${text}|${subjectId}`, items: r.items }), setError("")),
         (e: Error) => live && setError(e.message),
-      ).finally(() => live && setLoading(false));
+      );
     }, DELAY_MS);
     return () => {
       live = false;
@@ -126,7 +127,7 @@ export function Buscar() {
       <p aria-live="polite" className="text-sm text-muted">
         {!text
           ? "Escribe para buscar."
-          : loading && !results
+          : !results && !error
             ? "Buscando…"
             : results && !error
               ? results.length

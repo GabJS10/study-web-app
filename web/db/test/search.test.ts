@@ -1,6 +1,7 @@
 // Búsqueda básica (fase 5b): GET /search sobre páginas, notas de subrayados, subrayados y texto de PDFs, en español e
 // inglés. Contra study_test como study_app (`make test`).
 import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { auth } from "../../lib/auth";
 import { db, withUser } from "../../lib/db";
@@ -175,5 +176,21 @@ describe("GET /search", () => {
     expect(ids(await buscar(u, { q: "equ" }))).toEqual(expect.arrayContaining([solo, ambos]));
     expect(await buscar(u, { q: "eq" })).toEqual([]);
     expect(ids(await buscar(u, { q: "fijos" }))).toEqual([fijos]);
+  });
+
+  it("filtrar por materia no espera a quien la tiene bloqueada (sin FOR SHARE en una lectura; CodeRabbit, PR #9)", async () => {
+    const u = await usuario();
+    const s = await materia(u);
+    await pagina(u, s, "Inventario");
+    let soltar!: () => void;
+    const bloqueo = withUser(u, async (tx) => {
+      await tx.execute(sql`select 1 from subjects where id = ${s} for update`);
+      await new Promise<void>((r) => (soltar = r));
+    });
+    await new Promise((r) => setTimeout(r, 100));
+    const r = await Promise.race([buscar(u, { q: "inventario", subject_id: s }), new Promise((r) => setTimeout(() => r("esperó"), 1500))]);
+    soltar();
+    await bloqueo;
+    expect(r).not.toBe("esperó");
   });
 });

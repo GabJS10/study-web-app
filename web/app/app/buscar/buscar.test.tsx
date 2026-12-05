@@ -115,6 +115,16 @@ describe("búsqueda", () => {
     expect(screen.getByText(/<script>alert\(1\)<\/script>/)).toBeTruthy();
   });
 
+  it("mientras llega la búsqueda nueva no muestra los resultados de la anterior (CodeRabbit, PR #9)", async () => {
+    h.search = new URLSearchParams("q=costo");
+    render(<Buscar />);
+    await screen.findByText("4 resultados para «costo»");
+    h.api.search.mockReturnValueOnce(new Promise(() => {}));
+    fireEvent.change(screen.getByLabelText("Buscar"), { target: { value: "otro" } });
+    expect(screen.getByText("Buscando…")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Costos/ })).toBeNull();
+  });
+
   it("sin resultados lo dice; si falla, «Reintentar» vuelve a buscar", async () => {
     h.search = new URLSearchParams("q=nada");
     h.api.search.mockResolvedValueOnce({ items: [] });

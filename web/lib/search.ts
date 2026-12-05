@@ -54,7 +54,7 @@ export async function search(userId: string, q: Record<string, string | undefine
   const rank = (search: string, lang: string, body: string) => sql`ts_rank(${vec(search, lang, body)}, q.q)`;
 
   return withUser(userId, async (tx) => {
-    await assertSubject(tx, subjectId);
+    await assertSubject(tx, subjectId, false); // lectura: sin el bloqueo que coordina con la papelera
     if (!positive) return { items: [] };
     const rows = (
       await tx.execute(sql`
