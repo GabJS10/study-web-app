@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/TextLayer.css";
 import type { Highlight, HighlightColor, HighlightLabels, HighlightPosition } from "@/lib/api-types";
-import { toPosition } from "@/lib/highlight-geometry";
+import { clipToPage, toPosition } from "@/lib/highlight-geometry";
 import { COLOR_BG } from "@/lib/highlight-colors";
 import { ColorMenu } from "./menus";
 
@@ -44,6 +44,8 @@ export default function PdfView(p: PdfViewProps) {
   const [near, setNear] = useState<Set<number>>(() => new Set([1]));
   const [menu, setMenu] = useState<Menu | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
+  const [opener, setOpener] = useState<HTMLElement | null>(null); // dónde estaba el foco al abrir el menú: vuelve ahí al cerrarlo
+  const applied = useRef(-1); // último salto aplicado: al reaparecer (caché de Next) no se repite
 
   const width = Math.max(200, (boxWidth - 2 * GAP) * (Number(p.scale) || 1));
   const pageEl = (n: number) => box.current?.querySelector<HTMLElement>(`[data-page="${n}"]`) ?? null;
@@ -84,23 +86,26 @@ export default function PdfView(p: PdfViewProps) {
 
   // Saltos: a una página (?page=) o a un subrayado (?h= o clic en el panel). Espera a conocer el ancho real.
   useEffect(() => {
-    if (!pages || !boxWidth || !box.current) return;
+    if (!pages || !boxWidth || !box.current || applied.current === p.jump.n) return;
     const h = p.jump.highlightId ? p.highlights.find((x) => x.id === p.jump.highlightId) : undefined;
     const n = h?.page_number ?? p.jump.page;
     const el = n ? pageEl(Math.min(Math.max(1, n), pages)) : null;
     if (!el) return;
     box.current.scrollTop = el.offsetTop - GAP + (h ? h.position.boundingRect.y1 * el.offsetHeight - 40 : 0);
+    applied.current = p.jump.n;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- marca el subrayado al que se saltó
     if (h) setFlash(h.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- el salto se aplica cuando cambia su contador o al cargar
   }, [p.jump.n, pages, boxWidth > 0]);
 
   function onScroll() {
+    const b = box.current;
+    if (!b) return; // puede llegar un scroll con el visor ya desmontado u oculto
     setMenu(null);
-    frac.current = box.current!.scrollTop / box.current!.scrollHeight;
-    const top = box.current!.scrollTop + box.current!.clientHeight / 3;
+    frac.current = b.scrollTop / b.scrollHeight;
+    const top = b.scrollTop + b.clientHeight / 3;
     let current = 1;
-    box.current!.querySelectorAll<HTMLElement>("[data-page]").forEach((el) => {
+    b.querySelectorAll<HTMLElement>("[data-page]").forEach((el) => {
       if (el.offsetTop <= top) current = Number(el.dataset.page);
     });
     p.onPage(current);
@@ -113,20 +118,33 @@ export default function PdfView(p: PdfViewProps) {
     const range = sel.getRangeAt(0);
     const start = (range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement)?.closest<HTMLElement>("[data-page]");
     if (!start || !box.current?.contains(start)) return;
+    // Solo el texto de la página donde empieza (rectángulos y texto): una selección que cruza a otra se corta ahí.
+    const clipped = clipToPage(range, start);
+    if (!clipped) return;
     const pr = start.getBoundingClientRect();
-    const position = toPosition([...range.getClientRects()], pr, Number(start.dataset.page));
-    // El texto también se corta al final de la primera página.
-    const clipped = range.cloneRange();
-    if (!start.contains(range.endContainer)) clipped.setEndAfter(start.lastChild!);
+    const position = toPosition([...clipped.getClientRects()], pr, Number(start.dataset.page));
     const text = clipped.toString().replace(/\s+/g, " ").trim().slice(0, 10000);
     if (!text || !position.rects.length) return;
     const b = box.current.getBoundingClientRect();
     const last = position.rects.at(-1)!;
-    setMenu({ kind: "selection", position, text, x: pr.left - b.left + last.x1 * pr.width, y: pr.top - b.top + box.current.scrollTop + last.y2 * pr.height + 6 });
+    open({ kind: "selection", position, text, x: pr.left - b.left + box.current.scrollLeft + last.x1 * pr.width, y: pr.top - b.top + box.current.scrollTop + last.y2 * pr.height + 6 });
   }
 
+  function open(m: Menu) {
+    setOpener(document.activeElement as HTMLElement | null);
+    setMenu(m);
+  }
+
+  // Un clic fuera del menú lo cierra (sin mover el foco: el usuario ya eligió dónde hacer clic).
+  useEffect(() => {
+    if (!menu) return;
+    const outside = (e: MouseEvent) => !(e.target as Element).closest?.("[role=toolbar]") && setMenu(null);
+    document.addEventListener("mousedown", outside);
+    return () => document.removeEventListener("mousedown", outside);
+  }, [menu]);
+
   function openHighlight(h: Highlight, el: HTMLElement) {
-    setMenu({ kind: "highlight", h, x: el.offsetLeft + h.position.boundingRect.x1 * el.offsetWidth, y: el.offsetTop + h.position.boundingRect.y2 * el.offsetHeight + 6 });
+    open({ kind: "highlight", h, x: el.offsetLeft + h.position.boundingRect.x1 * el.offsetWidth, y: el.offsetTop + h.position.boundingRect.y2 * el.offsetHeight + 6 });
   }
 
   // Clic sobre un subrayado (los rectángulos dejan pasar el ratón para que el texto se pueda seguir seleccionando).
@@ -145,6 +163,7 @@ export default function PdfView(p: PdfViewProps) {
   const close = () => {
     setMenu(null);
     window.getSelection()?.removeAllRanges();
+    opener?.focus({ preventScroll: true });
   };
   const fromSelection = (m: Extract<Menu, { kind: "selection" }>, f?: (h: Highlight) => void) =>
     f && {

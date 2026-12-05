@@ -1,5 +1,6 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { toPosition } from "./highlight-geometry";
+import { clipToPage, toPosition } from "./highlight-geometry";
 
 // Rectángulos como los da Range.getClientRects() (píxeles de pantalla) sobre una página de 600×800 dibujada en (100, 50).
 const at = (zoom: number) => {
@@ -57,5 +58,26 @@ describe("toPosition", () => {
 
   it("sin rectángulos útiles no hay posición", () => {
     expect(toPosition([], at(1).page, 1).rects).toEqual([]);
+  });
+});
+
+describe("clipToPage", () => {
+  it("una selección que cruza a otra página se corta al último texto de la capa de texto de la primera", () => {
+    document.body.innerHTML = `
+      <div data-page="1"><div class="textLayer"><span>uno </span><span>dos</span><div class="endOfContent"></div></div><div class="hl"></div><button>b</button></div>
+      <div data-page="2"><div class="textLayer"><span>tres</span></div></div>`;
+    const [p1, p2] = [...document.querySelectorAll<HTMLElement>("[data-page]")];
+    const r = document.createRange();
+    r.setStart(p1.querySelector("span")!.firstChild!, 0);
+    r.setEnd(p2.querySelector("span")!.firstChild!, 2);
+    const c = clipToPage(r, p1)!;
+    expect(c.toString()).toBe("uno dos");
+    // Nada fuera de la capa de texto queda dentro (ni .endOfContent, ni los subrayados, ni los botones).
+    for (const el of p1.querySelectorAll(".endOfContent, .hl, button")) expect(c.intersectsNode(el)).toBe(false);
+    // Dentro de la misma página no cambia.
+    const r2 = document.createRange();
+    r2.setStart(p1.querySelector("span")!.firstChild!, 1);
+    r2.setEnd(p1.querySelectorAll("span")[1].firstChild!, 2);
+    expect(clipToPage(r2, p1)!.toString()).toBe("no do");
   });
 });

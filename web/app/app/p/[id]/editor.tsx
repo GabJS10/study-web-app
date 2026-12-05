@@ -15,11 +15,13 @@ import { codeBlockOptions, syntaxHighlighter } from "@blocknote/code-block";
 import "@blocknote/ariakit/style.css";
 import "katex/dist/katex.min.css";
 import "./editor.css";
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { api, uploadImage } from "@/lib/api-client";
 import type { PageContent } from "@/lib/api-types";
 import { FormulaBlock, MermaidBlock } from "./blocks";
-import { Mention, mentionItems } from "./mention";
+import { BrokenTargets, latestOnly, Mention, mentionItems } from "./mention";
+
+const MENTION_DELAY_MS = 200; // espera entre teclas del menú @ antes de buscar
 
 const schema = BlockNoteSchema.create({
   blockSpecs: {
@@ -54,8 +56,10 @@ function useTheme(): "light" | "dark" {
   );
 }
 
+const NONE: ReadonlySet<string> = new Set();
+
 /** Editor de bloques de una página. Se monta de nuevo (key) al cargar otra versión del contenido. */
-export default function Editor(props: { pageId: string; initialContent: PageContent; onChange: (content: PageContent) => void }) {
+export default function Editor(props: { pageId: string; initialContent: PageContent; onChange: (content: PageContent) => void; broken?: ReadonlySet<string> }) {
   const theme = useTheme();
   const editor = useCreateBlockNote({
     schema,
@@ -65,45 +69,48 @@ export default function Editor(props: { pageId: string; initialContent: PageCont
     initialContent: props.initialContent.length ? (props.initialContent as never) : undefined,
     uploadFile: (file) => uploadImage(file, props.pageId),
   });
+  // Estable: BlockNote la tiene entre las dependencias de su búsqueda; si cambia en cada render, vuelve a buscar.
+  const searchMentions = useMemo(
+    () =>
+      latestOnly(async (query: string) => {
+        if (!query.trim()) return [];
+        const r = await api.searchMentions(query.trim().slice(0, 100)).catch(() => ({ items: [] }));
+        return mentionItems(r.items, (m) => editor.insertInlineContent([{ type: "mention", props: { type: m.type, id: m.id, label: m.label } }, " "]));
+      }, MENTION_DELAY_MS),
+    [editor],
+  );
 
   return (
-    <BlockNoteView editor={editor} theme={theme} slashMenu={false} onChange={() => props.onChange(editor.document as PageContent)} className="estudio-editor">
-      <SuggestionMenuController
-        triggerCharacter="/"
-        getItems={async (query) =>
-          filterSuggestionItems(
-            [
-              ...getDefaultReactSlashMenuItems(editor),
-              {
-                title: "Diagrama Mermaid",
-                subtext: "Diagrama a partir de texto",
-                aliases: ["mermaid", "diagrama", "flujo"],
-                group: "Bloques de estudio",
-                onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: "mermaid" }),
-              },
-              {
-                title: "Fórmula",
-                subtext: "Ecuación en LaTeX (KaTeX)",
-                aliases: ["formula", "fórmula", "latex", "katex", "ecuacion", "ecuación"],
-                group: "Bloques de estudio",
-                onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: "formula" }),
-              },
-            ],
-            query,
-          )
-        }
-      />
-      {/* `[[` no: BlockNote solo abre un menú con un carácter (triggerCharacter). */}
-      <SuggestionMenuController
-        triggerCharacter="@"
-        getItems={async (query) => {
-          if (!query.trim()) return [];
-          const r = await api.searchMentions(query.trim().slice(0, 100)).catch(() => ({ items: [] }));
-          return mentionItems(r.items, (m) =>
-            editor.insertInlineContent([{ type: "mention", props: { type: m.type, id: m.id, label: m.label } }, " "]),
-          );
-        }}
-      />
-    </BlockNoteView>
+    <BrokenTargets.Provider value={props.broken ?? NONE}>
+      <BlockNoteView editor={editor} theme={theme} slashMenu={false} onChange={() => props.onChange(editor.document as PageContent)} className="estudio-editor">
+        <SuggestionMenuController
+          triggerCharacter="/"
+          getItems={async (query) =>
+            filterSuggestionItems(
+              [
+                ...getDefaultReactSlashMenuItems(editor),
+                {
+                  title: "Diagrama Mermaid",
+                  subtext: "Diagrama a partir de texto",
+                  aliases: ["mermaid", "diagrama", "flujo"],
+                  group: "Bloques de estudio",
+                  onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: "mermaid" }),
+                },
+                {
+                  title: "Fórmula",
+                  subtext: "Ecuación en LaTeX (KaTeX)",
+                  aliases: ["formula", "fórmula", "latex", "katex", "ecuacion", "ecuación"],
+                  group: "Bloques de estudio",
+                  onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: "formula" }),
+                },
+              ],
+              query,
+            )
+          }
+        />
+        {/* `[[` no: BlockNote solo abre un menú con un carácter (triggerCharacter). */}
+        <SuggestionMenuController triggerCharacter="@" getItems={searchMentions} />
+      </BlockNoteView>
+    </BrokenTargets.Provider>
   );
 }

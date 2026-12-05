@@ -11,6 +11,7 @@ import type { Backlink, EntityType, Id } from "@/lib/api-types";
 export const hrefFor = (type: EntityType, id: Id) =>
   type === "page" ? `/app/p/${id}` : type === "document" ? `/app/d/${id}` : `/app/go/${type}/${id}`;
 
+const MAX_TARGETS = 200;
 const KIND: Record<EntityType, string> = { page: "Página", note: "Nota", highlight: "Subrayado", document: "Documento" };
 
 export function References({ targets, empty = "Todavía nada enlaza aquí." }: { targets: { type: EntityType; id: Id }[]; empty?: string }) {
@@ -20,8 +21,13 @@ export function References({ targets, empty = "Todavía nada enlaza aquí." }: {
 
   useEffect(() => {
     let live = true;
-    // shortcut: una llamada por destino (el documento y cada subrayado); juntar en una ruta si un PDF tiene cientos.
-    Promise.all(targets.map((t) => api.listBacklinks(t.type, t.id).then((r) => r.items))).then(
+    // Destinos nuevos: se olvida el error y lo cargado antes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setError("");
+    setItems(null);
+    // Una llamada por cada 200 destinos (el máximo de GET /backlinks).
+    const chunks = Array.from({ length: Math.ceil(targets.length / MAX_TARGETS) }, (_, i) => targets.slice(i * MAX_TARGETS, (i + 1) * MAX_TARGETS));
+    Promise.all(chunks.map((c) => api.listBacklinks(c).then((r) => r.items))).then(
       (lists) => live && setItems([...new Map(lists.flat().map((b) => [b.link_id, b])).values()]),
       (e: Error) => live && setError(e.message),
     );
