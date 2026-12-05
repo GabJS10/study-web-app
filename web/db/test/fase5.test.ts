@@ -459,6 +459,16 @@ const sin500 = (r: { ok: boolean; e?: unknown }) => r.ok || ((r.e as { status?: 
 const motivos = (rs: { ok: boolean; e?: unknown }[]) => JSON.stringify(rs.map((x) => (x.ok ? "ok" : String((x.e as Error).message).slice(0, 80))));
 
 describe("PR de arreglos de la fase 5", () => {
+  it("mandar un documento a la papelera manda también las notas de sus subrayados y rompe sus enlaces", async () => {
+    const u = await usuario();
+    const { s, d, h } = await conSubrayado(u);
+    const { note } = await notes.create(u, { id: id(), body: "Idea", highlight_id: h });
+    const p = await pagina(u, s, [parrafo("b1", mention("note", note.id))]);
+    await documents.remove(u, d);
+    expect(await settle(notes.update(u, note.id, { body: "x" }))).toEqual(apiErr(404));
+    expect(await enlacesDe(u, p.id)).toEqual([expect.objectContaining({ targetId: note.id, broken: true })]);
+  });
+
   it("guardar una subpágina que menciona a su padre mientras el padre va a la papelera: nunca 500 (revisor A1)", async () => {
     const u = await usuario();
     const s = await materia(u);

@@ -2,8 +2,8 @@
 // deja el trabajo en la cola de PDFs, estado, lectura con 302, reintento y papelera. El worker de Python procesa.
 import { isDeepStrictEqual } from "node:util";
 import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
-import { and, desc, eq, isNull } from "drizzle-orm";
-import { documents, highlights } from "../db/schema";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { documents, highlights, notes } from "../db/schema";
 import type { Document, DocumentUpload } from "./api-types";
 import { lockUser, type Tx, withUser } from "./db";
 import { ApiErr, check, invalid, notFound } from "./http";
@@ -151,6 +151,14 @@ export function remove(userId: string, id: string) {
     await tx.update(documents).set({ deletedAt: new Date().toISOString() }).where(eq(documents.id, id));
     // Sus subrayados dejan de verse con él: los enlaces a ambos quedan rotos.
     await breakLinksTo(tx, "document", [id]);
-    await breakLinksTo(tx, "highlight", tx.select({ id: highlights.id }).from(highlights).where(eq(highlights.documentId, id)).getSQL());
+    const hls = tx.select({ id: highlights.id }).from(highlights).where(eq(highlights.documentId, id));
+    await breakLinksTo(tx, "highlight", hls.getSQL());
+    // Las notas de sus subrayados también (como highlights.remove): sin el documento no tienen lugar.
+    const gone = await tx
+      .update(notes)
+      .set({ deletedAt: new Date().toISOString() })
+      .where(and(inArray(notes.highlightId, hls), isNull(notes.deletedAt)))
+      .returning({ id: notes.id });
+    await breakLinksTo(tx, "note", gone.map((n) => n.id));
   });
 }
