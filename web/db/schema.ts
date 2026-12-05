@@ -1,4 +1,4 @@
-import { halfvec, pgTable, unique, text, boolean, timestamp, index, foreignKey, uuid, integer, pgPolicy, check, jsonb, char, bigint, smallint, date, time, numeric, primaryKey, pgEnum } from "drizzle-orm/pg-core"
+import { halfvec, pgTable, unique, text, boolean, timestamp, index, foreignKey, uuid, integer, pgPolicy, check, jsonb, char, bigint, smallint, date, time, numeric, doublePrecision, primaryKey, pgEnum } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 import { regconfig, tsvector } from "./types"
 
@@ -552,6 +552,147 @@ export const highlightLabels = pgTable("highlight_labels", {
 		}).onDelete("cascade"),
 	pgPolicy("highlight_labels_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
 	check("highlight_labels_labels_check", sql`jsonb_typeof(labels) = 'object'::text`),
+]);
+
+export const flashcards = pgTable("flashcards", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	userId: text("user_id").notNull(),
+	subjectId: uuid("subject_id").notNull(),
+	front: text().notNull(),
+	back: text().notNull(),
+	highlightId: uuid("highlight_id"),
+	pageId: uuid("page_id"),
+	origin: text().notNull(),
+	due: timestamp({ withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	stability: doublePrecision().default(0).notNull(),
+	difficulty: doublePrecision().default(0).notNull(),
+	scheduledDays: integer("scheduled_days").default(0).notNull(),
+	learningSteps: integer("learning_steps").default(0).notNull(),
+	reps: integer().default(0).notNull(),
+	lapses: integer().default(0).notNull(),
+	state: smallint().default(0).notNull(),
+	lastReview: timestamp("last_review", { withTimezone: true, mode: 'string' }),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
+}, (table) => [
+	index("flashcards_due_idx").using("btree", table.userId.asc().nullsLast().op("timestamptz_ops"), table.due.asc().nullsLast().op("text_ops")).where(sql`(deleted_at IS NULL)`),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "flashcards_user_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.userId, table.subjectId],
+			foreignColumns: [subjects.id, subjects.userId],
+			name: "flashcards_subject_id_user_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.userId, table.highlightId],
+			foreignColumns: [highlights.id, highlights.userId],
+			name: "flashcards_highlight_id_user_id_fkey"
+		}).onDelete("set null"),
+	foreignKey({
+			columns: [table.userId, table.pageId],
+			foreignColumns: [pages.id, pages.userId],
+			name: "flashcards_page_id_user_id_fkey"
+		}).onDelete("set null"),
+	unique("flashcards_id_user_id_key").on(table.id, table.userId),
+	pgPolicy("flashcards_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("flashcards_front_check", sql`(length(front) >= 1) AND (length(front) <= 1000)`),
+	check("flashcards_back_check", sql`(length(back) >= 1) AND (length(back) <= 4000)`),
+	check("flashcards_origin_check", sql`origin = ANY (ARRAY['ai'::text, 'manual'::text])`),
+	check("flashcards_state_check", sql`(state >= 0) AND (state <= 3)`),
+	check("flashcards_check", sql`num_nonnulls(highlight_id, page_id) <= 1`),
+]);
+
+export const flashcardReviews = pgTable("flashcard_reviews", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	userId: text("user_id").notNull(),
+	flashcardId: uuid("flashcard_id").notNull(),
+	rating: smallint().notNull(),
+	reviewedAt: timestamp("reviewed_at", { withTimezone: true, mode: 'string' }).notNull(),
+	prev: jsonb().notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("flashcard_reviews_card_idx").using("btree", table.flashcardId.asc().nullsLast().op("timestamptz_ops"), table.reviewedAt.asc().nullsLast().op("timestamptz_ops")),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "flashcard_reviews_user_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.userId, table.flashcardId],
+			foreignColumns: [flashcards.id, flashcards.userId],
+			name: "flashcard_reviews_flashcard_id_user_id_fkey"
+		}).onDelete("cascade"),
+	pgPolicy("flashcard_reviews_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("flashcard_reviews_rating_check", sql`(rating >= 1) AND (rating <= 4)`),
+	check("flashcard_reviews_prev_check", sql`jsonb_typeof(prev) = 'object'::text`),
+]);
+
+export const quizzes = pgTable("quizzes", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	userId: text("user_id").notNull(),
+	subjectId: uuid("subject_id").notNull(),
+	title: text().notNull(),
+	pageId: uuid("page_id"),
+	highlightId: uuid("highlight_id"),
+	questions: jsonb().notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
+}, (table) => [
+	index("quizzes_subject_idx").using("btree", table.userId.asc().nullsLast().op("text_ops"), table.subjectId.asc().nullsLast().op("text_ops")).where(sql`(deleted_at IS NULL)`),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "quizzes_user_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.userId, table.subjectId],
+			foreignColumns: [subjects.id, subjects.userId],
+			name: "quizzes_subject_id_user_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.userId, table.highlightId],
+			foreignColumns: [highlights.id, highlights.userId],
+			name: "quizzes_highlight_id_user_id_fkey"
+		}).onDelete("set null"),
+	foreignKey({
+			columns: [table.userId, table.pageId],
+			foreignColumns: [pages.id, pages.userId],
+			name: "quizzes_page_id_user_id_fkey"
+		}).onDelete("set null"),
+	unique("quizzes_id_user_id_key").on(table.id, table.userId),
+	pgPolicy("quizzes_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("quizzes_title_check", sql`(length(title) >= 1) AND (length(title) <= 300)`),
+	check("quizzes_questions_check", sql`(jsonb_typeof(questions) = 'array'::text) AND ((jsonb_array_length(questions) >= 1) AND (jsonb_array_length(questions) <= 10))`),
+	check("quizzes_check", sql`num_nonnulls(highlight_id, page_id) <= 1`),
+]);
+
+export const quizAttempts = pgTable("quiz_attempts", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	userId: text("user_id").notNull(),
+	quizId: uuid("quiz_id").notNull(),
+	answers: jsonb().notNull(),
+	score: integer().notNull(),
+	total: integer().notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("quiz_attempts_quiz_idx").using("btree", table.quizId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.asc().nullsLast().op("timestamptz_ops")),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "quiz_attempts_user_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.userId, table.quizId],
+			foreignColumns: [quizzes.id, quizzes.userId],
+			name: "quiz_attempts_quiz_id_user_id_fkey"
+		}).onDelete("cascade"),
+	pgPolicy("quiz_attempts_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("quiz_attempts_answers_check", sql`jsonb_typeof(answers) = 'array'::text`),
+	check("quiz_attempts_check", sql`((total >= 1) AND (total <= 10)) AND ((score >= 0) AND (score <= total))`),
 ]);
 
 export const evalResults = pgTable("eval_results", {
