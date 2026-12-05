@@ -2,6 +2,19 @@
 import { v7 } from "uuid";
 import type {
   ApiError,
+  AttemptResult,
+  CommandEvent,
+  CommandRequest,
+  CreateAttempt,
+  CreateFlashcards,
+  CreateQuiz,
+  CreateReview,
+  DueCount,
+  Flashcard,
+  FlashcardReview,
+  Quiz,
+  QuizSummary,
+  UpdateFlashcard,
   AskEvent,
   AskRequest,
   AskScope,
@@ -144,6 +157,18 @@ export const api = {
     call<List<Backlink>>(`/backlinks?${new URLSearchParams({ targets: targets.map((t) => `${t.type}:${t.id}`).join(",") })}`),
   searchMentions: (q: string, types?: EntityType[]) =>
     call<List<MentionResult>>(`/mentions/search?${new URLSearchParams({ q, ...(types && { types: types.join(",") }) })}`),
+  listFlashcards: (opts: { subject_id?: Id; due?: "today"; tz?: string; cursor?: string } = {}) =>
+    call<List<Flashcard>>(`/flashcards?${new URLSearchParams(Object.entries(opts).filter(([, v]) => v) as [string, string][])}`),
+  dueCount: (tz: string) => call<DueCount>(`/flashcards/due-count?${new URLSearchParams({ tz })}`),
+  createFlashcards: (b: CreateFlashcards) => call<List<Flashcard>>("/flashcards", "POST", b),
+  updateFlashcard: (id: Id, b: UpdateFlashcard) => call<Flashcard>(`/flashcards/${id}`, "PATCH", b),
+  deleteFlashcard: (id: Id) => call<void>(`/flashcards/${id}`, "DELETE"),
+  reviewFlashcard: (id: Id, b: CreateReview) => call<{ flashcard: Flashcard; review: FlashcardReview }>(`/flashcards/${id}/reviews`, "POST", b),
+  listQuizzes: (subject_id?: Id) => call<List<QuizSummary>>(`/quizzes${subject_id ? `?${new URLSearchParams({ subject_id })}` : ""}`),
+  getQuiz: (id: Id) => call<Quiz>(`/quizzes/${id}`),
+  createQuiz: (b: CreateQuiz) => call<Quiz>("/quizzes", "POST", b),
+  deleteQuiz: (id: Id) => call<void>(`/quizzes/${id}`, "DELETE"),
+  createAttempt: (quizId: Id, b: CreateAttempt) => call<AttemptResult>(`/quizzes/${quizId}/attempts`, "POST", b),
   search: (q: string, opts: { subject_id?: Id; types?: EntityType[]; limit?: number } = {}) =>
     call<List<SearchResult>>(
       `/search?${new URLSearchParams({
@@ -191,22 +216,22 @@ export async function uploadDocument(file: File, subjectId: Id): Promise<Id> {
 }
 
 /** Un bloque SSE ("event: x\ndata: {...}") → evento del asistente; null si no trae datos. */
-export function parseSseBlock(block: string): AskEvent | null {
+export function parseSseBlock(block: string): AskEvent | CommandEvent | null {
   let event = "message";
   let data = "";
   for (const line of block.split("\n")) {
     if (line.startsWith("event:")) event = line.slice(6).trim();
     else if (line.startsWith("data:")) data += line.slice(5).trim();
   }
-  return data ? ({ event, data: JSON.parse(data) } as AskEvent) : null;
+  return data ? ({ event, data: JSON.parse(data) } as AskEvent | CommandEvent) : null;
 }
 
-/** Pregunta al asistente y entrega cada evento SSE a `onEvent` (status → token… → citations → done, o error).
- * Los errores antes de empezar (400, 409, 429, 503) llegan como ApiRequestError con sus details. */
-export async function askStream(req: AskRequest, onEvent: (e: AskEvent) => void): Promise<void> {
+/** POST con respuesta SSE: entrega cada evento a `onEvent`. Los errores antes de empezar (400, 404, 409, 413, 429, 503)
+ * llegan como ApiRequestError con sus details. */
+async function sseStream<E>(path: string, body: unknown, onEvent: (e: E) => void): Promise<void> {
   let res: Response;
   try {
-    res = await fetch("/api/v1/assistant/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(req) });
+    res = await fetch(`/api/v1${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   } catch {
     throw new ApiRequestError(0, "offline", "Sin conexión con el servidor.");
   }
@@ -224,7 +249,13 @@ export async function askStream(req: AskRequest, onEvent: (e: AskEvent) => void)
     for (let i = buf.indexOf("\n\n"); i >= 0; i = buf.indexOf("\n\n")) {
       const ev = parseSseBlock(buf.slice(0, i));
       buf = buf.slice(i + 2);
-      if (ev) onEvent(ev);
+      if (ev) onEvent(ev as E);
     }
   }
 }
+
+/** Pregunta al asistente (status → token… → citations → done, o error). */
+export const askStream = (req: AskRequest, onEvent: (e: AskEvent) => void) => sseStream("/assistant/ask", req, onEvent);
+
+/** Corre un comando con IA (status → token… → done con el borrador validado, o error). No guarda nada. */
+export const commandStream = (req: CommandRequest, onEvent: (e: CommandEvent) => void) => sseStream("/ai/commands", req, onEvent);
