@@ -6,7 +6,8 @@ type Node = { type?: string; text?: string; content?: unknown; props?: Record<st
 function inlineText(content: unknown): string {
   if (!Array.isArray(content)) return "";
   return content
-    .map((c: Node) => (c?.type === "text" ? (c.text ?? "") : inlineText(c?.content)))
+    // Las menciones (fase 5) se leen como «@etiqueta»: el extracto de backlinks y la búsqueda no las pierden.
+    .map((c: Node) => (c?.type === "text" ? (c.text ?? "") : c?.type === "mention" ? `@${String(c.props?.label ?? "")}` : inlineText(c?.content)))
     .join("");
 }
 

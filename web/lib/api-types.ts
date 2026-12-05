@@ -271,8 +271,14 @@ export type Link = {
 /** Solo enlaces fuera del editor: source_type "highlight" o "note" (los de una página salen de su contenido). */
 export type CreateLink = { id: Id; source_type: "highlight" | "note"; source_id: Id; target_type: EntityType; target_id: Id };
 
+/** Enlace que sale de un elemento (GET /links?source_type=&source_id=), con el nombre de su destino para mostrarlo. */
+export type OutgoingLink = Link & { target_label: string };
+
+/** Backlink de GET /backlinks?targets=tipo:id,… (hasta 200 destinos): `target_*` dice a cuál de ellos llega. */
 export type Backlink = {
   link_id: Id;
+  target_type: EntityType;
+  target_id: Id;
   source_type: EntityType;
   source_id: Id;
   source_title: string;

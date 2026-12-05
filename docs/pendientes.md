@@ -12,9 +12,13 @@ Cosas conocidas que no bloquean, pero que hay que resolver más adelante. Al cer
 - Un trabajo periódico (Vercel Schedules o EventBridge, o el worker) que borre de S3 los objetos `images/*` cuya fila en `images` siga con `uploaded = false` después de 24 h, y también esa fila. Es lo que prevé la página 03 de Notion: «si la app no confirma la subida en 24 horas, un trabajo limpia el archivo huérfano».
 - Además, firmar el `Content-Type` (y, si se puede, un límite de tamaño) en la URL de subida, y ajustar el test [R1-1] para que espere que S3 rechace el PUT.
 
-## 2. El candado del árbol de páginas es por usuario (anotado el 30 nov. 2026)
+## 2. El candado del árbol de páginas y de los enlaces es por usuario (anotado el 30 nov. 2026; ampliado en la fase 5)
 
-**Qué pasa:** para evitar ciclos y páginas huérfanas, `create`, `move` y `remove` de páginas y `remove` de materias toman `pg_advisory_xact_lock(hashtext('pages:<user_id>'))` (`web/lib/pages.ts`, `lockTree`; `web/lib/subjects.ts`, `remove`). Así, todos los cambios al árbol de un mismo usuario se hacen uno tras otro, incluso entre materias distintas.
+**Qué pasa:** todos toman `pg_advisory_xact_lock(hashtext('pages:<user_id>'))` (`lockUser` en `web/lib/db.ts`):
+- Para evitar ciclos y páginas huérfanas: `create`, `move` y `remove` de páginas y `remove` de materias.
+- Desde el PR de arreglos de la fase 5, también lo que escribe enlaces y las papeleras: el PATCH de una página con contenido (rehace sus enlaces), `POST /links`, crear una nota y mandar a la papelera una nota, un subrayado o un documento. Antes cada uno bloqueaba filas en su propio orden y podían bloquearse entre sí (deadlock y 500), o dejar un enlace vivo a algo que se estaba borrando.
+
+Así, todos los cambios al árbol y a los enlaces de un mismo usuario se hacen uno tras otro, incluso entre materias distintas.
 
 **Por qué está bien por ahora:** con un solo usuario y pocas operaciones simultáneas no se nota.
 
@@ -54,3 +58,9 @@ Cosas conocidas que no bloquean, pero que hay que resolver más adelante. Al cer
 **Mientras tanto:** el lector ofrece «Abrir el PDF en el navegador», que navega directo al archivo y no depende de CORS.
 
 **Qué hacer al desplegar:** configurar el CORS del bucket con `GET` (y `PUT` para la subida) desde el origen de la app, y comprobar que el lector abre un PDF antes de darlo por listo.
+
+## 7. Volver a una versión sin menciones rompe las páginas que las tienen (anotado el 4 dic. 2026, CodeRabbit en el PR #6)
+
+**Qué pasa:** desde la fase 5 el contenido de una página puede tener inline content `mention`. Una versión anterior del editor no registra ese tipo: si se vuelve a desplegar, BlockNote recibe un nodo que no conoce.
+
+**Qué hacer si hay que volver atrás:** desplegar una versión que siga registrando `mention` (aunque sea solo para mostrarla como texto), o convertir antes las menciones a texto en la base. No volver atrás solo la aplicación.

@@ -2,19 +2,23 @@
 
 // Menús flotantes del lector: al seleccionar texto (subrayar con un color) y al abrir un subrayado (cambiar color,
 // nota, enlazar, papelera). Solo botones: se manejan con Tab/Enter y Escape los cierra (lo hace el visor).
+import { useEffect, useRef } from "react";
 import type { HighlightColor, HighlightLabels } from "@/lib/api-types";
 import { COLOR_BG, COLORS } from "@/lib/highlight-colors";
 
 type Extra = { label: string; onClick: () => void };
 
 export function ColorMenu({ label, labels, current, onPick, extras }: { label: string; labels: HighlightLabels; current?: HighlightColor; onPick: (c: HighlightColor) => void; extras: Extra[] }) {
+  const first = useRef<HTMLButtonElement>(null);
+  // Foco al primer color sin desplazar la vista (autoFocus desplaza, eso dispara onScroll y el menú se cerraba).
+  useEffect(() => first.current?.focus({ preventScroll: true }), []);
   return (
     <div role="toolbar" aria-label={label} className="flex items-center gap-1.5 rounded-control border border-line bg-sheet p-1.5 shadow-lg">
       {COLORS.map((c, i) => (
         <button
           key={c}
           type="button"
-          autoFocus={i === 0}
+          ref={i === 0 ? first : undefined}
           aria-label={labels[c]}
           aria-pressed={current ? current === c : undefined}
           title={labels[c]}

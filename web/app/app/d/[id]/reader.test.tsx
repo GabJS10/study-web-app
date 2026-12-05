@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 // Lector de PDF (fase 5): el visor de pdf.js va simulado (no corre en jsdom); se prueba lo nuestro alrededor.
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Document, Highlight, HighlightLabels } from "@/lib/api-types";
+import type { Document, Highlight, HighlightLabels, Note } from "@/lib/api-types";
 import type { PdfViewProps } from "./pdf-view";
 
 const h = vi.hoisted(() => ({
@@ -16,9 +17,21 @@ const h = vi.hoisted(() => ({
     deleteHighlight: vi.fn(),
     getHighlightLabels: vi.fn(),
     putHighlightLabels: vi.fn(),
+    listNotes: vi.fn(),
+    createNote: vi.fn(),
+    updateNote: vi.fn(),
+    deleteNote: vi.fn(),
+    listBacklinks: vi.fn(),
+    searchMentions: vi.fn(),
+    createLink: vi.fn(),
+    listLinks: vi.fn(),
+    deleteLink: vi.fn(),
   },
+  search: new URLSearchParams("page=3"),
+  notifyPageOpen: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams("page=3") }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => h.search }));
+vi.mock("../../pomodoro", () => ({ notifyPageOpen: h.notifyPageOpen }));
 vi.mock("next/dynamic", () => ({
   default: () => (p: PdfViewProps) => {
     h.view = p;
@@ -50,6 +63,10 @@ let saved: Highlight[] = [];
 beforeEach(() => {
   saved = [];
   h.view = null;
+  h.search = new URLSearchParams("page=3");
+  h.notifyPageOpen.mockReset();
+  h.api.listLinks.mockResolvedValue({ items: [] });
+  h.api.deleteLink.mockResolvedValue(undefined);
   h.api.getDocument.mockResolvedValue(DOC);
   h.api.listHighlights.mockImplementation(async () => ({ items: [...saved] }));
   h.api.getHighlightLabels.mockResolvedValue(DEFAULT_LABELS);
@@ -59,6 +76,42 @@ beforeEach(() => {
     return x;
   });
   h.api.putHighlightLabels.mockImplementation(async (l: HighlightLabels) => l);
+  h.api.listNotes.mockResolvedValue({ items: [], next_cursor: null });
+  h.api.listBacklinks.mockResolvedValue({ items: [] });
+  h.api.createNote.mockImplementation(async (b: Note) => ({ ...b, subject_id: DOC.subject_id, origin: "user", created_at: "", updated_at: "" }));
+  h.api.createLink.mockImplementation(async (b: object) => ({ ...b, source_block_id: "", broken: false, created_at: "" }));
+});
+
+const HL: Highlight = { id: "0193f0aa-0000-7000-8000-0000000000e1", document_id: DOC.id, page_number: 2, color: "red", text: "Costo fijo", position: POS, created_at: "", updated_at: "" };
+
+describe("notas y enlaces desde un subrayado", () => {
+  it("«Nota» abre un editor anclado al subrayado; la nota se guarda y queda en la lista", async () => {
+    saved = [HL];
+    render(<Reader id={DOC.id} />);
+    await screen.findByTestId("visor");
+    act(() => h.view!.onNote!(HL));
+    fireEvent.change(await screen.findByLabelText("Nueva nota del subrayado"), { target: { value: "Preguntar en clase" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar nota" }));
+    await waitFor(() => expect(h.api.createNote).toHaveBeenCalledWith(expect.objectContaining({ body: "Preguntar en clase", highlight_id: HL.id })));
+    const panel = screen.getByRole("tabpanel", { name: "Subrayados" });
+    await within(panel).findByText("Preguntar en clase");
+  });
+
+  it("«Enlazar a página» busca páginas y crea el enlace desde el subrayado", async () => {
+    saved = [HL];
+    const P = "0193f0aa-0000-7000-8000-0000000000f1";
+    h.api.searchMentions.mockResolvedValue({ items: [{ type: "page", id: P, label: "Costos fijos", snippet: "" }] });
+    render(<Reader id={DOC.id} />);
+    await screen.findByTestId("visor");
+    act(() => h.view!.onLink!(HL));
+    fireEvent.change(await screen.findByLabelText("Buscar página"), { target: { value: "costos" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Costos fijos/ }, { timeout: 2000 }));
+    await waitFor(() =>
+      expect(h.api.createLink).toHaveBeenCalledWith(expect.objectContaining({ source_type: "highlight", source_id: HL.id, target_type: "page", target_id: P })),
+    );
+    expect(h.api.searchMentions).toHaveBeenCalledWith("costos", ["page"]);
+    await screen.findByText(/Enlazado a «Costos fijos»/);
+  });
 });
 afterEach(cleanup);
 
@@ -142,5 +195,163 @@ describe("menú de colores", () => {
     render(<ColorMenu label="Subrayado" labels={DEFAULT_LABELS} current="blue" onPick={() => {}} extras={[]} />);
     expect(screen.getByRole("button", { name: "Ejemplo" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByRole("button", { name: "Definición" }).getAttribute("aria-pressed")).toBe("false");
+  });
+});
+
+// Arreglos de la revisión de la fase 5 (revisores, CodeRabbit en el PR #6 y la prueba en el navegador).
+const NOTE: Note = { id: "0193f0aa-0000-7000-8000-0000000000c1", subject_id: DOC.subject_id, highlight_id: HL.id, body: "Preguntar en clase", origin: "user", created_at: "", updated_at: "" };
+const deferred = <T,>() => {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((a, b) => ((resolve = a), (reject = b)));
+  return { promise, resolve, reject };
+};
+
+describe("arreglos de la revisión", () => {
+  it("salta cuando cambian ?page= o ?h= con el lector ya abierto (cita o chip del mismo documento)", async () => {
+    saved = [HL];
+    const { rerender } = render(<Reader id={DOC.id} />);
+    await screen.findByTestId("visor");
+    expect(h.view!.jump.page).toBe(3);
+    h.search = new URLSearchParams("page=12");
+    rerender(<Reader id={DOC.id} />);
+    await waitFor(() => expect(h.view!.jump.page).toBe(12));
+    h.search = new URLSearchParams(`h=${HL.id}`);
+    rerender(<Reader id={DOC.id} />);
+    await waitFor(() => expect(h.view!.jump.highlightId).toBe(HL.id));
+  });
+
+  it("al volver de la caché de Next (Activity) no repite el salto ni recarga encima de lo hecho (CodeRabbit, PR #7)", async () => {
+    saved = [HL];
+    const ui = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <Reader id={DOC.id} />
+      </Activity>
+    );
+    const { rerender } = render(ui("visible"));
+    await screen.findByTestId("visor");
+    await waitFor(() => expect(h.api.listNotes).toHaveBeenCalledTimes(1));
+    const n = h.view!.jump.n;
+    rerender(ui("hidden"));
+    rerender(ui("visible"));
+    await act(async () => {});
+    expect(h.view!.jump.n).toBe(n);
+    expect(h.api.listNotes).toHaveBeenCalledTimes(1);
+    expect(h.api.listHighlights).toHaveBeenCalledTimes(1);
+  });
+
+  it("si la carga del documento falló, al volver de la caché lo reintenta (CodeRabbit, PR #7)", async () => {
+    const ui = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <Reader id={DOC.id} />
+      </Activity>
+    );
+    h.api.getDocument.mockRejectedValueOnce(new Error("Sin conexión."));
+    const { rerender } = render(ui("visible"));
+    await screen.findByText("Sin conexión.");
+    rerender(ui("hidden"));
+    rerender(ui("visible"));
+    await screen.findByTestId("visor");
+    expect(screen.queryByText("Sin conexión.")).toBeNull();
+  });
+
+  it("avisa la materia del PDF abierto (el asistente la usa como alcance) y la quita al salir", async () => {
+    const { unmount } = render(<Reader id={DOC.id} />);
+    await waitFor(() => expect(h.notifyPageOpen).toHaveBeenCalledWith({ subject_id: DOC.subject_id, page_id: null }));
+    unmount();
+    expect(h.notifyPageOpen).toHaveBeenLastCalledWith(null);
+  });
+
+  it("carga solo las notas del documento; mientras tanto no deja crear notas; si falla, avisa y se reintenta", async () => {
+    saved = [HL];
+    const carga = deferred<{ items: Note[]; next_cursor: null }>();
+    h.api.listNotes.mockReturnValueOnce(carga.promise);
+    render(<Reader id={DOC.id} />);
+    await screen.findByTestId("visor");
+    expect(h.api.listNotes).toHaveBeenCalledWith({ document_id: DOC.id }, undefined);
+    act(() => h.view!.onNote!(HL));
+    expect(screen.queryByLabelText("Nueva nota del subrayado")).toBeNull();
+    await act(async () => carga.reject(new Error("Sin conexión.")));
+    await screen.findByText(/No se pudieron cargar las notas/);
+    h.api.listNotes.mockResolvedValueOnce({ items: [NOTE], next_cursor: null });
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    await screen.findByLabelText("Nueva nota del subrayado");
+    expect(within(screen.getByRole("tabpanel", { name: "Subrayados" })).getByText("Preguntar en clase")).toBeTruthy();
+  });
+
+  it("«Guardar nota»: sin doble envío, mismo id al reintentar tras un fallo y no borra lo escrito mientras guardaba", async () => {
+    saved = [HL];
+    render(<Reader id={DOC.id} />);
+    await screen.findByTestId("visor");
+    act(() => h.view!.onNote!(HL));
+    const campo = await screen.findByLabelText("Nueva nota del subrayado");
+    fireEvent.change(campo, { target: { value: "Uno" } });
+    h.api.createNote.mockRejectedValueOnce(new Error("Sin conexión."));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar nota" }));
+    await screen.findByText("Sin conexión.");
+    const lento = deferred<Note>();
+    h.api.createNote.mockReturnValueOnce(lento.promise);
+    fireEvent.click(screen.getByRole("button", { name: "Guardar nota" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar nota" }));
+    expect(h.api.createNote).toHaveBeenCalledTimes(2);
+    const [a, b] = h.api.createNote.mock.calls.map((c) => c[0].id);
+    expect(b).toBe(a);
+    fireEvent.change(campo, { target: { value: "Uno y algo más" } });
+    await act(async () => lento.resolve({ ...NOTE, id: a, body: "Uno" }));
+    expect((campo as HTMLTextAreaElement).value).toBe("Uno y algo más");
+  });
+
+  it("una edición que responde después de mandar la nota a la papelera no la vuelve a mostrar", async () => {
+    saved = [HL];
+    h.api.listNotes.mockResolvedValue({ items: [NOTE], next_cursor: null });
+    render(<Reader id={DOC.id} />);
+    await screen.findByTestId("visor");
+    act(() => h.view!.onNote!(HL));
+    fireEvent.change(await screen.findByLabelText("Editar nota"), { target: { value: "Otra cosa" } });
+    const lento = deferred<Note>();
+    h.api.updateNote.mockReturnValueOnce(lento.promise);
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    h.api.deleteNote.mockResolvedValueOnce(undefined);
+    fireEvent.click(within(screen.getByRole("article", { name: "Nota" })).getByRole("button", { name: "Papelera" }));
+    await waitFor(() => expect(screen.queryByRole("article", { name: "Nota" })).toBeNull());
+    await act(async () => lento.resolve({ ...NOTE, body: "Otra cosa" }));
+    expect(screen.queryByText("Otra cosa")).toBeNull();
+    expect(within(screen.getByRole("tabpanel", { name: "Subrayados" })).queryByText(/Preguntar en clase|Otra cosa/)).toBeNull();
+  });
+
+  it("mandar a la papelera un subrayado cierra su panel de notas y quita sus notas", async () => {
+    saved = [HL];
+    h.api.listNotes.mockResolvedValue({ items: [NOTE], next_cursor: null });
+    h.api.deleteHighlight.mockResolvedValue(undefined);
+    render(<Reader id={DOC.id} />);
+    await screen.findByTestId("visor");
+    act(() => h.view!.onNote!(HL));
+    await screen.findByRole("region", { name: "Notas del subrayado" });
+    await act(async () => h.view!.onDelete(HL));
+    expect(screen.queryByRole("region", { name: "Notas del subrayado" })).toBeNull();
+    expect(screen.queryByText("Preguntar en clase")).toBeNull();
+  });
+
+  it("el panel del subrayado muestra sus enlaces y los de sus notas, y deja quitarlos; pulsar una nota salta al subrayado", async () => {
+    saved = [HL];
+    h.api.listNotes.mockResolvedValue({ items: [NOTE], next_cursor: null });
+    const P = "0193f0aa-0000-7000-8000-0000000000f1";
+    h.api.listLinks.mockImplementation(async (type: string) => ({
+      items:
+        type === "highlight"
+          ? [{ id: "0193f0aa-0000-7000-8000-00000000aa01", source_type: "highlight", source_id: HL.id, source_block_id: "", target_type: "page", target_id: P, broken: false, created_at: "", target_label: "Costos fijos" }]
+          : [],
+    }));
+    render(<Reader id={DOC.id} />);
+    await screen.findByTestId("visor");
+    const nota = await within(screen.getByRole("tabpanel", { name: "Subrayados" })).findByRole("button", { name: /Preguntar en clase/ });
+    fireEvent.click(nota);
+    await waitFor(() => expect(h.view!.jump.highlightId).toBe(HL.id));
+    const panel = await screen.findByRole("region", { name: "Notas del subrayado" });
+    expect((await within(panel).findByRole("link", { name: /Costos fijos/ })).getAttribute("href")).toBe(`/app/p/${P}`);
+    expect(h.api.listLinks).toHaveBeenCalledWith("note", NOTE.id);
+    fireEvent.click(within(panel).getByRole("button", { name: "Quitar enlace a «Costos fijos»" }));
+    await waitFor(() => expect(within(panel).queryByRole("link", { name: /Costos fijos/ })).toBeNull());
+    expect(h.api.deleteLink).toHaveBeenCalledWith("0193f0aa-0000-7000-8000-00000000aa01");
   });
 });

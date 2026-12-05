@@ -1,9 +1,9 @@
 // Subrayados de un PDF (fase 5, 00.2) y el significado editable de sus colores. Todo pasa por withUser() (RLS).
 import { isDeepStrictEqual } from "node:util";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import { documents, highlightLabels, highlights } from "../db/schema";
-import type { Highlight, HighlightColor, HighlightLabels, HighlightPosition } from "./api-types";
-import { type Tx, withUser } from "./db";
+import { documents, highlightLabels, highlights, notes } from "../db/schema";
+import type { Highlight, HighlightColor, HighlightLabels, HighlightPosition, HighlightRect } from "./api-types";
+import { lockUser, type Tx, withUser } from "./db";
 import { ApiErr, check, invalid, notFound } from "./http";
 import { breakLinksTo } from "./links";
 import { detectLanguage } from "./page-text";
@@ -84,9 +84,13 @@ export async function create(userId: string, body: unknown): Promise<{ highlight
     text: v.str("text", 1, 10_000),
   };
   v.done();
-  const position = (body as Record<string, unknown>).position;
-  const error = positionError(position, input.pageNumber);
+  const raw = (body as Record<string, unknown>).position;
+  const error = positionError(raw, input.pageNumber);
   if (error) throw invalid({ position: error });
+  // Solo las claves conocidas: lo demás no se guarda (si no, cualquiera mete MB de basura en la fila y vuelve en cada GET).
+  const p = raw as HighlightPosition;
+  const rect = (r: HighlightRect): HighlightRect => ({ x1: r.x1, y1: r.y1, x2: r.x2, y2: r.y2, width: r.width, height: r.height, pageNumber: r.pageNumber });
+  const position: HighlightPosition = { boundingRect: rect(p.boundingRect), rects: p.rects.map(rect), pageNumber: p.pageNumber };
   return withUser(userId, async (tx) => {
     const doc = await aliveDocument(tx, input.documentId);
     if (doc.status !== "ready" || !doc.pageCount) throw new ApiErr(409, "invalid_state", "El PDF todavía no está listo.");
@@ -119,12 +123,19 @@ export async function update(userId: string, id: string, body: unknown) {
   });
 }
 
-/** Papelera: el subrayado; los enlaces que llegan a él quedan rotos. */
+/** Papelera: el subrayado y sus notas (sin él no tienen lugar); los enlaces que llegan a ellos quedan rotos. */
 export function remove(userId: string, id: string) {
   return withUser(userId, async (tx) => {
+    await lockUser(tx, userId); // papelera: en fila con quien escribe enlaces
     await aliveHighlight(tx, id);
     await tx.update(highlights).set({ deletedAt: sql`now()` }).where(eq(highlights.id, id));
     await breakLinksTo(tx, "highlight", [id]);
+    await tx
+      .update(notes)
+      .set({ deletedAt: sql`now()` })
+      .where(and(eq(notes.highlightId, id), isNull(notes.deletedAt)));
+    // Subconsulta, no lista de ids: sin tope de parámetros. Las que ya estaban en la papelera ya tenían sus enlaces rotos.
+    await breakLinksTo(tx, "note", tx.select({ id: notes.id }).from(notes).where(eq(notes.highlightId, id)).getSQL());
   });
 }
 

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiRequestError, notifyPagesChanged } from "@/lib/api-client";
 import type { Page, PageContent, UpdatePage } from "@/lib/api-types";
 import { notifyPageOpen } from "../../pomodoro";
+import { References } from "../../references";
 
 // BlockNote solo corre en el navegador.
 const Editor = dynamic(() => import("./editor"), { ssr: false, loading: () => <p className="text-muted">Cargando editor…</p> });
@@ -25,6 +26,16 @@ export function PageView({ id }: { id: string }) {
   const inFlight = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const conflictVersion = useRef<number | null>(null);
+  // Destinos de sus menciones que están en la papelera: el editor tacha esos chips.
+  const [broken, setBroken] = useState<ReadonlySet<string>>(() => new Set());
+  const brokenSeq = useRef(0);
+  const refreshBroken = useCallback(
+    () => {
+      const n = ++brokenSeq.current; // solo la respuesta más nueva: una vieja no pisa a otra posterior
+      api.listLinks("page", id).then((r) => n === brokenSeq.current && setBroken(new Set(r.items.filter((l) => l.broken).map((l) => l.target_id))), () => {});
+    },
+    [id],
+  );
 
   const load = useCallback(async () => {
     try {
@@ -35,14 +46,19 @@ export function PageView({ id }: { id: string }) {
       setEditorKey((k) => k + 1);
       setStatus("saved");
       setLoadError("");
+      refreshBroken();
     } catch (e) {
       setLoadError(e instanceof ApiRequestError && e.code === "not_found" ? "Esta página no existe o está en la papelera." : (e as Error).message);
     }
-  }, [id]);
+  }, [id, refreshBroken]);
 
+  // Guardado en curso (o el último): al volver de la caché de Next (Activity) se recarga cuando termina, y nunca encima
+  // de lo que quedó sin guardar. «Recargar la versión nueva» del conflicto sí descarta, a propósito.
+  const saving = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
+    saving.current.then(() => {
+      if (!Object.keys(pending.current).length) load();
+    });
   }, [load]);
 
   // El pomodoro liga cada sesión a la página y materia abiertas.
@@ -53,9 +69,13 @@ export function PageView({ id }: { id: string }) {
     return () => notifyPageOpen(null);
   }, [subjectId, id]);
 
-  async function flush(baseVersion?: number) {
+  function flush(baseVersion?: number): Promise<void> {
     clearTimeout(timer.current);
-    if (inFlight.current || Object.keys(pending.current).length === 0) return;
+    if (inFlight.current || Object.keys(pending.current).length === 0) return saving.current;
+    return (saving.current = save(baseVersion));
+  }
+
+  async function save(baseVersion?: number) {
     const sent = pending.current;
     pending.current = {};
     inFlight.current = true;
@@ -65,6 +85,7 @@ export function PageView({ id }: { id: string }) {
       version.current = res.version;
       conflictVersion.current = null;
       if (sent.title !== undefined || sent.icon !== undefined) notifyPagesChanged();
+      if (sent.content !== undefined) refreshBroken(); // los enlaces se rehicieron con este contenido
       setStatus(Object.keys(pending.current).length ? "saving" : "saved");
     } catch (e) {
       // No se pierde nada: lo no guardado vuelve a la cola (lo más nuevo gana).
@@ -83,7 +104,7 @@ export function PageView({ id }: { id: string }) {
       inFlight.current = false;
     }
     // Cambios hechos mientras se guardaba: se guardan a continuación.
-    if (Object.keys(pending.current).length) flush();
+    if (Object.keys(pending.current).length) await flush();
   }
   // Los listeners de ventana usan siempre la versión actual de flush.
   const flushRef = useRef(flush);
@@ -109,7 +130,9 @@ export function PageView({ id }: { id: string }) {
     return () => {
       window.removeEventListener("online", retry);
       window.removeEventListener("beforeunload", warn);
-      clearTimeout(timer.current);
+      // Al salir (navegación del cliente, o la página queda oculta en la caché de Next) se guarda ya lo pendiente:
+      // sin esto, el temporizador se cancelaba y se perdía lo último escrito.
+      flushRef.current();
     };
   }, []);
 
@@ -162,7 +185,13 @@ export function PageView({ id }: { id: string }) {
               onChange={(e) => change({ title: e.currentTarget.value })}
               className="w-full bg-transparent text-[40px] leading-tight font-semibold tracking-[-0.025em] placeholder:text-muted focus:outline-none"
             />
-            <Editor key={editorKey} pageId={page.id} initialContent={page.content} onChange={(content: PageContent) => change({ content })} />
+            <Editor key={editorKey} pageId={page.id} initialContent={page.content} broken={broken} onChange={(content: PageContent) => change({ content })} />
+            <section aria-labelledby="referencias" className="mt-8 border-t border-line pt-4">
+              <h2 id="referencias" className="mb-2 font-mono text-xs text-muted">
+                Referencias
+              </h2>
+              <References targets={[{ type: "page", id: page.id }]} empty="Todavía nada enlaza a esta página." />
+            </section>
           </article>
         </div>
       </div>

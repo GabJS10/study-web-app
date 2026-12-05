@@ -102,14 +102,15 @@ Si la tanda 1 encuentra un índice que falta (por ejemplo, para buscar subrayado
 | `GET /documents/{id}/highlights` | — | `200 { items: Highlight[] }` |
 | `POST /highlights` | `{ id, document_id, page_number, color, text, position }` | `201 Highlight` · `id_conflict` |
 | `PATCH /highlights/{id}` | `{ color }` | `200 Highlight` |
-| `DELETE /highlights/{id}` | — | `204` (papelera; rompe los enlaces que llegan) |
-| `GET /notes?highlight_id=` o `?subject_id=` | — | `200 { items: Note[], next_cursor }` |
+| `DELETE /highlights/{id}` | — | `204` (papelera, con sus notas; rompe los enlaces que llegan) |
+| `GET /notes?highlight_id=`, `?subject_id=` o `?document_id=` (notas de sus subrayados vivos) | — | `200 { items: Note[], next_cursor }` |
 | `POST /notes` | `{ id, body, highlight_id?, subject_id? }` | `201 Note` |
 | `PATCH /notes/{id}` | `{ body }` | `200 Note` |
 | `DELETE /notes/{id}` | — | `204` |
 | `POST /links` | `{ id, source_type, source_id, target_type, target_id }` | `201 Link`. `source_type` solo `highlight` o `note`; con `page` responde 400, porque los enlaces de una página salen de su contenido |
 | `DELETE /links/{id}` | — | `204`. Un enlace con `source_type='page'` responde `409 invalid_state`: se quita borrando la mención en la página |
-| `GET /backlinks?target_type=&target_id=` | — | `200 { items: Backlink[] }` |
+| `GET /links?source_type=&source_id=` | — | `200 { items: (Link & { target_label })[] }`: lo que enlaza ese elemento (nuevo, PR de arreglos) |
+| `GET /backlinks?target_type=&target_id=` o `?targets=tipo:id,…` (hasta 200) | — | `200 { items: Backlink[] }`, cada uno con `target_type` y `target_id` |
 | `GET /highlight-labels` | — | `200 { yellow, green, blue, red, purple }`: el significado de cada color (por defecto si no hay) |
 | `PUT /highlight-labels` | `{ yellow, green, blue, red, purple }` (de 1 a 40 caracteres cada uno) | `200` con lo guardado |
 | `GET /mentions/search?q=&types=` | — | `200 { items: { type, id, label, snippet }[] }`: para el menú `@` (nuevo; se agrega a 00.2) |

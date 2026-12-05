@@ -2,10 +2,10 @@
 // deja el trabajo en la cola de PDFs, estado, lectura con 302, reintento y papelera. El worker de Python procesa.
 import { isDeepStrictEqual } from "node:util";
 import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
-import { and, desc, eq, isNull } from "drizzle-orm";
-import { documents, highlights } from "../db/schema";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { documents, highlights, notes } from "../db/schema";
 import type { Document, DocumentUpload } from "./api-types";
-import { type Tx, withUser } from "./db";
+import { lockUser, type Tx, withUser } from "./db";
 import { ApiErr, check, invalid, notFound } from "./http";
 import { breakLinksTo } from "./links";
 import { enviar, PDF_QUEUE } from "./queue";
@@ -146,10 +146,19 @@ export function retry(userId: string, id: string) {
 /** Papelera. */
 export function remove(userId: string, id: string) {
   return withUser(userId, async (tx) => {
+    await lockUser(tx, userId); // papelera: en fila con quien escribe enlaces
     await aliveDoc(tx, id);
     await tx.update(documents).set({ deletedAt: new Date().toISOString() }).where(eq(documents.id, id));
     // Sus subrayados dejan de verse con él: los enlaces a ambos quedan rotos.
     await breakLinksTo(tx, "document", [id]);
-    await breakLinksTo(tx, "highlight", tx.select({ id: highlights.id }).from(highlights).where(eq(highlights.documentId, id)).getSQL());
+    const hls = tx.select({ id: highlights.id }).from(highlights).where(eq(highlights.documentId, id));
+    await breakLinksTo(tx, "highlight", hls.getSQL());
+    // Las notas de sus subrayados también (como highlights.remove): sin el documento no tienen lugar.
+    await tx
+      .update(notes)
+      .set({ deletedAt: new Date().toISOString() })
+      .where(and(inArray(notes.highlightId, hls), isNull(notes.deletedAt)));
+    // Subconsulta, no lista de ids: sin tope de parámetros. Las que ya estaban en la papelera ya tenían sus enlaces rotos.
+    await breakLinksTo(tx, "note", tx.select({ id: notes.id }).from(notes).where(inArray(notes.highlightId, hls)).getSQL());
   });
 }
