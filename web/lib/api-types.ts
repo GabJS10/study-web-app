@@ -290,5 +290,18 @@ export type Backlink = {
 /** Resultado del menú @ (GET /mentions/search?q=&types=). */
 export type MentionResult = { type: EntityType; id: Id; label: string; snippet: string };
 
+/** Resultado de GET /search (fase 5b). `snippet` marca las coincidencias entre \u0001 y \u0002 (nunca HTML).
+ * `type: "document"` es texto de un PDF: `id` es el documento y `page_number` la página donde aparece. */
+export type SearchResult = {
+  type: EntityType;
+  id: Id;
+  title: string;
+  snippet: string;
+  subject_id: Id;
+  document_id?: Id;
+  page_number?: number;
+  score: number;
+};
+
 /** Inline content "mention" de BlockNote: lo lee el servidor al guardar para mantener `links`. */
 export type MentionProps = { type: EntityType; id: Id; label: string };
