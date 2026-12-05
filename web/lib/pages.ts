@@ -10,6 +10,7 @@ import { iso } from "./subjects";
 import { plainText as extractText } from "./blocks";
 import { contentError } from "./content";
 import { detectLanguage } from "./page-text";
+import { breakLinksTo, syncLinks } from "./links";
 
 type Row = typeof pages.$inferSelect;
 const toSummary = (r: Row): PageSummary => ({
@@ -110,7 +111,10 @@ export async function create(userId: string, body: unknown): Promise<{ page: Pag
       .onConflictDoNothing({ target: pages.id })
       .returning()
       .catch(rethrowTooLarge);
-    if (row) return { page: toPage(row), created: true };
+    if (row) {
+      await syncLinks(tx, userId, row.id, input.content);
+      return { page: toPage(row), created: true };
+    }
     const [prev] = await tx.select().from(pages).where(eq(pages.id, input.id));
     const same =
       prev &&
@@ -162,6 +166,8 @@ export async function update(userId: string, id: string, body: unknown) {
       if (!latest) throw notFound();
       throw new ApiErr(409, "version_conflict", "La página cambió desde que la abriste.", { current_version: latest.version });
     }
+    // Los enlaces de la página salen de sus menciones: se rehacen con el mismo contenido que se acaba de guardar.
+    if (content !== undefined) await syncLinks(tx, userId, id, content);
     return { version: row.version, updated_at: iso(row.updated_at) };
   });
 }
@@ -206,9 +212,11 @@ export function remove(userId: string, id: string) {
   return withUser(userId, async (tx) => {
     await lockTree(tx, userId);
     if (!(await alivePage(tx, id))) throw notFound();
+    const family = await subtree(tx, id);
     await tx
       .update(pages)
       .set({ deletedAt: sql`now()` })
-      .where(and(inArray(pages.id, await subtree(tx, id)), alive));
+      .where(and(inArray(pages.id, family), alive));
+    await breakLinksTo(tx, "page", family);
   });
 }

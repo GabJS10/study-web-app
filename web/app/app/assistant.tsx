@@ -2,6 +2,7 @@
 
 // Panel del asistente (fases 3 y 4): pregunta a los documentos de la página o materia y responde en vivo con citas.
 // Diseño aprobado: lienzo, pantalla 2 (panel a la derecha, citas como etiquetas mono, cupo semanal abajo).
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { v7 } from "uuid";
 import { api, ApiRequestError, askStream } from "@/lib/api-client";
@@ -158,15 +159,13 @@ export function Assistant() {
                   <ul className="flex flex-wrap gap-1.5">
                     {t.citations.map((c) => (
                       <li key={`${c.n}-${c.chunk_id}`}>
-                        <a
-                          href={`/api/v1/documents/${c.document_id}/file#page=${c.page_number}`}
-                          target="_blank"
-                          rel="noreferrer"
+                        <Link
+                          href={`/app/d/${c.document_id}?page=${c.page_number}`}
                           title={c.quote}
                           className="rounded-control border border-line px-2 py-0.5 font-mono text-xs text-accent-ink no-underline"
                         >
                           [{c.n}] {titles.get(c.document_id) ?? "Documento"} · p. {c.page_number}
-                        </a>
+                        </Link>
                       </li>
                     ))}
                   </ul>

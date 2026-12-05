@@ -1,0 +1,261 @@
+"use client";
+
+// Lector de PDF (fase 5): barra (página y zoom), visor con subrayado y panel lateral con los subrayados por página,
+// las referencias y la leyenda de colores editable. `?page=N` y `?h=<id>` abren en ese lugar.
+import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import { v7 } from "uuid";
+import { api } from "@/lib/api-client";
+import type { Document, Highlight, HighlightColor, HighlightLabels, HighlightPosition, Id } from "@/lib/api-types";
+import { COLOR_BG, COLORS, DEFAULT_LABELS } from "@/lib/highlight-colors";
+import type { Jump } from "./pdf-view";
+
+const PdfView = dynamic(() => import("./pdf-view"), { ssr: false, loading: () => <p className="p-6 text-muted">Cargando PDF…</p> });
+
+const ZOOM_STEP = 1.25;
+
+export function Reader({ id, onNote, onLink }: { id: Id; onNote?: (h: Highlight) => void; onLink?: (h: Highlight) => void }) {
+  const search = useSearchParams();
+  const [doc, setDoc] = useState<Document | null>(null);
+  const [highlights, setHighlights] = useState<Highlight[]>([]);
+  const [labels, setLabels] = useState<HighlightLabels>(DEFAULT_LABELS);
+  const [error, setError] = useState("");
+  const [pages, setPages] = useState(0);
+  const [page, setPage] = useState(1);
+  const [scale, setScale] = useState("page-width");
+  const [panel, setPanel] = useState(true);
+  const [tab, setTab] = useState<"highlights" | "refs">("highlights");
+  const [jump, setJump] = useState<Jump>(() => ({
+    page: Number(search.get("page")) || undefined,
+    highlightId: search.get("h") ?? undefined,
+    n: 0,
+  }));
+
+  useEffect(() => {
+    Promise.all([api.getDocument(id), api.listHighlights(id)]).then(
+      ([d, hs]) => {
+        setDoc(d);
+        setHighlights(hs.items);
+        // ?h=: el salto espera a que los subrayados estén cargados.
+        setJump((j) => (j.highlightId ? { ...j, n: j.n + 1 } : j));
+      },
+      (e: Error) => setError(e.message),
+    );
+    api.getHighlightLabels().then(setLabels, () => {}); // sin significados guardados se ven los de por defecto
+  }, [id]);
+
+  const byPage = useMemo(() => {
+    const m = new Map<number, Highlight[]>();
+    for (const h of [...highlights].sort((a, b) => a.page_number - b.page_number || a.position.boundingRect.y1 - b.position.boundingRect.y1))
+      m.set(h.page_number, [...(m.get(h.page_number) ?? []), h]);
+    return [...m];
+  }, [highlights]);
+
+  async function run<T>(f: () => Promise<T>): Promise<T | null> {
+    setError("");
+    try {
+      return await f();
+    } catch (e) {
+      setError((e as Error).message);
+      return null;
+    }
+  }
+
+  const onCreate = (position: HighlightPosition, text: string, color: HighlightColor) =>
+    run(async () => {
+      const h = await api.createHighlight({ id: v7(), document_id: id, page_number: position.pageNumber, color, text, position });
+      setHighlights((hs) => [...hs, h]);
+      return h;
+    });
+  const onColor = (h: Highlight, color: HighlightColor) =>
+    run(async () => {
+      const n = await api.updateHighlight(h.id, { color });
+      setHighlights((hs) => hs.map((x) => (x.id === h.id ? n : x)));
+    });
+  const onDelete = (h: Highlight) =>
+    run(async () => {
+      await api.deleteHighlight(h.id);
+      setHighlights((hs) => hs.filter((x) => x.id !== h.id));
+    });
+  const zoom = (f: number) => setScale((s) => String(Math.min(4, Math.max(0.5, (Number(s) || 1) * f))));
+  const go = (j: Omit<Jump, "n">) => setJump((x) => ({ ...j, n: x.n + 1 }));
+
+  // Si el lector no puede cargar, el PDF todavía se puede abrir en el visor del navegador.
+  const fallback = (
+    <a href={`/api/v1/documents/${id}/file`} target="_blank" rel="noreferrer" className="text-accent-ink underline">
+      Abrir el PDF en el navegador
+    </a>
+  );
+  if (error && !doc)
+    return (
+      <div className="flex flex-col gap-2 p-6">
+        <p role="alert" className="text-focus-ink">{error}</p>
+        {fallback}
+      </div>
+    );
+  if (!doc) return <p className="p-6 text-muted">Cargando…</p>;
+
+  const btn = "rounded-control border border-line px-2 py-1 text-sm text-ink-2 hover:bg-app focus-visible:outline-2 focus-visible:outline-accent";
+  return (
+    <section aria-label={`Lector: ${doc.title}`} className="flex h-[calc(100dvh-3rem)] min-h-0 flex-col">
+      <header className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
+        <h1 className="mr-auto truncate font-semibold">{doc.title}</h1>
+        {pages > 0 && (
+          <span className="font-mono text-xs text-muted" aria-live="polite">
+            Página {page} / {pages}
+          </span>
+        )}
+        <button type="button" className={btn} aria-label="Alejar" onClick={() => zoom(1 / ZOOM_STEP)}>
+          −
+        </button>
+        <button type="button" className={btn} aria-label="Acercar" onClick={() => zoom(ZOOM_STEP)}>
+          +
+        </button>
+        <button type="button" className={btn} onClick={() => setScale("page-width")}>
+          Ajustar al ancho
+        </button>
+        <button type="button" className={btn} aria-expanded={panel} aria-controls="lector-panel" onClick={() => setPanel((x) => !x)}>
+          Subrayados
+        </button>
+      </header>
+      {error && (
+        <p role="alert" className="mx-4 mt-2 rounded-control border border-focus-line bg-focus-bg px-3 py-2 text-sm text-focus-ink">
+          {error}
+        </p>
+      )}
+      <div className="flex min-h-0 flex-1">
+        <div className="relative min-w-0 flex-1 bg-app">
+          {doc.status === "ready" ? (
+            <PdfView
+              url={`/api/v1/documents/${id}/file`}
+              highlights={highlights}
+              labels={labels}
+              scale={scale}
+              jump={jump}
+              onReady={setPages}
+              onPage={setPage}
+              onCreate={onCreate}
+              onColor={onColor}
+              onDelete={onDelete}
+              onNote={onNote}
+              onLink={onLink}
+              fallback={fallback}
+            />
+          ) : (
+            <p className="p-6 text-muted">Este PDF todavía no está listo para leer.</p>
+          )}
+        </div>
+        {panel && (
+          <aside id="lector-panel" aria-label="Panel del lector" className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-sheet p-3">
+            <Legend labels={labels} onSave={(l) => run(async () => (setLabels(await api.putHighlightLabels(l)), true))} />
+            <div role="tablist" aria-label="Contenido del panel" className="flex gap-1">
+              {(
+                [
+                  ["highlights", "Subrayados"],
+                  ["refs", "Referencias"],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === k}
+                  onClick={() => setTab(k)}
+                  className={`rounded-control px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-accent ${tab === k ? "bg-accent-soft text-accent-ink" : "text-ink-2"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div role="tabpanel" aria-label={tab === "highlights" ? "Subrayados" : "Referencias"}>
+              {tab === "refs" ? (
+                <p className="text-sm text-muted">Todavía nada enlaza a este documento.</p>
+              ) : byPage.length ? (
+                byPage.map(([n, hs]) => (
+                  <section key={n} aria-label={`Página ${n}`} className="mb-3">
+                    <h2 className="mb-1 font-mono text-xs text-muted">Página {n}</h2>
+                    <ul className="flex flex-col gap-1">
+                      {hs.map((h) => (
+                        <li key={h.id}>
+                          <button
+                            type="button"
+                            onClick={() => go({ highlightId: h.id })}
+                            className="flex w-full items-start gap-2 rounded-control p-1.5 text-left text-sm hover:bg-app focus-visible:outline-2 focus-visible:outline-accent"
+                          >
+                            <span aria-hidden className={`mt-1 size-3 shrink-0 rounded-full ${COLOR_BG[h.color]}`} />
+                            <span className="line-clamp-3 text-ink-2">
+                              <span className="sr-only">{labels[h.color]}: </span>
+                              {h.text}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))
+              ) : (
+                <p className="text-sm text-muted">Selecciona texto en el PDF para subrayarlo.</p>
+              )}
+            </div>
+          </aside>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Leyenda de colores: el significado de cada uno, editable (PUT /highlight-labels). */
+function Legend({ labels, onSave }: { labels: HighlightLabels; onSave: (l: HighlightLabels) => Promise<boolean | null> }) {
+  const [draft, setDraft] = useState<HighlightLabels | null>(null);
+  if (!draft)
+    return (
+      <section aria-label="Colores" className="flex flex-col gap-1">
+        <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-2">
+          {COLORS.map((c) => (
+            <li key={c} className="flex items-center gap-1">
+              <span aria-hidden className={`size-3 rounded-full ${COLOR_BG[c]}`} />
+              {labels[c]}
+            </li>
+          ))}
+        </ul>
+        <button type="button" onClick={() => setDraft(labels)} className="w-fit text-xs text-accent-ink underline focus-visible:outline-2 focus-visible:outline-accent">
+          Editar colores
+        </button>
+      </section>
+    );
+  const valid = COLORS.every((c) => draft[c].trim().length >= 1 && draft[c].trim().length <= 40);
+  return (
+    <form
+      aria-label="Editar colores"
+      className="flex flex-col gap-1.5"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!valid) return;
+        // Si falla, el borrador queda para reintentar (run ya muestra el error).
+        if (await onSave(Object.fromEntries(COLORS.map((c) => [c, draft[c].trim()])) as HighlightLabels)) setDraft(null);
+      }}
+    >
+      {COLORS.map((c) => (
+        <label key={c} className="flex items-center gap-2 text-xs text-ink-2">
+          <span aria-hidden className={`size-3 shrink-0 rounded-full ${COLOR_BG[c]}`} />
+          <span className="sr-only">Significado del color {DEFAULT_LABELS[c]}</span>
+          <input
+            value={draft[c]}
+            maxLength={40}
+            onChange={(e) => setDraft({ ...draft, [c]: e.target.value })}
+            className="min-w-0 flex-1 rounded-control border border-line bg-sheet px-2 py-1 text-ink"
+          />
+        </label>
+      ))}
+      <div className="flex gap-2">
+        <button type="submit" disabled={!valid} className="rounded-control bg-accent px-2 py-1 text-xs font-medium text-on-accent disabled:opacity-50">
+          Guardar
+        </button>
+        <button type="button" onClick={() => setDraft(null)} className="rounded-control border border-line px-2 py-1 text-xs text-ink-2">
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+}
