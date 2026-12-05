@@ -5,9 +5,14 @@ import { Activity } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Page } from "@/lib/api-types";
 
-type EditorProps = { onChange: (c: unknown[]) => void; broken?: ReadonlySet<string> };
+type EditorProps = {
+  onChange: (c: unknown[]) => void;
+  broken?: ReadonlySet<string>;
+  onCommand?: (c: { command: string; source: unknown; anchor: string }) => void;
+};
 const h = vi.hoisted(() => ({
   editor: null as null | EditorProps,
+  previews: { mounts: 0, prepare: null as null | (() => Promise<unknown>) },
   api: { getPage: vi.fn(), updatePage: vi.fn(), listLinks: vi.fn() },
 }));
 vi.mock("next/dynamic", () => ({
@@ -19,6 +24,16 @@ vi.mock("next/dynamic", () => ({
 vi.mock("@/lib/api-client", () => ({ api: h.api, ApiRequestError: class extends Error {}, notifyPagesChanged: () => {} }));
 vi.mock("../../pomodoro", () => ({ notifyPageOpen: () => {} }));
 vi.mock("../../references", () => ({ References: () => null }));
+vi.mock("../../ai-preview", async () => {
+  const { useState } = await import("react");
+  return {
+    AiPreview: (p: { command: string; prepare: () => Promise<unknown> }) => {
+      h.previews.prepare = p.prepare;
+      useState(() => h.previews.mounts++); // solo al montar (no al volver a mostrar la ruta)
+      return <section aria-label="vista previa">{p.command}</section>;
+    },
+  };
+});
 
 const { PageView } = await import("./page-view");
 afterEach(cleanup);
@@ -101,5 +116,38 @@ describe("PageView", () => {
     await waitFor(() => expect(h.api.listLinks).toHaveBeenCalledTimes(2));
     await act(async () => vieja({ items: [link] }));
     expect(h.editor!.broken?.has(ROTO)).toBe(false);
+  });
+
+  it("el panel de un comando con IA sigue abierto cuando el editor se vuelve a montar (recarga al volver a la ruta)", async () => {
+    h.api.getPage.mockReset().mockResolvedValue(PAGE);
+    h.api.listLinks.mockReset().mockResolvedValue({ items: [] });
+    h.previews.mounts = 0;
+    const ui = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <PageView id={ID} />
+      </Activity>
+    );
+    const { rerender } = render(ui("visible"));
+    await screen.findByTestId("editor");
+    act(() => h.editor!.onCommand!({ command: "summarize", source: { type: "page", id: ID }, anchor: "b1" }));
+    expect(screen.getByRole("region", { name: "vista previa" })).toBeTruthy();
+    rerender(ui("hidden"));
+    rerender(ui("visible"));
+    await waitFor(() => expect(h.api.getPage).toHaveBeenCalledTimes(2)); // recarga: el editor se monta de nuevo
+    expect(screen.getByRole("region", { name: "vista previa" })).toBeTruthy();
+    expect(h.previews.mounts).toBe(1);
+  });
+
+  it("antes de un comando con IA: si no se pudo guardar, falla (la IA no lee una versión vieja)", async () => {
+    h.api.getPage.mockReset().mockResolvedValue(PAGE);
+    h.api.listLinks.mockReset().mockResolvedValue({ items: [] });
+    h.api.updatePage.mockReset().mockRejectedValue(Object.assign(new Error("x"), { code: "offline" }));
+    render(<PageView id={ID} />);
+    await screen.findByTestId("editor");
+    act(() => h.editor!.onChange([{ id: "b1", type: "paragraph", content: [] }]));
+    act(() => h.editor!.onCommand!({ command: "summarize", source: { type: "page", id: ID }, anchor: "b1" }));
+    await expect(act(() => h.previews.prepare!())).rejects.toThrow();
+    h.api.updatePage.mockReset().mockResolvedValue({ version: 2, updated_at: "" });
+    await expect(act(() => h.previews.prepare!())).resolves.toBeUndefined();
   });
 });

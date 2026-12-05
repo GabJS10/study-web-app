@@ -15,9 +15,10 @@ import { codeBlockOptions, syntaxHighlighter } from "@blocknote/code-block";
 import "@blocknote/ariakit/style.css";
 import "katex/dist/katex.min.css";
 import "./editor.css";
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { api, uploadImage } from "@/lib/api-client";
-import type { PageContent } from "@/lib/api-types";
+import type { CommandName, CommandSource, PageContent } from "@/lib/api-types";
+import type { AnyEditor } from "./ai-insert";
 import { FormulaBlock, MermaidBlock } from "./blocks";
 import { BrokenTargets, latestOnly, Mention, mentionItems } from "./mention";
 
@@ -58,8 +59,20 @@ function useTheme(): "light" | "dark" {
 
 const NONE: ReadonlySet<string> = new Set();
 
+/** Comando pedido desde el menú «/»; `anchor` es el bloque bajo el que se inserta lo aceptado. */
+export type AiCommand = { command: CommandName; source: CommandSource; anchor: string };
+
 /** Editor de bloques de una página. Se monta de nuevo (key) al cargar otra versión del contenido. */
-export default function Editor(props: { pageId: string; initialContent: PageContent; onChange: (content: PageContent) => void; broken?: ReadonlySet<string> }) {
+export default function Editor(props: {
+  pageId: string;
+  initialContent: PageContent;
+  onChange: (content: PageContent) => void;
+  broken?: ReadonlySet<string>;
+  /** Comando con IA: la página muestra la vista previa (fuera del editor, que se monta de nuevo al recargar). */
+  onCommand?: (c: AiCommand) => void;
+  /** El editor montado, para insertar lo aceptado. */
+  onReady?: (editor: AnyEditor) => void;
+}) {
   const theme = useTheme();
   const editor = useCreateBlockNote({
     schema,
@@ -79,6 +92,22 @@ export default function Editor(props: { pageId: string; initialContent: PageCont
       }, MENTION_DELAY_MS),
     [editor],
   );
+
+  const { onReady } = props;
+  useEffect(() => onReady?.(editor), [editor, onReady]);
+
+  /** Origen: la página entera; «explicar», el bloque actual (o el anterior, si es el párrafo vacío del «/»). */
+  function startCommand(command: CommandName) {
+    const cur = editor.getTextCursorPosition().block;
+    let ids: string[] | undefined;
+    if (command === "explain") {
+      const empty = Array.isArray(cur.content) && cur.content.length === 0;
+      const b = empty ? editor.getPrevBlock(cur) : cur;
+      ids = b ? [b.id] : undefined;
+    }
+    props.onCommand?.({ command, source: { type: "page", id: props.pageId, ...(ids && { block_ids: ids }) }, anchor: cur.id });
+  }
+  const ai = (title: string, command: CommandName, subtext: string, aliases: string[]) => ({ title, subtext, aliases, group: "IA", onItemClick: () => startCommand(command) });
 
   return (
     <BrokenTargets.Provider value={props.broken ?? NONE}>
@@ -103,6 +132,11 @@ export default function Editor(props: { pageId: string; initialContent: PageCont
                   group: "Bloques de estudio",
                   onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: "formula" }),
                 },
+                ai("Resumir", "summarize", "Resumen de la página en viñetas", ["resumir", "resumen", "summarize"]),
+                ai("Explicar", "explain", "Explica el bloque en palabras simples", ["explicar", "explain"]),
+                ai("Mapa conceptual", "mindmap", "Mapa de la página como diagrama", ["mapa", "mindmap"]),
+                ai("Flashcards", "flashcards", "Tarjetas de repaso de la página", ["flashcards", "tarjetas"]),
+                ai("Quiz", "quiz", "Preguntas de opción múltiple de la página", ["quiz", "preguntas"]),
               ],
               query,
             )

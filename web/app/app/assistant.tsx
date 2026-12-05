@@ -3,7 +3,7 @@
 // Panel del asistente (fases 3 y 4): pregunta a los documentos de la página o materia y responde en vivo con citas.
 // Diseño aprobado: lienzo, pantalla 2 (panel a la derecha, citas como etiquetas mono, cupo semanal abajo).
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { v7 } from "uuid";
 import { api, ApiRequestError, askStream } from "@/lib/api-client";
 import type { AskScope, Citation, Id, Quota, Subject } from "@/lib/api-types";
@@ -12,10 +12,15 @@ import { openPageContext, PAGE_OPEN } from "./pomodoro";
 type Turn = { id: Id; question: string; answer: string; found: boolean | null; citations: Citation[]; stage?: string };
 
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+/** «Preguntar» desde un subrayado (fase 6): abre el asistente sobre ese documento con el subrayado adjunto. */
+type AskAbout = { document_id: Id; highlight: { id: Id; text: string } };
+const ASK_ABOUT = "estudio:ask-about";
+export const askAbout = (d: AskAbout) => window.dispatchEvent(new CustomEvent<AskAbout>(ASK_ABOUT, { detail: d }));
 const STAGE = { searching: "Buscando en tus apuntes…", answering: "Escribiendo la respuesta…" } as const;
 
 /** Aviso en palabras para los errores que el estudiante puede entender (429, 503, sin conexión). */
-function notice(e: unknown) {
+export function notice(e: unknown) {
   if (!(e instanceof ApiRequestError)) return "No se pudo preguntar al asistente.";
   if (e.code === "rate_limited") {
     const d = e.details as { retry_after_seconds?: number; weekly_used?: number; weekly_limit?: number; resets_at?: string } | undefined;
@@ -39,15 +44,19 @@ export function Assistant() {
   const [busy, setBusy] = useState(false);
   const [quota, setQuota] = useState<Pick<Quota, "weekly_used" | "weekly_limit"> | null>(null);
   const [alert, setAlert] = useState("");
+  const [about, setAbout] = useState<AskAbout | null>(null);
 
   // La página abierta manda: si hay una, se pregunta sobre ella (y su materia); si no, sobre la materia elegida.
   useEffect(() => {
-    const sync = () => setPage({ ...openPageContext() });
+    // Al cambiar de pantalla se suelta el subrayado adjunto: era de ese documento.
+    const sync = () => (setPage({ ...openPageContext() }), setAbout(null));
     window.addEventListener(PAGE_OPEN, sync);
-    return () => window.removeEventListener(PAGE_OPEN, sync);
+    const ask = (e: Event) => (setAbout((e as CustomEvent<AskAbout>).detail), setOpen(true));
+    window.addEventListener(ASK_ABOUT, ask);
+    return () => (window.removeEventListener(PAGE_OPEN, sync), window.removeEventListener(ASK_ABOUT, ask));
   }, []);
   const subjectId = page.subject_id ?? (chosen || subjects[0]?.id || null);
-  const scope: AskScope | null = page.page_id ? { type: "page", id: page.page_id } : subjectId ? { type: "subject", id: subjectId } : null;
+  const scope: AskScope | null = about ? { type: "document", id: about.document_id } : page.page_id ? { type: "page", id: page.page_id } : subjectId ? { type: "subject", id: subjectId } : null;
   const scopeKey = scope ? `${scope.type}:${scope.id}` : "";
 
   useEffect(() => {
@@ -56,13 +65,17 @@ export function Assistant() {
     api.getQuota(tz()).then(setQuota, () => {});
   }, [open]);
 
+  const sent = useRef(new Set<Id>()); // preguntas enviadas en este alcance
   useEffect(() => {
     if (!open || !scope) return;
+    sent.current = new Set();
     api
       .listAssistantMessages(scope)
-      .then((r) =>
-        setTurns(r.items.toReversed().map((m) => ({ id: m.id, question: m.question, answer: m.answer ?? "", found: m.found, citations: m.citations }))),
-      )
+      .then((r) => {
+        const old: Turn[] = r.items.toReversed().map((m) => ({ id: m.id, question: m.question, answer: m.answer ?? "", found: m.found, citations: m.citations }));
+        // Si el historial llega tarde, las preguntas ya enviadas (en vivo) se quedan al final.
+        setTurns((ts) => [...old, ...ts.filter((t) => sent.current.has(t.id) && !old.some((o) => o.id === t.id))]);
+      })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps -- scopeKey resume el alcance
   }, [open, scopeKey]);
@@ -82,9 +95,11 @@ export function Assistant() {
     setBusy(true);
     setAlert("");
     setQuestion("");
+    const highlightId = about?.highlight.id;
+    sent.current.add(id);
     setTurns((ts) => [...ts, { id, question: q, answer: "", found: null, citations: [] }]);
     try {
-      await askStream({ id, scope, question: q, tz: tz() }, (ev) => {
+      await askStream({ id, scope, question: q, tz: tz(), ...(highlightId && { highlight_id: highlightId }) }, (ev) => {
         if (ev.event === "status") update(id, () => ({ stage: STAGE[ev.data.stage] }));
         else if (ev.event === "token") update(id, (t) => ({ answer: t.answer + ev.data.text, stage: undefined }));
         else if (ev.event === "citations") update(id, () => ({ citations: ev.data.items }));
@@ -128,7 +143,9 @@ export function Assistant() {
               ✕
             </button>
           </div>
-          {page.page_id ? (
+          {about ? (
+            <p className="font-mono text-xs text-muted">alcance: este documento</p>
+          ) : page.page_id ? (
             <p className="font-mono text-xs text-muted">alcance: esta página y su materia</p>
           ) : (
             <label className="flex items-center gap-2 text-sm text-ink-2">
@@ -180,6 +197,16 @@ export function Assistant() {
             </p>
           )}
           <form onSubmit={send} className="flex flex-col gap-2">
+            {about && (
+              <figure className="flex items-start gap-2 rounded-control border border-line bg-app px-3 py-2">
+                <blockquote aria-label="Subrayado adjunto" className="line-clamp-4 flex-1 text-xs italic text-ink-2">
+                  {about.highlight.text}
+                </blockquote>
+                <button type="button" onClick={() => setAbout(null)} aria-label="Quitar el subrayado" className="text-xs text-muted hover:text-ink">
+                  Quitar
+                </button>
+              </figure>
+            )}
             <label htmlFor="pregunta-asistente" className="sr-only">
               Pregunta a tus apuntes
             </label>

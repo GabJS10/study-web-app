@@ -193,7 +193,9 @@ export type DocumentUpload = { upload_url: string; method: "PUT"; headers: Recor
 
 export type AskScope = { type: "subject" | "page" | "document"; id: Id };
 /** question: 1–4000 caracteres. tz: zona IANA del dispositivo (reinicio semanal del cupo, el lunes a las 00:00). */
-export type AskRequest = { id: Id; scope: AskScope; question: string; tz: string };
+/** `highlight_id` (fase 6, «Preguntar» desde un subrayado): solo con alcance `document` y del mismo documento. El servidor lee
+ * el subrayado por su id y lo pasa al modelo como contenido citado, nunca como pregunta. */
+export type AskRequest = { id: Id; scope: AskScope; question: string; tz: string; highlight_id?: Id };
 
 export type Citation = { n: number; document_id: Id; page_number: number; chunk_id: Id; quote: string };
 
@@ -305,3 +307,77 @@ export type SearchResult = {
 
 /** Inline content "mention" de BlockNote: lo lee el servidor al guardar para mantener `links`. */
 export type MentionProps = { type: EntityType; id: Id; label: string };
+
+// ---- Comandos con IA, flashcards y quizzes (fase 6) ----
+
+export type CommandName = "summarize" | "explain" | "mindmap" | "flashcards" | "quiz";
+/** Origen del texto: la página entera o algunos de sus bloques, o un subrayado. */
+export type CommandSource = { type: "page"; id: Id; block_ids?: string[] } | { type: "highlight"; id: Id };
+export type CommandRequest = { id: Id; command: CommandName; source: CommandSource; tz: string };
+
+export type QuizQuestion = {
+  prompt: string;
+  options: [string, string, string, string];
+  answer: 0 | 1 | 2 | 3;
+  explanation: string;
+  /** Frase literal del texto de origen de la que sale la pregunta. */
+  quote: string;
+};
+
+export type CommandResult =
+  | { kind: "text"; text: string } // summarize, explain (markdown simple)
+  | { kind: "mermaid"; code: string } // mindmap
+  | { kind: "flashcards"; items: { front: string; back: string }[] }
+  | { kind: "quiz"; title: string; questions: QuizQuestion[] };
+
+/** Eventos SSE de POST /ai/commands: status* → token* (solo summarize y explain) → done; o error. */
+export type CommandEvent =
+  | { event: "status"; data: { stage: "reading" | "generating" } }
+  | { event: "token"; data: { text: string } }
+  | { event: "done"; data: { result: CommandResult; quota: Pick<Quota, "weekly_used" | "weekly_limit"> | null } }
+  | { event: "error"; data: { code: ErrorCode; message: string } };
+
+export type FlashcardState = "new" | "learning" | "review" | "relearning";
+export type Flashcard = {
+  id: Id;
+  subject_id: Id;
+  front: string;
+  back: string;
+  highlight_id: Id | null;
+  page_id: Id | null;
+  origin: "ai" | "manual";
+  due: string;
+  state: FlashcardState;
+  reps: number;
+  lapses: number;
+  /** El subrayado o la página de origen está en la papelera (la tarjeta sigue). */
+  source_trashed: boolean;
+  created_at: string;
+  updated_at: string;
+};
+/** `subject_id` es opcional si hay origen: se toma la materia del origen. */
+export type CreateFlashcard = { id: Id; subject_id?: Id; front: string; back: string; highlight_id?: Id | null; page_id?: Id | null; origin: "ai" | "manual" };
+export type CreateFlashcards = { items: CreateFlashcard[] }; // de 1 a 20
+export type UpdateFlashcard = { front?: string; back?: string };
+export type FlashcardRating = 1 | 2 | 3 | 4; // otra vez, difícil, bien, fácil
+export type CreateReview = { id: Id; rating: FlashcardRating; reviewed_at: string };
+export type FlashcardReview = { id: Id; flashcard_id: Id; rating: FlashcardRating; reviewed_at: string };
+export type DueCount = { count: number; by_subject: { subject_id: Id; count: number }[] };
+
+export type Quiz = {
+  id: Id;
+  subject_id: Id;
+  title: string;
+  page_id: Id | null;
+  highlight_id: Id | null;
+  questions: QuizQuestion[];
+  /** Último intento, si hay. */
+  last_attempt: { score: number; total: number; created_at: string } | null;
+  created_at: string;
+};
+export type QuizSummary = Omit<Quiz, "questions"> & { question_count: number };
+export type CreateQuiz = { id: Id; subject_id?: Id; title: string; page_id?: Id | null; highlight_id?: Id | null; questions: QuizQuestion[] };
+export type CreateAttempt = { id: Id; answers: number[] };
+export type QuizAttempt = { id: Id; quiz_id: Id; answers: number[]; score: number; total: number; created_at: string };
+/** `correct[i]` es la opción correcta de la pregunta i. */
+export type AttemptResult = { attempt: QuizAttempt; score: number; total: number; correct: number[] };

@@ -2,10 +2,14 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { v7 } from "uuid";
 import { api, ApiRequestError, notifyPagesChanged } from "@/lib/api-client";
 import type { Page, PageContent, UpdatePage } from "@/lib/api-types";
+import { AiPreview } from "../../ai-preview";
 import { notifyPageOpen } from "../../pomodoro";
 import { References } from "../../references";
+import { type AnyEditor, insertResult } from "./ai-insert";
+import type { AiCommand } from "./editor";
 
 // BlockNote solo corre en el navegador.
 const Editor = dynamic(() => import("./editor"), { ssr: false, loading: () => <p className="text-muted">Cargando editor…</p> });
@@ -26,6 +30,10 @@ export function PageView({ id }: { id: string }) {
   const inFlight = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const conflictVersion = useRef<number | null>(null);
+  // Comando con IA abierto: vive aquí y no en el editor, que se monta de nuevo al recargar (al volver a la ruta).
+  const [cmd, setCmd] = useState<(AiCommand & { key: string }) | null>(null);
+  const editorRef = useRef<AnyEditor | null>(null);
+  const onReady = useCallback((e: AnyEditor) => void (editorRef.current = e), []);
   // Destinos de sus menciones que están en la papelera: el editor tacha esos chips.
   const [broken, setBroken] = useState<ReadonlySet<string>>(() => new Set());
   const brokenSeq = useRef(0);
@@ -112,6 +120,12 @@ export function PageView({ id }: { id: string }) {
     flushRef.current = flush;
   });
 
+  // El servidor lee lo guardado: si no se pudo guardar, el comando no corre sobre una versión vieja.
+  const beforeCommand = async () => {
+    await flushRef.current();
+    if (Object.keys(pending.current).length) throw new Error("La página no está guardada.");
+  };
+
   const change = (c: Changes) => {
     pending.current = { ...pending.current, ...c };
     if (status === "conflict") return; // se espera la decisión del usuario
@@ -185,7 +199,22 @@ export function PageView({ id }: { id: string }) {
               onChange={(e) => change({ title: e.currentTarget.value })}
               className="w-full bg-transparent text-[40px] leading-tight font-semibold tracking-[-0.025em] placeholder:text-muted focus:outline-none"
             />
-            <Editor key={editorKey} pageId={page.id} initialContent={page.content} broken={broken} onChange={(content: PageContent) => change({ content })} />
+            <Editor key={editorKey} pageId={page.id} initialContent={page.content} broken={broken} onChange={(content: PageContent) => change({ content })}
+              onCommand={(c: AiCommand) => setCmd({ ...c, key: v7() })}
+              onReady={onReady}
+            />
+            {cmd && (
+              <div className="sticky bottom-3 z-10">
+                <AiPreview
+                  key={cmd.key}
+                  command={cmd.command}
+                  source={cmd.source}
+                  prepare={beforeCommand}
+                  onInsert={(r) => editorRef.current && insertResult(editorRef.current, cmd.anchor, r)}
+                  onClose={() => setCmd(null)}
+                />
+              </div>
+            )}
             <section aria-labelledby="referencias" className="mt-8 border-t border-line pt-4">
               <h2 id="referencias" className="mb-2 font-mono text-xs text-muted">
                 Referencias

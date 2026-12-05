@@ -16,7 +16,7 @@ const DEFAULTS: FocusSettings = {
 };
 const PHASES: readonly FocusPhase[] = ["focus", "short_break", "long_break"];
 const ISO = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/; // hasta milisegundos
-const CLOCK_SKEW_MS = 5 * 60_000; // tolerancia entre el reloj del dispositivo y el del servidor
+export const CLOCK_SKEW_MS = 5 * 60_000; // tolerancia entre el reloj del dispositivo y el del servidor
 const MAX_SESSION_MS = 12 * 3600_000;
 
 export function getSettings(userId: string): Promise<FocusSettings> {
@@ -169,7 +169,7 @@ export async function createSession(userId: string, body: unknown): Promise<{ cr
 }
 
 /** Milisegundos de una fecha ISO 8601 con hora y zona; null si no lo es. */
-function timestamp(s: unknown): number | null {
+export function timestamp(s: unknown): number | null {
   const m = typeof s === "string" ? ISO.exec(s) : null;
   if (!m || !realDate(m[1], m[2], m[3]) || +m[4] > 23 || +m[5] > 59 || +m[6] > 59) return null;
   const t = Date.parse(s as string);

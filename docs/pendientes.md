@@ -80,3 +80,15 @@ Así, todos los cambios al árbol y a los enlaces de un mismo usuario se hacen u
 **Qué pasa:** el lector salta solo cuando cambia la URL (así, al volver desde la caché de Next no pierde dónde ibas). Si abres «Libro, p. 12» desde la búsqueda, avanzas a la 30, vuelves y pulsas otra vez «p. 12», el lector sale de la caché con la misma URL y se queda en la 30.
 
 **Qué hacer:** distinguir «atrás» de un clic nuevo, por ejemplo reflejando la página actual en la URL (`?page=` con `history.replaceState` al desplazarse, sin disparar el salto), de modo que un clic a otra página siempre cambie la URL.
+
+## 10. `highlight_id` no se guarda en `assistant_messages` (anotado el 5 dic. 2026, revisión de la fase 6)
+
+**Qué pasa:** la idempotencia de `POST /assistant/ask` compara el alcance y la pregunta, pero no el subrayado adjunto. Repetir el mismo id con otro `highlight_id` devuelve la respuesta anterior en vez de dar `id_conflict`.
+
+**Qué hacer:** agregar una columna `highlight_id` (nullable) a `assistant_messages`, guardarla al reservar y compararla en la repetición.
+
+## 11. Comandos con IA: cupo gastado dos veces o sin devolver (anotado el 5 dic. 2026, revisión de la fase 6)
+
+**Qué pasa:** dos `POST /ai/commands` simultáneos con el mismo id pasan los dos antes de que exista la caché, así que llaman al modelo y gastan cupo dos veces. Además, si el comando falla (503), el cupo no se devuelve.
+
+**Qué hacer:** reservar el id en Redis con `SET NX` antes de consumir el cupo (y que el segundo pedido espere o dé 409), y devolver el cupo cuando el comando termina en error.

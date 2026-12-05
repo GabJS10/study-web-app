@@ -17,7 +17,8 @@ export const MODELS = {
 const EMBED_DIM = 1024; // halfvec(1024) en chunks
 
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
-type ChatTask = "answer" | "eval_judge";
+/** cmd_*: comandos con IA de la fase 6 (modelo barato y su respaldo, como "answer"). */
+export type ChatTask = "answer" | "eval_judge" | "cmd_summarize" | "cmd_explain" | "cmd_mindmap" | "cmd_flashcards" | "cmd_quiz";
 
 type Call = {
   userId: string | null;
@@ -72,6 +73,8 @@ type ChatArgs = {
   models?: string[];
   onToken?: (text: string) => void;
   signal?: AbortSignal; // el cliente se fue: se corta la llamada al proveedor
+  /** Salida JSON con esquema (response_format json_schema de OpenRouter). Igual se valida al recibirla. */
+  jsonSchema?: { name: string; schema: Record<string, unknown> };
 };
 type EmbedArgs = { task: "embed_query"; userId: string | null; input: string[] };
 export type ChatResult = { text: string; model: string; aiCallId: string };
@@ -118,7 +121,10 @@ async function embed({ task, userId, input }: EmbedArgs): Promise<EmbedResult> {
   return { vectors: [...body.data].sort((a, b) => a.index - b.index).map((d) => d.embedding), aiCallId };
 }
 
-async function chat({ task, userId, messages, models, onToken, signal }: ChatArgs): Promise<ChatResult> {
+const CHAT_TIMEOUT_MS = 120_000;
+const CMD_MAX_TOKENS = 4000; // tope de salida de los comandos (el costo de un quiz o resumen no queda abierto)
+
+async function chat({ task, userId, messages, models, onToken, signal, jsonSchema }: ChatArgs): Promise<ChatResult> {
   const list = models ?? (task === "eval_judge" ? [MODELS.judge] : [MODELS.answer, MODELS.answerFallback]);
   const t0 = performance.now();
   let first: number | null = null;
@@ -128,6 +134,8 @@ async function chat({ task, userId, messages, models, onToken, signal }: ChatArg
   const abort = new AbortController();
   if (signal?.aborted) abort.abort();
   signal?.addEventListener("abort", () => abort.abort(), { once: true });
+  // Tope de tiempo: un proveedor colgado no deja la petición abierta para siempre.
+  AbortSignal.timeout(CHAT_TIMEOUT_MS).addEventListener("abort", () => abort.abort(), { once: true });
   // Con lo que se sepa del uso: si el stream se cortó a mitad, los tokens que llegaron ya se cobraron.
   const fail = async (error: string) => {
     abort.abort();
@@ -152,7 +160,15 @@ async function chat({ task, userId, messages, models, onToken, signal }: ChatArg
       method: "POST",
       headers: headers(),
       // models: OpenRouter prueba la lista en orden si el primero falla. usage.include: tokens y costo en el último evento.
-      body: JSON.stringify({ model: list[0], models: list, messages, stream: true, usage: { include: true } }),
+      body: JSON.stringify({
+        model: list[0],
+        models: list,
+        messages,
+        stream: true,
+        usage: { include: true },
+        ...(task.startsWith("cmd_") && { max_tokens: CMD_MAX_TOKENS }),
+        ...(jsonSchema && { response_format: { type: "json_schema", json_schema: { ...jsonSchema, strict: true } } }),
+      }),
       signal: abort.signal,
     });
   } catch (e) {

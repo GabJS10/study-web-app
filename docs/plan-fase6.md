@@ -83,8 +83,9 @@ flowchart LR
 
 **Entra**
 - **Comandos en el editor** (menú `/`, grupo «IA»):
-  - `/resumir`: resumen de la página, o de los bloques seleccionados, en viñetas.
-  - `/explicar`: explicación en palabras simples del bloque actual o de la selección.
+  - `/resumir`: resumen de la página entera, en viñetas. Los comandos de página (resumir, mapa, tarjetas y quiz) usan siempre la página entera.
+  - `/explicar`: explicación en palabras simples del bloque actual o, si el «/» se escribió en un párrafo vacío, del bloque anterior.
+  - Elegir bloques sueltos con una selección queda para después (`block_ids` ya existe en la API).
   - `/mapa`: mapa conceptual como bloque Mermaid (`mindmap`), que se valida dibujándolo antes de ofrecer «Insertar».
   - `/flashcards`: de 3 a 20 tarjetas pregunta–respuesta.
   - `/quiz`: de 5 a 10 preguntas de opción múltiple (4 opciones, una correcta), cada una con su explicación y la frase del texto de la que sale.
@@ -124,12 +125,12 @@ flowchart LR
 | Salida estructurada | Las tarjetas y el quiz se piden con `response_format: json_schema` de OpenRouter, y el servidor los vuelve a validar: forma, largos y cantidad. Si no pasa la validación, se reintenta una vez y después se responde `error` | El JSON del modelo no es de fiar. Validar en el servidor es la frontera |
 | `/mapa` | El modelo devuelve código Mermaid `mindmap`. El navegador lo dibuja con el `mermaid` que ya usa el bloque; si falla, no ofrece «Insertar» | El bloque Mermaid de la fase 1 ya muestra el error dentro del bloque, pero conviene no insertar algo roto |
 | Origen del texto | Página entera (`plain_text`), bloques elegidos (su texto, sacado del contenido con `blocks.ts`) o un subrayado (su texto más el fragmento de PDF de esa página, para dar contexto) | Lo que el usuario está mirando. Sin RAG en esta fase |
-| Límites de tamaño | Hasta unas 6.000 palabras de origen por comando. Si la página es más larga, se pide elegir bloques | Acota el costo y el tiempo |
+| Límites de tamaño | Hasta unas 6.000 palabras de origen por comando. Si la página es más larga: «La página es muy larga para la IA (más de 6.000 palabras). Divídela en páginas más cortas.» | Acota el costo y el tiempo |
 | Modelos | Tareas nuevas en `llamarIA()`: `cmd_summarize`, `cmd_explain`, `cmd_mindmap`, `cmd_flashcards` y `cmd_quiz`, todas con el modelo barato y su respaldo (06). Se confirman con la skill `openrouter-models` y las evals de comandos | 06: resúmenes, flashcards y explicar → barato |
 | Cupo | Cada comando gasta 1 del cupo de preguntas (10 por minuto y 500 por semana) | Un solo cupo, fácil de entender. Si los comandos lo gastan rápido, se separa después |
 | Repetir un comando | El resultado se guarda en Redis con el `id` del comando durante **24 horas**. En ese plazo, repetir el mismo `id` devuelve lo mismo sin gastar cupo ni llamar al modelo. Pasadas las 24 horas, o si Redis perdió la clave, el mismo `id` cuenta como un comando nuevo: gasta cupo y vuelve a llamar al modelo | Un reintento real (red caída, recarga) llega en segundos, y el cliente genera un UUIDv7 nuevo por cada pedido. La idempotencia vale dentro de esas 24 horas, sin guardar borradores en Postgres |
 | Preguntar desde un subrayado | `AskRequest` suma `highlight_id?` (solo con alcance `document`, y del mismo documento). El servidor lee el texto del subrayado por su id con `withUser()` y lo agrega a `buildPrompt()` como un fragmento más, entre los delimitadores con nonce. La pregunta la escribe el usuario en su campo, con el límite de 4.000 caracteres de siempre; el subrayado se ve arriba del campo como una cita que no se edita y no ocupa ese límite. Su texto ya está acotado a 10.000 caracteres por el esquema de `highlights`. Un subrayado ajeno o en la papelera da 404 | Si el texto del subrayado viajara como pregunta, unas órdenes escondidas en el PDF llegarían al modelo como pedido del usuario. Leerlo en el servidor por su id garantiza que siempre vaya como dato citado |
-| Repaso espaciado | **FSRS con `ts-fsrs`** (MIT, sin dependencias), con los parámetros por defecto. La tarjeta guarda su estado FSRS y cada repaso queda en `flashcard_reviews` | 12: FSRS en lugar de SM-2. Calcular el algoritmo a mano sería reescribir la librería |
+| Repaso espaciado | **FSRS con `ts-fsrs`** (MIT; trae una sola dependencia, `@open-spaced-repetition/srs-kit`, BSD-3, sin dependencias propias), con los parámetros por defecto. La tarjeta guarda su estado FSRS y cada repaso queda en `flashcard_reviews` | 12: FSRS en lugar de SM-2. Calcular el algoritmo a mano sería reescribir la librería |
 | Quizzes | Las preguntas se guardan en una columna `jsonb` del quiz. El intento guarda las respuestas y el puntaje; el servidor lo calcula, no el cliente | Un quiz se lee entero; no hace falta una tabla por pregunta. El puntaje calculado en el servidor alimenta la fase 7 |
 | Origen de una tarjeta | `highlight_id` o `page_id` opcionales (como mucho uno), con FK compuestas `(x_id, user_id)` | Lo aprendido en el Sprint 0: las FK no respetan RLS |
 | Papelera | Las tarjetas y los quizzes se borran de forma suave. Si el origen va a la papelera, la tarjeta sigue y muestra «Origen en la papelera» | Una tarjeta ya aprendida no debería perderse por borrar el apunte |
@@ -197,8 +198,10 @@ Sigue el diseño combinado aprobado (tokens de `globals.css`).
 
 - **Editor:**
   - Grupo «IA» en el menú `/`, con los 5 comandos.
-  - Al elegir uno se abre un panel de vista previa bajo el bloque, con el estado («Leyendo tu página…», «Generando…»), el texto en vivo y los botones «Insertar», «Volver a generar» y «Descartar».
-  - Con tarjetas o un quiz, el panel lista cada elemento con «Editar» y «Quitar», y un botón «Guardar N tarjetas» o «Guardar quiz».
+  - Al elegir uno se abre un panel de vista previa al pie del editor (fijo abajo al desplazarse), con el estado («Leyendo tu página…», «Generando…»), el texto en vivo y los botones «Insertar», «Volver a generar» y «Descartar». Lo aceptado se inserta bajo el bloque del comando.
+  - Antes de pedir el comando se guarda la página; si no se puede guardar, el panel dice «Guarda la página antes de usar la IA» y no corre.
+  - Con tarjetas, cada una se edita en el panel (frente y reverso) y tiene «Quitar»; con un quiz, el título se edita y cada pregunta solo tiene «Quitar». Un botón «Guardar N tarjetas» o «Guardar quiz».
+  - Al terminar, el foco pasa al panel; Escape es «Descartar». Si la respuesta se corta sin terminar, el panel lo dice y ofrece «Reintentar».
 - **Lector:**
   - El menú del subrayado suma «Explicar», «Flashcard» y «Preguntar».
   - «Explicar» y «Flashcard» abren el mismo panel de vista previa en el lateral.
@@ -206,7 +209,7 @@ Sigue el diseño combinado aprobado (tokens de `globals.css`).
 - **`/app/repaso`:**
   - Selector de materia y dos pestañas: «Tarjetas» (las que vencen hoy, una a la vez) y «Quizzes» (la lista, con el último puntaje).
   - Al terminar las tarjetas: «Nada más por hoy», con cuántas repasaste.
-  - Atajos: espacio revela la respuesta; 1, 2, 3 y 4 califican.
+  - Atajos: espacio revela la respuesta (salvo con el foco en un botón, enlace o campo); 1, 2, 3 y 4 califican. Tras calificar, el foco pasa a «Mostrar respuesta» o al mensaje final.
   - Un quiz muestra una pregunta por pantalla y, al final, el puntaje con la explicación y la cita de cada una.
 - **Mensajes:** sin cupo, el aviso de siempre con cuándo se reinicia. Si el modelo falla, «No se pudo generar. Reintentar», sin perder lo que ya estaba en la página.
 - **Accesibilidad:**
@@ -280,7 +283,7 @@ Con el modelo barato actual, un comando sobre una página de unas 3.000 palabras
 
 Las tomo yo salvo que digas otra cosa:
 1. **Sin agente con herramientas:** comandos fijos con vista previa y confirmación. El agente con herramientas que escriben puede llegar en la fase 8 con MCP, cuando esta defensa ya esté probada.
-2. **FSRS con `ts-fsrs`**, una dependencia nueva (MIT, sin dependencias propias).
+2. **FSRS con `ts-fsrs`**, una dependencia nueva (MIT, con una sola dependencia BSD-3 sin dependencias propias).
 3. **`/plan` pasa a la fase 7**, junto con la memoria y los exámenes cercanos que necesita.
 4. **Un solo cupo** para las preguntas y los comandos.
 5. **Origen limitado a la página o el subrayado.** Hacer tarjetas o un quiz de un PDF entero o de una materia queda para después.
