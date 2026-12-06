@@ -132,6 +132,40 @@ describe("repaso: tarjetas", () => {
     expect(((await screen.findByLabelText("Materia")) as HTMLSelectElement).value).toBe(S);
   });
 
+  it("«Empezar» con la misma URL vuelve a filtrar aunque se haya cambiado a «Todas» (Activity conserva el estado)", async () => {
+    h.search = new URLSearchParams({ subject_id: S });
+    const { rerender } = render(
+      <Activity mode="visible">
+        <Repaso />
+      </Activity>,
+    );
+    const sel = (await screen.findByLabelText("Materia")) as HTMLSelectElement;
+    fireEvent.change(sel, { target: { value: "" } });
+    expect(sel.value).toBe("");
+    rerender(
+      <Activity mode="hidden">
+        <Repaso />
+      </Activity>,
+    );
+    rerender(
+      <Activity mode="visible">
+        <Repaso />
+      </Activity>,
+    );
+    await waitFor(() => expect(((screen.getByLabelText("Materia")) as HTMLSelectElement).value).toBe(S));
+  });
+
+  it.each([["no es un UUID", "foo"], ["materia ajena o borrada", "0193f0aa-0000-7000-8000-0000000000ff"]])(
+    "?subject_id= inválido (%s) cae a «Todas»",
+    async (_, bad) => {
+      h.search = new URLSearchParams({ subject_id: bad });
+      render(<Repaso />);
+      await waitFor(() => expect(h.api.listFlashcards).toHaveBeenLastCalledWith(expect.not.objectContaining({ subject_id: expect.anything() })));
+      expect(((await screen.findByLabelText("Materia")) as HTMLSelectElement).value).toBe("");
+      expect(h.api.listFlashcards).not.toHaveBeenCalledWith(expect.objectContaining({ subject_id: "foo" }));
+    },
+  );
+
   it("un error al cargar se puede reintentar", async () => {
     h.api.listFlashcards.mockRejectedValueOnce(new Error("Sin conexión con el servidor."));
     render(<Repaso />);

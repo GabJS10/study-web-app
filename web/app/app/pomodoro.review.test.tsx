@@ -29,7 +29,7 @@ const h = vi.hoisted(() => {
     },
   };
 });
-vi.mock("@/lib/api-client", () => ({ api: h.api, ApiRequestError: h.ApiRequestError }));
+vi.mock("@/lib/api-client", () => ({ api: h.api, ApiRequestError: h.ApiRequestError, notifyFocusChanged: () => {} }));
 vi.mock("@/lib/audio", () => ({
   SoundEngine: class {
     async apply() {}

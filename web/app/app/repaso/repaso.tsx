@@ -335,16 +335,20 @@ function Quizzes({ subjectId }: { subjectId: Id }) {
   );
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function Repaso() {
-  const [subjects, setSubjects] = useState<Subject[]>([]);
-  // ?subject_id= (desde «Empezar» en Hoy) abre ya filtrado; si cambia al volver a la ruta, manda el nuevo.
+  const [subjects, setSubjects] = useState<Subject[] | null>(null); // null: aún no llegan (o fallaron)
+  // ?subject_id= (desde «Empezar» en Hoy) abre ya filtrado. Activity repite el efecto al volver a mostrar la ruta,
+  // así que «Empezar» aplica su materia aunque la URL sea la misma y antes se eligiera «Todas».
   const param = useSearchParams().get("subject_id") ?? "";
-  const [seen, setSeen] = useState(param);
-  const [subjectId, setSubjectId] = useState(param);
-  if (param !== seen) {
-    setSeen(param);
-    setSubjectId(param);
-  }
+  const [picked, setPicked] = useState(param);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- debe repetirse al volver a mostrar la ruta (Activity)
+    setPicked(param);
+  }, [param]);
+  // Un id inválido, ajeno o borrado cae a «Todas»: lo que muestra el selector es lo que se filtra.
+  const subjectId = UUID.test(picked) && (!subjects || subjects.some((s) => s.id === picked)) ? picked : "";
   const [tab, setTab] = useState<"cards" | "quizzes">("cards");
 
   useEffect(() => {
@@ -357,9 +361,9 @@ export function Repaso() {
         <h1 className="flex-1 text-2xl font-semibold tracking-tight">Repaso</h1>
         <label className="flex items-center gap-2 text-sm text-ink-2">
           Materia
-          <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="rounded-control border border-line bg-sheet px-2 py-1 text-ink">
+          <select value={subjectId} onChange={(e) => setPicked(e.target.value)} className="rounded-control border border-line bg-sheet px-2 py-1 text-ink">
             <option value="">Todas</option>
-            {subjects.map((s) => (
+            {subjects?.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
               </option>

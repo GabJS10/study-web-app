@@ -25,7 +25,8 @@ export function Perfil() {
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const pending = useRef<CreateMemory | null>(null); // reintentar el mismo recuerdo usa el mismo id
-  const refocus = useRef(""); // tras editar, el foco vuelve a «Editar» de ese recuerdo
+  const refocus = useRef(""); // id del elemento que recibe el foco tras editar, borrar o agregar
+  const newBox = useRef<HTMLTextAreaElement>(null);
 
   const [tick, setTick] = useState(0); // «Reintentar» vuelve a pedir
   useEffect(() => {
@@ -46,10 +47,10 @@ export function Perfil() {
 
   useEffect(() => {
     if (!editing && refocus.current) {
-      document.getElementById(`editar-${refocus.current}`)?.focus();
+      document.getElementById(refocus.current)?.focus();
       refocus.current = "";
     }
-  }, [editing]);
+  }, [editing, items]);
 
   function act<T>(f: () => Promise<T>, ok: (r: T) => void) {
     setBusy(true);
@@ -80,25 +81,46 @@ export function Perfil() {
       () => api.createMemory(body),
       (m) => {
         pending.current = null;
-        setText("");
+        // Si se siguió escribiendo después del fallo, eso no se borra.
+        setText((cur) => (cur.trim() === t ? "" : cur));
         setItems((xs) => [...(xs ?? []).filter((x) => x.id !== m.id), m]);
+        newBox.current?.focus();
       },
     );
   }
 
   function save(id: string, t: string) {
-    if (!t.trim() || busy) return;
+    const sent = t.trim();
+    if (!sent || busy) return;
     act(
-      () => api.updateMemory(id, { text: t.trim() }),
+      () => api.updateMemory(id, { text: sent }),
       (m) => {
         setItems((xs) => xs?.map((x) => (x.id === id ? m : x)) ?? null);
-        refocus.current = id;
-        setEditing(null);
+        // Si se siguió escribiendo después del fallo, el cuadro sigue abierto con lo nuevo.
+        setEditing((cur) => {
+          if (cur?.id === id && cur.text.trim() !== sent) return cur;
+          refocus.current = `editar-${id}`;
+          return null;
+        });
       },
     );
   }
 
-  const remove = (id: string) => act(() => api.deleteMemory(id), () => setItems((xs) => xs?.filter((x) => x.id !== id) ?? null));
+  function remove(m: Memory) {
+    if (busy) return;
+    // El foco va al recuerdo siguiente del grupo, o al anterior, o al título del grupo.
+    const list = (items ?? []).filter((x) => x.kind === m.kind);
+    const i = list.findIndex((x) => x.id === m.id);
+    const next = list[i + 1] ?? list[i - 1];
+    act(
+      // Un reintento de un borrado que sí se hizo responde 404: ya está borrado.
+      () => api.deleteMemory(m.id).catch((e) => { if (!(e instanceof ApiRequestError && e.code === "not_found")) throw e; }),
+      () => {
+        refocus.current = next ? `editar-${next.id}` : `grupo-${m.kind}`;
+        setItems((xs) => xs?.filter((x) => x.id !== m.id) ?? null);
+      },
+    );
+  }
 
   return (
     <section aria-label="Perfil de estudio" className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-6">
@@ -112,7 +134,7 @@ export function Perfil() {
           const list = items.filter((m) => m.kind === k);
           return (
             <section key={k} aria-labelledby={`grupo-${k}`} className="flex flex-col gap-2">
-              <h2 id={`grupo-${k}`} className="text-base font-semibold">
+              <h2 id={`grupo-${k}`} tabIndex={-1} className="text-base font-semibold">
                 {title}
               </h2>
               {list.length ? (
@@ -130,20 +152,20 @@ export function Perfil() {
                             onKeyDown={(e) => {
                               if (e.key === "Escape") {
                                 e.preventDefault();
-                                refocus.current = m.id;
+                                refocus.current = `editar-${m.id}`;
                                 setEditing(null);
                               }
                             }}
                             className={FIELD}
                           />
                           <div className="flex gap-2">
-                            <button type="button" disabled={busy || !editing.text.trim()} onClick={() => save(m.id, editing.text)} className={PRIMARY}>
+                            <button type="button" disabled={!editing.text.trim()} aria-disabled={busy} onClick={() => save(m.id, editing.text)} className={PRIMARY}>
                               Guardar
                             </button>
                             <button
                               type="button"
                               onClick={() => {
-                                refocus.current = m.id;
+                                refocus.current = `editar-${m.id}`;
                                 setEditing(null);
                               }}
                               className={BTN}
@@ -164,7 +186,7 @@ export function Perfil() {
                           >
                             Editar
                           </button>
-                          <button type="button" disabled={busy} aria-label={`Borrar «${m.text}»`} onClick={() => remove(m.id)} className={BTN}>
+                          <button type="button" aria-disabled={busy} aria-label={`Borrar «${m.text}»`} onClick={() => remove(m)} className={BTN}>
                             Borrar
                           </button>
                         </>
@@ -190,10 +212,10 @@ export function Perfil() {
           </label>
           <label className="flex flex-col gap-1 text-sm text-ink-2">
             Nuevo recuerdo
-            <textarea maxLength={MAX} value={text} onChange={(e) => setText(e.target.value)} className={FIELD} />
+            <textarea ref={newBox} maxLength={MAX} value={text} onChange={(e) => setText(e.target.value)} className={FIELD} />
           </label>
           <div className="flex items-center gap-2">
-            <button type="submit" disabled={busy || !text.trim()} className={`${PRIMARY} self-start`}>
+            <button type="submit" disabled={!text.trim()} aria-disabled={busy} className={`${PRIMARY} self-start`}>
               Agregar
             </button>
             <span className="font-mono text-xs text-muted">
