@@ -29,6 +29,8 @@ export type PdfViewProps = {
   onDelete: (h: Highlight) => void;
   onNote?: (h: Highlight) => void;
   onLink?: (h: Highlight) => void;
+  /** Opciones con IA del subrayado (fase 6): Explicar, Flashcard, Preguntar. */
+  aiActions?: { label: string; run: (h: Highlight) => void }[];
   fallback?: React.ReactNode; // enlace para abrir el PDF de otra forma si pdf.js no puede
 };
 
@@ -166,9 +168,9 @@ export default function PdfView(p: PdfViewProps) {
     window.getSelection()?.removeAllRanges();
     opener?.focus({ preventScroll: true });
   };
-  const fromSelection = (m: Extract<Menu, { kind: "selection" }>, f?: (h: Highlight) => void) =>
+  const fromSelection = (m: Extract<Menu, { kind: "selection" }>, label: string, f?: (h: Highlight) => void) =>
     f && {
-      label: f === p.onNote ? "Nota" : "Enlazar a página",
+      label,
       onClick: async () => {
         close();
         const h = await p.onCreate(m.position, m.text, "yellow");
@@ -265,7 +267,11 @@ export default function PdfView(p: PdfViewProps) {
                   close();
                   void p.onCreate(menu.position, menu.text, c);
                 }}
-                extras={[fromSelection(menu, p.onNote), fromSelection(menu, p.onLink)].filter((x) => !!x)}
+                extras={[
+                  fromSelection(menu, "Nota", p.onNote),
+                  fromSelection(menu, "Enlazar a página", p.onLink),
+                  ...(p.aiActions ?? []).map((a) => fromSelection(menu, a.label, a.run)),
+                ].filter((x) => !!x)}
               />
             ) : (
               <ColorMenu
@@ -279,6 +285,7 @@ export default function PdfView(p: PdfViewProps) {
                 extras={[
                   ...(p.onNote ? [{ label: "Nota", onClick: () => (close(), p.onNote!(menu.h)) }] : []),
                   ...(p.onLink ? [{ label: "Enlazar a página", onClick: () => (close(), p.onLink!(menu.h)) }] : []),
+                  ...(p.aiActions ?? []).map((a) => ({ label: a.label, onClick: () => (close(), a.run(menu.h)) })),
                   { label: "Papelera", onClick: () => (close(), p.onDelete(menu.h)) },
                 ]}
               />

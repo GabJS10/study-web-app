@@ -261,4 +261,55 @@ BEGIN
   RAISE NOTICE 'ok: highlight_labels (RLS y forma)';
 END $$;
 
+-- Fase 6: flashcards y quizzes, solo del dueño; el origen no puede ser de otro usuario.
+DO $$
+DECLARE n int;
+BEGIN
+  PERFORM set_config('app.user_id', 'ua', true);
+  INSERT INTO flashcards (id, user_id, subject_id, front, back, page_id, origin) VALUES
+    ('00000000-0000-7000-8000-00000000a601', 'ua', '00000000-0000-7000-8000-00000000a001', '¿Qué es?', 'Esto', '00000000-0000-7000-8000-00000000a101', 'ai');
+  INSERT INTO quizzes (id, user_id, subject_id, title, questions) VALUES
+    ('00000000-0000-7000-8000-00000000a701', 'ua', '00000000-0000-7000-8000-00000000a001', 'Quiz', '[{}]');
+  BEGIN
+    INSERT INTO flashcards (user_id, subject_id, front, back, page_id, highlight_id, origin) VALUES
+      ('ua', '00000000-0000-7000-8000-00000000a001', 'f', 'b', '00000000-0000-7000-8000-00000000a101', '00000000-0000-7000-8000-00000000a101', 'ai');
+    ASSERT false, 'una tarjeta no puede tener página y subrayado a la vez';
+  EXCEPTION WHEN check_violation OR foreign_key_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO quizzes (user_id, subject_id, title, questions) VALUES ('ua', '00000000-0000-7000-8000-00000000a001', 'Vacío', '[]');
+    ASSERT false, 'un quiz sin preguntas debe fallar';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  PERFORM set_config('app.user_id', 'ub', true);
+  SELECT (SELECT count(*) FROM flashcards) + (SELECT count(*) FROM quizzes) INTO n;
+  ASSERT n = 0, 'Bruno no debe ver tarjetas ni quizzes de Ana';
+  BEGIN
+    INSERT INTO flashcards (user_id, subject_id, front, back, origin) VALUES
+      ('ub', '00000000-0000-7000-8000-00000000a001', 'f', 'b', 'manual');
+    ASSERT false, 'una tarjeta de Bruno no debe poder apuntar a la materia de Ana';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO flashcards (user_id, subject_id, front, back, page_id, origin) VALUES
+      ('ub', '00000000-0000-7000-8000-00000000b001', 'f', 'b', '00000000-0000-7000-8000-00000000a101', 'ai');
+    ASSERT false, 'una tarjeta de Bruno no debe poder salir de una página de Ana';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO flashcard_reviews (user_id, flashcard_id, rating, reviewed_at, prev) VALUES
+      ('ub', '00000000-0000-7000-8000-00000000a601', 3, now(), '{}');
+    ASSERT false, 'Bruno no debe poder repasar una tarjeta de Ana';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO quiz_attempts (user_id, quiz_id, answers, score, total) VALUES
+      ('ub', '00000000-0000-7000-8000-00000000a701', '[0]', 1, 1);
+    ASSERT false, 'Bruno no debe poder responder un quiz de Ana';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  RAISE NOTICE 'ok: repaso (RLS, FK entre usuarios y CHECK)';
+END $$;
+
 \echo 'schema.sql: todas las pruebas pasaron'

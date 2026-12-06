@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { v7 } from "uuid";
-import { api, ApiRequestError, notifyPagesChanged, PAGES_CHANGED } from "@/lib/api-client";
+import { api, ApiRequestError, FLASHCARDS_CHANGED, notifyPagesChanged, PAGES_CHANGED } from "@/lib/api-client";
 import type { Id, PageSummary, Subject } from "@/lib/api-types";
 import { buildTree, dropTarget, isInside, positionAtEnd, type Drop, type TreeNode } from "@/lib/tree";
 import { SignOutButton } from "../sign-out-button";
@@ -40,6 +40,25 @@ export function Sidebar() {
     window.addEventListener(PAGES_CHANGED, load);
     return () => window.removeEventListener(PAGES_CHANGED, load);
   }, [load]);
+
+  // Tarjetas que vencen hoy; se vuelve a contar al cambiar de pantalla y al guardar o repasar tarjetas. Si falla, sin
+  // número. Solo vale la respuesta más nueva.
+  const [due, setDue] = useState(0);
+  const dueSeq = useRef(0);
+  useEffect(() => {
+    const count = () => {
+      const n = ++dueSeq.current;
+      Promise.resolve()
+        .then(() => api.dueCount(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"))
+        .then(
+          (r) => n === dueSeq.current && setDue(r.count),
+          () => n === dueSeq.current && setDue(0),
+        );
+    };
+    count();
+    window.addEventListener(FLASHCARDS_CHANGED, count);
+    return () => window.removeEventListener(FLASHCARDS_CHANGED, count);
+  }, [pathname]);
 
   // Ctrl+K / ⌘K abre la búsqueda desde cualquier pantalla, salvo escribiendo en un campo o en el editor.
   useEffect(() => {
@@ -125,6 +144,23 @@ export function Sidebar() {
         <kbd aria-hidden="true" className="ml-auto font-mono text-[11px] text-muted">
           Ctrl K
         </kbd>
+      </Link>
+      <Link
+        href="/app/repaso"
+        aria-current={pathname === "/app/repaso" ? "page" : undefined}
+        className={`flex h-8 items-center gap-2.5 rounded-control px-2.5 ${pathname === "/app/repaso" ? "border border-line bg-sheet font-medium" : "hover:bg-sheet"}`}
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <rect x="3" y="6" width="14" height="14" rx="2" />
+          <path d="M7 2h12a2 2 0 0 1 2 2v12" />
+        </svg>
+        Repaso
+        {due > 0 && (
+          <span className="ml-auto rounded-full bg-accent-soft px-1.5 font-mono text-[11px] text-accent-ink">
+            {due}
+            <span className="sr-only"> por repasar hoy</span>
+          </span>
+        )}
       </Link>
       <Link
         href="/app/agenda"

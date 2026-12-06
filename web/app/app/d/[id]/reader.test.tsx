@@ -29,6 +29,7 @@ const h = vi.hoisted(() => ({
   },
   search: new URLSearchParams("page=3"),
   notifyPageOpen: vi.fn(),
+  previews: { mounts: 0 },
 }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => h.search }));
 vi.mock("../../pomodoro", () => ({ notifyPageOpen: h.notifyPageOpen }));
@@ -39,6 +40,21 @@ vi.mock("next/dynamic", () => ({
   },
 }));
 vi.mock("@/lib/api-client", () => ({ api: h.api, call: vi.fn() }));
+vi.mock("../../ai-preview", async () => {
+  const { useState } = await import("react");
+  return {
+    AiPreview: (p: { command: string; onSaveNote: (text: string, id: string) => Promise<unknown> }) => {
+      useState(() => h.previews.mounts++); // solo al montar
+      return (
+        <section aria-label="vista previa">
+          <button type="button" onClick={() => p.onSaveNote("Explicado", "0193f0aa-0000-7000-8000-0000000000f9")}>
+            Guardar como nota
+          </button>
+        </section>
+      );
+    },
+  };
+});
 
 const { Reader } = await import("./reader");
 const { ColorMenu } = await import("./menus");
@@ -85,6 +101,23 @@ beforeEach(() => {
 const HL: Highlight = { id: "0193f0aa-0000-7000-8000-0000000000e1", document_id: DOC.id, page_number: 2, color: "red", text: "Costo fijo", position: POS, created_at: "", updated_at: "" };
 
 describe("notas y enlaces desde un subrayado", () => {
+  it("ocultar y mostrar el panel no vuelve a correr el comando con IA; la nota usa el id que da la vista previa", async () => {
+    saved = [HL];
+    h.previews.mounts = 0;
+    render(<Reader id={DOC.id} />);
+    await screen.findByTestId("visor");
+    act(() => h.view!.aiActions![0].run(HL));
+    expect(await screen.findByRole("region", { name: "vista previa" })).toBeTruthy();
+    const toggle = document.querySelector<HTMLButtonElement>('[aria-controls="lector-panel"]')!;
+    fireEvent.click(toggle);
+    expect(screen.queryByRole("region", { name: "vista previa" })).toBeNull(); // oculto
+    fireEvent.click(toggle);
+    expect(screen.getByRole("region", { name: "vista previa" })).toBeTruthy();
+    expect(h.previews.mounts).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: "Guardar como nota" }));
+    await waitFor(() => expect(h.api.createNote).toHaveBeenCalledWith(expect.objectContaining({ id: "0193f0aa-0000-7000-8000-0000000000f9", body: "Explicado", highlight_id: HL.id })));
+  });
+
   it("«Nota» abre un editor anclado al subrayado; la nota se guarda y queda en la lista", async () => {
     saved = [HL];
     render(<Reader id={DOC.id} />);

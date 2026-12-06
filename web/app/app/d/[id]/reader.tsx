@@ -9,6 +9,8 @@ import { v7 } from "uuid";
 import { api } from "@/lib/api-client";
 import type { Document, Highlight, HighlightColor, HighlightLabels, HighlightPosition, Id, Note } from "@/lib/api-types";
 import { COLOR_BG, COLORS, DEFAULT_LABELS } from "@/lib/highlight-colors";
+import { AiPreview } from "../../ai-preview";
+import { askAbout } from "../../assistant";
 import { notifyPageOpen } from "../../pomodoro";
 import { References } from "../../references";
 import type { Jump } from "./pdf-view";
@@ -33,7 +35,9 @@ export function Reader({ id }: { id: Id }) {
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [notesError, setNotesError] = useState("");
   // Panel abierto desde un subrayado: sus notas o «Enlazar a página».
-  const [side, setSide] = useState<{ kind: "note"; h: Highlight } | { kind: "link"; source: LinkSource } | null>(null);
+  const [side, setSide] = useState<{ kind: "note"; h: Highlight } | { kind: "link"; source: LinkSource } | { kind: "ai"; command: "explain" | "flashcards"; h: Highlight; key: string } | null>(
+    null,
+  );
   const [jump, setJump] = useState<Jump>(() => ({
     page: Number(search.get("page")) || undefined,
     highlightId: search.get("h") ?? undefined,
@@ -94,6 +98,13 @@ export function Reader({ id }: { id: Id }) {
   }, [notes]);
   const onNote = (h: Highlight) => (setPanel(true), setTab("highlights"), setSide({ kind: "note", h }));
   const onLink = (h: Highlight) => (setPanel(true), setSide({ kind: "link", source: { type: "highlight", id: h.id, label: h.text } }));
+  const ai = (command: "explain" | "flashcards") => (h: Highlight) => (setPanel(true), setSide({ kind: "ai", command, h, key: v7() }));
+  const aiActions = [
+    { label: "Explicar", run: ai("explain") },
+    { label: "Flashcard", run: ai("flashcards") },
+    // El subrayado viaja aparte (highlight_id) y el servidor lo cita como dato: nunca como pregunta.
+    { label: "Preguntar", run: (h: Highlight) => askAbout({ document_id: id, highlight: { id: h.id, text: h.text } }) },
+  ];
 
   const byPage = useMemo(() => {
     const m = new Map<number, Highlight[]>();
@@ -130,7 +141,7 @@ export function Reader({ id }: { id: Id }) {
       // Sus notas van a la papelera con él (servidor): se quitan, y se cierra el panel que lo tenía abierto.
       const gone = new Set([h.id, ...(notesOf.get(h.id) ?? []).map((n) => n.id)]);
       setNotes((ns) => ns && ns.filter((n) => n.highlight_id !== h.id));
-      setSide((s) => (s && gone.has(s.kind === "note" ? s.h.id : s.source.id) ? null : s));
+      setSide((s) => (s && gone.has(s.kind === "link" ? s.source.id : s.h.id) ? null : s));
     });
   const zoom = (f: number) => setScale((s) => String(Math.min(4, Math.max(0.5, (Number(s) || 1) * f))));
   const go = (j: Omit<Jump, "n">) => setJump((x) => ({ ...j, n: x.n + 1 }));
@@ -194,14 +205,15 @@ export function Reader({ id }: { id: Id }) {
               onDelete={onDelete}
               onNote={onNote}
               onLink={onLink}
+              aiActions={aiActions}
               fallback={fallback}
             />
           ) : (
             <p className="p-6 text-muted">Este PDF todavía no está listo para leer.</p>
           )}
         </div>
-        {panel && (
-          <aside id="lector-panel" aria-label="Panel del lector" className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-sheet p-3">
+        {/* Oculto, no desmontado: la vista previa de la IA no vuelve a pedir ni pierde lo generado. */}
+        <aside id="lector-panel" hidden={!panel} aria-label="Panel del lector" className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-sheet p-3">
             <Legend labels={labels} onSave={(l) => run(async () => (setLabels(await api.putHighlightLabels(l)), true))} />
             {notesError && (
               <p role="alert" className="rounded-control border border-focus-line bg-focus-bg px-3 py-2 text-xs text-focus-ink">
@@ -224,6 +236,17 @@ export function Reader({ id }: { id: Id }) {
                 onLink={(source) => setSide({ kind: "link", source })}
                 onClose={() => setSide(null)}
                 run={run}
+              />
+            )}
+            {side?.kind === "ai" && (
+              <AiPreview
+                key={side.key}
+                command={side.command}
+                source={{ type: "highlight", id: side.h.id }}
+                onSaveNote={(body, noteId) =>
+                  api.createNote({ id: noteId, body, highlight_id: side.h.id }).then((n) => setNotes((ns) => ns && [...ns, n]))
+                }
+                onClose={() => setSide(null)}
               />
             )}
             {side?.kind === "link" && <LinkPanel key={side.source.id} source={side.source} onClose={() => setSide(null)} run={run} />}
@@ -291,7 +314,6 @@ export function Reader({ id }: { id: Id }) {
               )}
             </div>
           </aside>
-        )}
       </div>
     </section>
   );

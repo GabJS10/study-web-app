@@ -1,8 +1,6 @@
 import type { AskEvent } from "@/lib/api-types";
 import { prepareAsk, runAsk } from "@/lib/assistant";
-import { handle, readJson } from "@/lib/http";
-
-type ErrorData = Extract<AskEvent, { event: "error" }>["data"];
+import { handle, readJson, sseError } from "@/lib/http";
 
 // Respuesta en vivo por SSE (00.2). Los errores de validación, 409 y 429 salen como JSON antes de empezar el stream;
 // lo que falle después llega como `event: error`.
@@ -22,12 +20,7 @@ export const POST = (req: Request) =>
         try {
           await runAsk(prepared, send, gone.signal);
         } catch (e) {
-          const err = e as { code?: ErrorData["code"]; message?: string };
-          if (!err.code) console.error(e);
-          send({
-            event: "error",
-            data: err.code ? { code: err.code, message: err.message ?? "" } : { code: "internal_error", message: "Error inesperado." },
-          });
+          send({ event: "error", data: sseError(e) });
         } finally {
           if (!gone.signal.aborted) controller.close();
         }

@@ -16,6 +16,14 @@ export class ApiErr extends Error {
   }
 }
 
+/** Error que se manda dentro de un stream SSE: solo los ApiErr muestran su código y mensaje; el resto (pg, Node) se registra
+ * en el servidor y llega como internal_error, sin detalles de la infraestructura. */
+export function sseError(e: unknown): { code: ErrorCode; message: string } {
+  if (e instanceof ApiErr) return { code: e.code, message: e.message };
+  console.error(e);
+  return { code: "internal_error", message: "Error inesperado." };
+}
+
 export const notFound = () => new ApiErr(404, "not_found", "No existe o no es tuyo.");
 export const invalid = (fields: Record<string, string>) =>
   new ApiErr(400, "validation_error", "Datos inválidos.", { fields });
@@ -56,8 +64,8 @@ export function check(body: unknown) {
   const fields: Record<string, string> = isObject ? {} : { body: "debe ser un objeto JSON" };
   const has = (k: string) => b[k] !== undefined;
   const uuid = (k: string) => {
-    if (typeof b[k] !== "string" || !UUID.test(b[k] as string)) fields[k] = "debe ser un UUID";
-    return b[k] as string;
+    if (typeof b[k] !== "string" || !UUID.test(b[k] as string)) return ((fields[k] = "debe ser un UUID"), b[k] as string);
+    return (b[k] as string).toLowerCase(); // Postgres devuelve los uuid en minúsculas: así se comparan y sirven de clave
   };
   const str = (k: string, min: number, max: number) => {
     const s = b[k];

@@ -3,6 +3,7 @@
 import { createReactBlockSpec, type ReactCustomBlockRenderProps } from "@blocknote/react";
 import katex from "katex";
 import { useEffect, useId, useState } from "react";
+import { renderMermaid } from "@/lib/mermaid";
 
 // Bloques propios: guardan su texto en props (Notion 00.1/09) y se dibujan en el navegador.
 // Un texto inválido muestra el error dentro del bloque y nunca rompe la página.
@@ -67,12 +68,9 @@ function MermaidView({ code }: { code: string }) {
     let alive = true;
     (async () => {
       try {
-        const mermaid = (await import("mermaid")).default; // ~1 MB: solo se carga si la página tiene este bloque
-        const dark = document.documentElement.dataset.theme === "dark" || (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
-        mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "neutral" });
-        const out = await mermaid.render(`mmd-${id}`, code);
+        const out = await renderMermaid(`mmd-${id}`, code); // carga mermaid solo si la página tiene este bloque
         if (alive) {
-          setSvg(out.svg);
+          setSvg(out);
           setError("");
         }
       } catch (e) {
