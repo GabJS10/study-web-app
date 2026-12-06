@@ -21,8 +21,12 @@ La zona horaria de «hoy» y de los vencidos es la del sistema (o la de `TZ`).
 
 ## Claude Code
 
+El cliente arranca el servidor desde otra carpeta, así que se llama a `tsx` del proyecto con rutas absolutas (con
+`pnpm --dir … mcp` puede entrar otra versión de pnpm, la de corepack, y negarse a correr):
+
 ```bash
-claude mcp add estudio -- pnpm --dir /ruta/al/repo/web mcp
+R=/ruta/al/repo
+claude mcp add estudio -- "$R/web/node_modules/.bin/tsx" --env-file="$R/.env" --tsconfig "$R/web/tsconfig.json" "$R/web/mcp/server.ts"
 ```
 
 ## Claude Desktop
@@ -33,14 +37,14 @@ En `claude_desktop_config.json`:
 {
   "mcpServers": {
     "estudio": {
-      "command": "pnpm",
-      "args": ["--dir", "/ruta/al/repo/web", "mcp"]
+      "command": "/ruta/al/repo/web/node_modules/.bin/tsx",
+      "args": ["--env-file=/ruta/al/repo/.env", "--tsconfig", "/ruta/al/repo/web/tsconfig.json", "/ruta/al/repo/web/mcp/server.ts"]
     }
   }
 }
 ```
 
-Si Claude Desktop no encuentra `pnpm`, pon su ruta completa (`which pnpm`).
+Si Claude Desktop no encuentra `node`, agrega `"env": { "PATH": "<carpeta de node>:/usr/bin:/bin" }` (`dirname $(which node)`).
 
 ## Seguridad
 
