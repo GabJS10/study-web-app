@@ -1,6 +1,6 @@
 # Índice de fases
 
-Orden de la tabla «Plan por fases» de Notion. Estado al 5 dic. 2026.
+Orden de la tabla «Plan por fases» de Notion. Estado al 6 dic. 2026.
 
 | Fase | Nombre | Estado | Plan |
 |---|---|---|---|
@@ -13,7 +13,7 @@ Orden de la tabla «Plan por fases» de Notion. Estado al 5 dic. 2026.
 | 5 | Lector de PDF con subrayado y enlaces | ✅ Hecha | [plan-fase5.md](plan-fase5.md) |
 | 5b | Búsqueda básica (páginas, notas, subrayados y texto de PDFs, en español e inglés) | ✅ Hecha | [plan-fase5b.md](plan-fase5b.md) |
 | 6 | Comandos `/` con IA | ✅ Hecha | [plan-fase6.md](plan-fase6.md) |
-| 7 | Memoria y página Hoy | 📝 Planeada | [plan-fase7.md](plan-fase7.md) |
+| 7 | Memoria y página Hoy | ✅ Hecha | [plan-fase7.md](plan-fase7.md) |
 | 8 | MCP y comparar modelos | ⏳ Pendiente | — |
 
 Deuda técnica conocida: [pendientes.md](pendientes.md).
