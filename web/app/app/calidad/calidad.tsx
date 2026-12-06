@@ -1,7 +1,7 @@
 "use client";
 
 // Calidad (fase 8): la última corrida de evals de cada modelo y el modelo de respuesta que usa el asistente.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiRequestError } from "@/lib/api-client";
 import type { AiSettings, ModelComparison } from "@/lib/api-types";
 import { Alert, PRIMARY, type Failure } from "../repaso/repaso";
@@ -47,12 +47,15 @@ export function Calidad() {
   const [saved, setSaved] = useState("");
 
   const [tick, setTick] = useState(0); // «Reintentar» vuelve a pedir
+  const writes = useRef(0); // guardados empezados: una lectura anterior a un guardado no pisa lo guardado
   useEffect(() => {
     let live = true;
+    const w = writes.current;
     Promise.all([api.evalModels(), api.aiSettings()]).then(
       ([m, s]) => {
         if (!live) return;
         setModels(m.items);
+        if (w !== writes.current) return setFailure((f) => (f && !f.retry ? f : null));
         setSettings(s);
         setChoice(s.chosen && m.items.some((x) => x.approved && x.model === s.chosen) ? s.chosen : "");
         setFailure((f) => (f && !f.retry ? f : null)); // solo se limpian los errores de carga
@@ -71,6 +74,7 @@ export function Calidad() {
 
   function send(answer_model: string | null) {
     if (busy) return;
+    writes.current++;
     setBusy(true);
     setFailure(null);
     setSaved("");
@@ -102,7 +106,7 @@ export function Calidad() {
 
       {settings && models && (
         <form onSubmit={save} aria-label="Elegir modelo" className="flex flex-col gap-2 rounded-block border border-line bg-sheet p-3">
-          {settings.chosen && settings.chosen !== settings.answer_model && (
+          {settings.chosen && !approved.some((m) => m.model === settings.chosen) && (
             <p role="status" className="rounded-control border border-focus-line bg-focus-bg px-3 py-2 text-sm text-focus-ink">
               Elegiste {settings.chosen}, pero ya no pasa las evals: se usa el de por defecto, {settings.answer_model}.
             </p>

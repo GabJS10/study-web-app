@@ -23,7 +23,10 @@ const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").trim().toL
 const DAY = 86_400_000;
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
 
-/** Id del usuario de MCP_USER_EMAIL; sin él, el servidor no arranca. */
+/**
+ * Id del usuario de MCP_USER_EMAIL; sin él, el servidor no arranca. Es la única consulta fuera de withUser(): withUser()
+ * necesita justo este id, y solo devuelve el id del correo configurado (como el inicio de sesión de Better Auth).
+ */
 export async function resolveUser(email: string | undefined) {
   if (!email) throw new Error("Falta MCP_USER_EMAIL en .env: el correo del usuario cuyos datos verá el servidor MCP.");
   const [u] = await db.select({ id: user.id }).from(user).where(eq(user.email, email));
@@ -58,7 +61,8 @@ export function createServer(userId: string, opts: { tz?: string; now?: () => Da
         const live = await withUser(userId, (tx) =>
           tx.select({ id: subjects.id, name: subjects.name }).from(subjects).where(isNull(subjects.deletedAt)).orderBy(subjects.name),
         );
-        const hits = live.filter((s) => s.id === materia || fold(s.name) === fold(materia));
+        const byId = live.filter((s) => s.id === materia);
+        const hits = byId.length ? byId : live.filter((s) => fold(s.name) === fold(materia));
         if (hits.length !== 1) {
           const why = hits.length ? `Hay ${hits.length} materias llamadas «${materia}»; usa su id.` : `No encontré la materia «${materia}».`;
           return text(`${why} Tus materias: ${live.map((s) => `${s.name} (id ${s.id})`).join(", ") || "ninguna"}.`, true);

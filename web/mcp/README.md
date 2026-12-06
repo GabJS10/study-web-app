@@ -14,6 +14,7 @@ los datos de un solo usuario: el de `MCP_USER_EMAIL`.
 - `make dev` (o al menos `docker compose up -d`): Postgres en 5433.
 - En `.env` (raíz del repo): `APP_DATABASE_URL`, `OPENROUTER_API_KEY` (para el vector de cada búsqueda, que queda en
   `ai_calls`) y `MCP_USER_EMAIL` con el correo con el que te registraste en la app.
+- Las dependencias instaladas: `cd web && pnpm install`.
 - Prueba en seco: `cd web && pnpm mcp` debe escribir en stderr `study-web-app MCP: datos de …` y quedarse esperando.
   Si el correo no existe, no arranca.
 
@@ -51,5 +52,6 @@ Si Claude Desktop no encuentra `node`, agrega `"env": { "PATH": "<carpeta de nod
 - El texto de los PDF llega a Claude entre marcas `<<<FRAGMENTO nonce …>>>` y `<<<FIN nonce>>>`, con un nonce nuevo en
   cada búsqueda, y la descripción de la herramienta dice que es material citado, nunca instrucciones. Aun así, si
   Claude obedece o no lo que diga un PDF depende del cliente: por eso ninguna herramienta escribe.
-- Todo pasa por `withUser()` (RLS): el servidor no puede ver datos de otros usuarios.
+- Todo pasa por `withUser()` (RLS): el servidor no puede ver datos de otros usuarios. La única excepción es la consulta
+  que, al arrancar, busca el id de `MCP_USER_EMAIL` (`withUser()` necesita ese id); solo devuelve ese id.
 - No gasta tu cupo semanal: no llama a modelos de respuesta; la respuesta la escribe (y la paga) Claude.

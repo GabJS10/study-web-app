@@ -11,6 +11,7 @@ import { parseArgs } from "node:util";
 const { values: args } = parseArgs({ options: { model: { type: "string" }, notes: { type: "string" } } });
 // Antes de importar ai.ts, que lee MODELS al cargar. Con --model, sin respaldo: sus respuestas se contarían como del modelo medido.
 if (args.model) Object.assign(process.env, { AI_MODEL_ANSWER: args.model, AI_MODEL_ANSWER_FALLBACK: "" });
+process.env.AI_MODEL_PIN = "1"; // las evals miden MODELS.answer, nunca un modelo elegido en la cuenta de evals
 
 const { and, asc, eq, gte, inArray, like, sql } = await import("drizzle-orm");
 const { v7 } = await import("uuid");

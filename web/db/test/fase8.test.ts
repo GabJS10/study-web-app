@@ -62,7 +62,10 @@ const aprobado = async (m: string) => {
   await corrida(m, "assistant", true);
   await corrida(m, "commands", true);
 };
-const fila = async (m: string) => (await models.compare()).find((c) => c.model === m);
+let lector: string;
+const fila = async (m: string) => (await models.compare((lector ??= await usuario()))).find((c) => c.model === m);
+/** Lo que chat() manda a OpenRouter: sin vacíos ni repetidos (AI_MODEL_ANSWER_FALLBACK puede estar vacío o ser el mismo). */
+const lista = (...ms: string[]) => [...new Set(ms.filter(Boolean))];
 
 describe("comparación de modelos", () => {
   it("la última corrida terminada de cada suite manda; sin terminar no cuenta", async () => {
@@ -101,7 +104,7 @@ describe("comparación de modelos", () => {
     await aprobado(b);
     await corrida(c, "assistant", true, { accuracy: 95 });
     await corrida(c, "commands", true);
-    const order = (await models.compare()).map((r) => r.model).filter((m) => [a, b, c].includes(m));
+    const order = (await models.compare((lector ??= await usuario()))).map((r) => r.model).filter((m) => [a, b, c].includes(m));
     expect(order).toEqual([c, b, a]);
   });
 });
@@ -135,6 +138,13 @@ describe("modelo de respuesta por usuario", () => {
     await aprobado(m);
     await models.putSettings(u, { answer_model: m });
     expect(await models.answerModel(u)).toBe(m);
+    // Las evals (AI_MODEL_PIN) miden el modelo pedido aunque la cuenta tenga uno elegido.
+    process.env.AI_MODEL_PIN = "1";
+    try {
+      expect(await models.answerModel(u)).toBe(MODELS.answer);
+    } finally {
+      delete process.env.AI_MODEL_PIN;
+    }
     await corrida(m, "assistant", false);
     expect(await models.getSettings(u)).toEqual({ answer_model: MODELS.answer, chosen: m, default_model: MODELS.answer });
     expect(await models.answerModel(u)).toBe(MODELS.answer);
@@ -176,8 +186,8 @@ describe("gateway con el modelo elegido", () => {
     await preguntar();
     await resumir();
     expect(chats()).toEqual([
-      [MODELS.answer, MODELS.answerFallback],
-      [MODELS.answer, MODELS.answerFallback],
+      lista(MODELS.answer, MODELS.answerFallback),
+      lista(MODELS.answer, MODELS.answerFallback),
     ]);
 
     const m = `test/${id()}`;
@@ -187,8 +197,8 @@ describe("gateway con el modelo elegido", () => {
     await preguntar();
     await resumir();
     expect(chats()).toEqual([
-      [m, MODELS.answerFallback],
-      [m, MODELS.answerFallback],
+      lista(m, MODELS.answerFallback),
+      lista(m, MODELS.answerFallback),
     ]);
 
     // El juez no cambia, y una lista con un respaldo vacío (evals con --model) sale sin él.

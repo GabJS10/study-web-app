@@ -86,11 +86,13 @@ evals-commands:
 	cd web && $(AWS) pnpm exec tsx scripts/evals-commands.mts $(ARGS)
 
 # Fase 8: corre las dos suites con cada modelo, sin respaldo; las corridas quedan en eval_runs y se ven en /app/calidad.
-# make evals-compare MODELS="openai/gpt-6-luna,anthropic/claude-haiku-5.5". Que un modelo no pase no corta el bucle.
+# make evals-compare MODELS="openai/gpt-6-luna,anthropic/claude-haiku-5.5". Que un modelo no pase no corta el bucle;
+# al final dice qué suites no pasaron o no terminaron (p. ej. por el candado) y sale con 1.
 evals-compare:
 	@test -n "$(MODELS)" || { echo 'Falta MODELS="a,b,…"'; exit 2; }
-	@for m in $$(echo "$(MODELS)" | tr ',' ' '); do \
+	@bad=""; for m in $$(echo "$(MODELS)" | tr ',' ' '); do \
 	  echo "== $$m"; \
-	  $(MAKE) --no-print-directory evals ARGS="--model $$m --notes compare" || true; \
-	  $(MAKE) --no-print-directory evals-commands ARGS="--model $$m --notes compare" || true; \
-	done
+	  $(MAKE) --no-print-directory evals ARGS="--model $$m --notes compare" || bad="$$bad $$m(asistente)"; \
+	  $(MAKE) --no-print-directory evals-commands ARGS="--model $$m --notes compare" || bad="$$bad $$m(comandos)"; \
+	done; \
+	if [ -n "$$bad" ]; then echo "No pasaron o no terminaron (ver arriba):$$bad"; exit 1; fi; echo "Todas las suites pasaron."

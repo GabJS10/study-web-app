@@ -124,6 +124,8 @@ describe("servidor MCP", () => {
     expect(ok.text).toContain("Inercia de Galileo");
     expect(ok.text).not.toContain("Galileo en Roma");
     expect((await llamar(client, "buscar_apuntes", { consulta: "Galileo", materia: fis })).text).toContain("Inercia de Galileo");
+    await materia(u, fis); // otra materia que se llama como el id de Física: el id manda
+    expect((await llamar(client, "buscar_apuntes", { consulta: "Galileo", materia: fis })).text).toContain("Inercia de Galileo");
 
     for (const materiaPedida of ["Biología", "química", ajena, "Secreta"]) {
       const r = await llamar(client, "buscar_apuntes", { consulta: "Galileo", materia: materiaPedida });

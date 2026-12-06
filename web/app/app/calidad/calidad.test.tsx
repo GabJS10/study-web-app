@@ -131,6 +131,32 @@ describe("Calidad", () => {
     expect(select.value).toBe("good/a");
   });
 
+  it("avisa aunque el elegido sea el de por defecto, si dejó de pasar", async () => {
+    h.api.aiSettings.mockResolvedValue(settings({ chosen: "def/model", answer_model: "def/model" }));
+    render(<Calidad />);
+    expect((await screen.findByRole("status")).textContent).toMatch(/def\/model.*ya no pasa/);
+  });
+
+  it("una recarga que empezó antes de guardar no pisa lo guardado", async () => {
+    h.api.evalModels.mockResolvedValue({ items: [model("good/a"), model("good/z")] });
+    let viejo: (s: AiSettings) => void = () => {};
+    h.api.aiSettings
+      .mockResolvedValueOnce(settings())
+      .mockImplementationOnce(() => new Promise<AiSettings>((r) => (viejo = r)));
+    h.api.updateAiSettings.mockRejectedValueOnce(new ApiRequestError(422, "model_not_approved", "No aprobado"));
+    render(<Calidad />);
+    const select = (await screen.findByLabelText("Modelo de respuesta")) as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: "good/a" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(h.api.aiSettings).toHaveBeenCalledTimes(2)); // la recarga quedó pendiente
+    fireEvent.change(select, { target: { value: "good/z" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await screen.findByText(/Guardado.*good\/z/);
+    viejo(settings({ chosen: "good/a", answer_model: "good/a" })); // la lectura vieja llega tarde
+    await new Promise((r) => setTimeout(r, 0));
+    expect(select.value).toBe("good/z");
+  });
+
   it("sin «ya no pasa» cuando el elegido sigue aprobado", async () => {
     h.api.aiSettings.mockResolvedValue(settings({ chosen: "good/a", answer_model: "good/a" }));
     render(<Calidad />);

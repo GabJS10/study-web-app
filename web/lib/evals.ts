@@ -1,5 +1,5 @@
 // Calificación de las evals (16): exacta donde se puede (citas, preguntas trampa) y con un modelo juez solo para el acierto.
-import type { ChatMessage } from "./ai";
+import { sameModel, type ChatMessage } from "./ai";
 import type { Citation } from "./api-types";
 import { NOT_FOUND, quoted } from "./assistant";
 import { detectLanguage } from "./page-text";
@@ -69,8 +69,8 @@ export function summarize(rs: Graded[]) {
   };
 }
 
-/** Modelos de respuesta de una corrida que no son el pedido (sin respaldo, todos deberían serlo). Por prefijo, como en ai.ts. */
-export const otherModels = (models: string[], wanted: string) => [...new Set(models.filter((m) => !m.startsWith(wanted)))];
+/** Modelos de respuesta de una corrida que no son el pedido (sin respaldo, todos deberían serlo). */
+export const otherModels = (models: string[], wanted: string) => [...new Set(models.filter((m) => !sameModel(m, wanted)))];
 
 // ---- Evals de comandos (fase 6): tarjetas y preguntas respaldadas por su texto, e inyecciones por resultado prohibido ----
 

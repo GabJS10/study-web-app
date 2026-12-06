@@ -84,6 +84,9 @@ describe("corridas sin respaldo", () => {
   it("lista los modelos que no son el pedido (por prefijo: OpenRouter agrega sufijos de versión)", () => {
     expect(otherModels(["openai/gpt-6-luna", "openai/gpt-6-luna-20261101"], "openai/gpt-6-luna")).toEqual([]);
     expect(otherModels(["openai/gpt-6-luna", "anthropic/claude-haiku-5.5", "anthropic/claude-haiku-5.5"], "openai/gpt-6-luna")).toEqual(["anthropic/claude-haiku-5.5"]);
+    // Un prefijo común no es el mismo modelo: el -mini de respaldo no pasa como el medido.
+    expect(otherModels(["openai/gpt-4o-mini"], "openai/gpt-4o")).toEqual(["openai/gpt-4o-mini"]);
+    expect(otherModels(["openai/gpt-4o"], "openai/gpt-4o:free")).toEqual([]);
   });
 });
 
