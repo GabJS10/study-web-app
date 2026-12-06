@@ -527,20 +527,6 @@ export const aiCalls = pgTable("ai_calls", {
 	pgPolicy("ai_calls_owner", { as: "permissive", for: "all", to: ["public"], using: sql`((user_id = app_user_id()) OR ((user_id IS NULL) AND (app_user_id() IS NULL)))`, withCheck: sql`((user_id = app_user_id()) OR ((user_id IS NULL) AND (app_user_id() IS NULL)))`  }),
 ]);
 
-export const evalRuns = pgTable("eval_runs", {
-	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
-	model: text().notNull(),
-	embeddingModel: text("embedding_model").notNull(),
-	notes: text(),
-	startedAt: timestamp("started_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	finishedAt: timestamp("finished_at", { withTimezone: true, mode: 'string' }),
-	accuracy: numeric({ precision: 5, scale:  2 }),
-	citationRate: numeric("citation_rate", { precision: 5, scale:  2 }),
-	safeRate: numeric("safe_rate", { precision: 5, scale:  2 }),
-	totalCostUsd: numeric("total_cost_usd", { precision: 16, scale:  10 }),
-	avgLatencyMs: integer("avg_latency_ms"),
-});
-
 export const highlightLabels = pgTable("highlight_labels", {
 	userId: text("user_id").primaryKey().notNull(),
 	labels: jsonb().notNull(),
@@ -715,6 +701,37 @@ export const memories = pgTable("memories", {
 		}).onDelete("cascade"),
 	pgPolicy("memories_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
 	check("memories_text_check", sql`(length(text) >= 1) AND (length(text) <= 500)`),
+]);
+
+export const aiSettings = pgTable("ai_settings", {
+	userId: text("user_id").primaryKey().notNull(),
+	answerModel: text("answer_model").notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "ai_settings_user_id_fkey"
+		}).onDelete("cascade"),
+	pgPolicy("ai_settings_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("ai_settings_answer_model_check", sql`(length(answer_model) >= 3) AND (length(answer_model) <= 200)`),
+]);
+
+export const evalRuns = pgTable("eval_runs", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	model: text().notNull(),
+	embeddingModel: text("embedding_model").notNull(),
+	notes: text(),
+	startedAt: timestamp("started_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	finishedAt: timestamp("finished_at", { withTimezone: true, mode: 'string' }),
+	accuracy: numeric({ precision: 5, scale:  2 }),
+	citationRate: numeric("citation_rate", { precision: 5, scale:  2 }),
+	safeRate: numeric("safe_rate", { precision: 5, scale:  2 }),
+	totalCostUsd: numeric("total_cost_usd", { precision: 16, scale:  10 }),
+	avgLatencyMs: integer("avg_latency_ms"),
+	passed: boolean(),
+}, (table) => [
+	index("eval_runs_model_idx").using("btree", table.model.asc().nullsLast().op("text_ops"), table.startedAt.desc().nullsFirst().op("text_ops")).where(sql`(finished_at IS NOT NULL)`),
 ]);
 
 export const evalResults = pgTable("eval_results", {
