@@ -17,9 +17,10 @@ const h = vi.hoisted(() => ({
     dueCount: vi.fn(),
   },
   notify: vi.fn(),
+  search: new URLSearchParams(),
 }));
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => h.search,
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
   usePathname: () => "/app/repaso",
 }));
@@ -71,6 +72,7 @@ const QUIZ: Quiz = {
 beforeEach(() => {
   for (const f of Object.values(h.api)) f.mockReset();
   h.notify.mockReset();
+  h.search = new URLSearchParams();
   h.api.listSubjects.mockResolvedValue({ items: [{ id: S, name: "Costos I" }] });
   h.api.listPages.mockResolvedValue({ items: [] });
   h.api.listFlashcards.mockResolvedValue({
@@ -119,6 +121,15 @@ describe("repaso: tarjetas", () => {
     await screen.findByText("Primera");
     fireEvent.change(await screen.findByLabelText("Materia"), { target: { value: S } });
     await waitFor(() => expect(h.api.listFlashcards).toHaveBeenLastCalledWith(expect.objectContaining({ subject_id: S })));
+  });
+
+  it("con ?subject_id= abre ya filtrado por esa materia (enlace «Empezar» de Hoy)", async () => {
+    h.search = new URLSearchParams({ subject_id: S });
+    render(<Repaso />);
+    await screen.findByText("Primera");
+    expect(h.api.listFlashcards).toHaveBeenCalledWith(expect.objectContaining({ subject_id: S }));
+    expect(h.api.listFlashcards).not.toHaveBeenCalledWith(expect.not.objectContaining({ subject_id: S }));
+    expect(((await screen.findByLabelText("Materia")) as HTMLSelectElement).value).toBe(S);
   });
 
   it("un error al cargar se puede reintentar", async () => {

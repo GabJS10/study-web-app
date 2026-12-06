@@ -3,6 +3,7 @@
 // Repaso (fase 6): las tarjetas que vencen hoy (FSRS en el servidor) y los quizzes guardados.
 // cacheComponents: al volver a esta ruta los efectos se repiten y el repaso empieza de nuevo con lo que vence.
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { v7 } from "uuid";
 import { api, notifyFlashcardsChanged } from "@/lib/api-client";
@@ -334,7 +335,14 @@ function Quizzes({ subjectId }: { subjectId: Id }) {
 
 export function Repaso() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [subjectId, setSubjectId] = useState("");
+  // ?subject_id= (desde «Empezar» en Hoy) abre ya filtrado; si cambia al volver a la ruta, manda el nuevo.
+  const param = useSearchParams().get("subject_id") ?? "";
+  const [seen, setSeen] = useState(param);
+  const [subjectId, setSubjectId] = useState(param);
+  if (param !== seen) {
+    setSeen(param);
+    setSubjectId(param);
+  }
   const [tab, setTab] = useState<"cards" | "quizzes">("cards");
 
   useEffect(() => {
