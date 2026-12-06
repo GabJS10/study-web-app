@@ -12,6 +12,7 @@ export type ErrorCode =
   | "id_conflict" // 409: el ID ya existe con otros datos
   | "invalid_state" // 409
   | "too_large" // 413
+  | "limit_reached" // 422: tope de recuerdos (50 o 2.000 caracteres en total)
   | "rate_limited" // 429; details: retry_after_seconds, weekly_used, weekly_limit, resets_at
   | "ai_unavailable" // 503: proveedor de IA caído y sin respaldo
   | "internal_error"; // 500
@@ -381,3 +382,28 @@ export type CreateAttempt = { id: Id; answers: number[] };
 export type QuizAttempt = { id: Id; quiz_id: Id; answers: number[]; score: number; total: number; created_at: string };
 /** `correct[i]` es la opción correcta de la pregunta i. */
 export type AttemptResult = { attempt: QuizAttempt; score: number; total: number; correct: number[] };
+
+// Fase 7: memoria y página Hoy (docs/plan-fase7.md).
+
+export type MemoryKind = "preference" | "goal";
+export type Memory = { id: Id; kind: MemoryKind; text: string; created_at: string; updated_at: string };
+export type CreateMemory = { id: Id; kind: MemoryKind; text: string }; // text de 1 a 500
+export type UpdateMemory = { kind?: MemoryKind; text?: string };
+
+/** Un tema es la página o el documento de origen de las tarjetas y los quizzes. */
+export type TopicSource = { type: "page" | "document"; id: Id; title: string };
+export type TopicMastery = { source: TopicSource; subject_id: Id | null; correct: number; attempts: number; accuracy: number; last_at: string };
+
+export type Today = {
+  date: LocalDate; // en la zona pedida
+  review: {
+    due_total: number;
+    /** Primero las materias con examen en 14 días (el más cercano antes), luego por cantidad de tarjetas. */
+    by_subject: { subject_id: Id | null; name: string; due: number; next_exam: { id: Id; title: string; due_date: LocalDate; days_left: number } | null }[];
+  };
+  /** Solo no hechas. upcoming: tareas de los próximos 7 días y exámenes de los próximos 14, por fecha. */
+  agenda: { overdue: Task[]; upcoming: Task[] };
+  weak_topics: TopicMastery[]; // hasta 5, del peor al menos malo
+  doubts: { document_id: Id; title: string; count: number }[];
+  streak: { days: number; studied_today: boolean; focus_minutes_today: number };
+};

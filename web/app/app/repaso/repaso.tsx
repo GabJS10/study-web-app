@@ -3,6 +3,7 @@
 // Repaso (fase 6): las tarjetas que vencen hoy (FSRS en el servidor) y los quizzes guardados.
 // cacheComponents: al volver a esta ruta los efectos se repiten y el repaso empieza de nuevo con lo que vence.
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { v7 } from "uuid";
 import { api, notifyFlashcardsChanged } from "@/lib/api-client";
@@ -16,18 +17,20 @@ const RATINGS: [FlashcardRating, string][] = [
   [3, "Bien"],
   [4, "Fácil"],
 ];
-const BTN = "rounded-control border border-line bg-sheet px-3 py-1.5 text-sm hover:bg-app focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
-const PRIMARY = "rounded-control bg-accent px-3 py-1.5 text-sm text-on-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
+export const BTN = "rounded-control border border-line bg-sheet px-3 py-1.5 text-sm hover:bg-app focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
+export const PRIMARY = "rounded-control bg-accent px-3 py-1.5 text-sm text-on-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
 
-type Failure = { message: string; retry: () => void };
+export type Failure = { message: string; retry?: () => void }; // sin retry: reintentar no cambiaría nada
 
-function Alert({ failure }: { failure: Failure }) {
+export function Alert({ failure }: { failure: Failure }) {
   return (
     <p role="alert" className="rounded-control border border-focus-line bg-focus-bg px-3 py-2 text-sm text-focus-ink">
       {failure.message}{" "}
-      <button type="button" onClick={failure.retry} className="underline">
-        Reintentar
-      </button>
+      {failure.retry && (
+        <button type="button" onClick={failure.retry} className="underline">
+          Reintentar
+        </button>
+      )}
     </p>
   );
 }
@@ -332,13 +335,25 @@ function Quizzes({ subjectId }: { subjectId: Id }) {
   );
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function Repaso() {
-  const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [subjectId, setSubjectId] = useState("");
+  const [subjects, setSubjects] = useState<Subject[] | null>(null); // null: aún no llegan; [] si fallaron
+  // ?subject_id= (desde «Empezar» en Hoy) abre ya filtrado. Activity repite el efecto al volver a mostrar la ruta,
+  // así que «Empezar» aplica su materia aunque la URL sea la misma y antes se eligiera «Todas».
+  const param = useSearchParams().get("subject_id") ?? "";
+  const [picked, setPicked] = useState(param);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- debe repetirse al volver a mostrar la ruta (Activity)
+    setPicked(param);
+  }, [param]);
+  // Un id inválido, ajeno o borrado cae a «Todas»: lo que muestra el selector es lo que se filtra.
+  const want = picked.toLowerCase();
+  const subjectId = UUID.test(want) && (!subjects || subjects.some((s) => s.id === want)) ? want : "";
   const [tab, setTab] = useState<"cards" | "quizzes">("cards");
 
   useEffect(() => {
-    api.listSubjects().then((r) => setSubjects(r.items), () => {}); // sin materias se repasa todo
+    api.listSubjects().then((r) => setSubjects(r.items), () => setSubjects([])); // sin materias se repasa todo
   }, []);
 
   return (
@@ -347,9 +362,9 @@ export function Repaso() {
         <h1 className="flex-1 text-2xl font-semibold tracking-tight">Repaso</h1>
         <label className="flex items-center gap-2 text-sm text-ink-2">
           Materia
-          <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="rounded-control border border-line bg-sheet px-2 py-1 text-ink">
+          <select value={subjectId} onChange={(e) => setPicked(e.target.value)} className="rounded-control border border-line bg-sheet px-2 py-1 text-ink">
             <option value="">Todas</option>
-            {subjects.map((s) => (
+            {subjects?.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
               </option>

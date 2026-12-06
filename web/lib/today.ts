@@ -1,0 +1,109 @@
+// Página Hoy (fase 7, docs/plan-fase7.md): qué repasar, agenda, temas débiles, dudas y racha. Se calcula en cada visita,
+// sin caché, con withUser() (RLS): solo ve datos del usuario.
+import { and, asc, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
+import { tasks } from "../db/schema";
+import type { Today } from "./api-types";
+import { withUser } from "./db";
+import { labelsIn } from "./highlights";
+import { assertTimeZone } from "./http";
+import { isWeak, topics } from "./mastery";
+import { toTask } from "./tasks";
+
+const TASK_DAYS = 7;
+const EXAM_DAYS = 14;
+const STREAK_MAX_DAYS = 400; // shortcut: la racha cuenta como mucho 400 días; leer más atrás si alguien llega
+
+/** Día "YYYY-MM-DD" más `n` días. */
+const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+type SubjectRow = { subject_id: string; name: string; due: number; next_exam: Today["review"]["by_subject"][number]["next_exam"] };
+
+export async function get(userId: string, q: Record<string, string | undefined>, now = new Date()): Promise<Today> {
+  const tz = await assertTimeZone(q.tz);
+  return withUser(userId, async (tx) => {
+    const local = sql`(${now.toISOString()}::timestamptz at time zone ${tz})`;
+    const [{ date, time }] = (await tx.execute<{ date: string; time: string }>(sql`select to_char(${local}, 'YYYY-MM-DD') as date, to_char(${local}, 'HH24:MI') as time`)).rows;
+
+    // Repaso: tarjetas que vencen hasta el fin del día local, por materia, con el examen más cercano de los próximos 14 días.
+    const bySubject = (
+      await tx.execute<SubjectRow>(sql`
+        select f.subject_id, s.name, count(*)::int as due,
+          (select json_build_object('id', t.id, 'title', t.title, 'due_date', t.due_date, 'days_left', t.due_date - ${date}::date)
+             from tasks t
+            where t.subject_id = f.subject_id and t.kind = 'exam' and t.status <> 'done' and t.deleted_at is null
+              and t.due_date between ${date}::date and ${addDays(date, EXAM_DAYS)}::date
+            order by t.due_date, t.due_time nulls last limit 1) as next_exam
+        from flashcards f join subjects s on s.id = f.subject_id and s.deleted_at is null
+        where f.deleted_at is null and f.due < ((${date}::date + 1)::timestamp at time zone ${tz})
+        group by f.subject_id, s.name`)
+    ).rows.sort(
+      (a, b) =>
+        (a.next_exam?.due_date ?? "9999").localeCompare(b.next_exam?.due_date ?? "9999") || b.due - a.due || a.name.localeCompare(b.name),
+    );
+
+    // Agenda: no hechas. Vencida = antes de hoy, u hoy con una hora que ya pasó.
+    const rows = await tx
+      .select()
+      .from(tasks)
+      .where(and(isNull(tasks.deletedAt), ne(tasks.status, "done"), isNotNull(tasks.dueDate), lte(tasks.dueDate, addDays(date, EXAM_DAYS))))
+      .orderBy(asc(tasks.dueDate), sql`${tasks.dueTime} nulls last`, asc(tasks.position));
+    const overdue = (d: string, t: string | null) => d < date || (d === date && !!t && t.slice(0, 5) < time);
+    const agenda = {
+      overdue: rows.filter((r) => overdue(r.dueDate!, r.dueTime)).map(toTask),
+      upcoming: rows
+        .filter((r) => !overdue(r.dueDate!, r.dueTime) && r.dueDate! <= addDays(date, r.kind === "exam" ? EXAM_DAYS : TASK_DAYS))
+        .map(toTask),
+    };
+
+    const weak_topics = (await topics(tx, now)).filter(isWeak).slice(0, 5);
+
+    // Dudas: subrayados vivos de los colores cuyo significado es «Duda», sin nota viva.
+    const labels = await labelsIn(tx);
+    const colors = Object.entries(labels).filter(([, l]) => l.trim().toLowerCase() === "duda").map(([c]) => c);
+    const doubts = colors.length
+      ? (
+          await tx.execute<{ document_id: string; title: string; count: number }>(sql`
+            select d.id as document_id, d.title, count(*)::int as count
+            from highlights h
+            join documents d on d.id = h.document_id and d.deleted_at is null
+            join subjects s on s.id = d.subject_id and s.deleted_at is null
+            where h.deleted_at is null and h.color::text in ${colors}
+              and not exists (select 1 from notes n where n.highlight_id = h.id and n.deleted_at is null)
+            group by d.id, d.title
+            order by count desc, d.title`)
+        ).rows
+      : [];
+
+    // Racha: días locales seguidos con un pomodoro terminado (el día en que terminó), un repaso o un intento de quiz. Si hoy aún no, cuenta hasta ayer.
+    const since = new Date(now.getTime() - STREAK_MAX_DAYS * 86_400_000).toISOString();
+    const days = new Set(
+      (
+        await tx.execute<{ d: string }>(sql`
+          select distinct to_char(t at time zone ${tz}, 'YYYY-MM-DD') as d from (
+            select ended_at as t from focus_sessions where phase = 'focus' and completed and ended_at >= ${since}
+            union all select reviewed_at from flashcard_reviews where reviewed_at >= ${since}
+            union all select created_at from quiz_attempts where created_at >= ${since}
+          ) x`)
+      ).rows.map((r) => r.d),
+    );
+    const studied_today = days.has(date);
+    let streak = 0;
+    for (let d = studied_today ? date : addDays(date, -1); days.has(d); d = addDays(d, -1)) streak++;
+    const [{ minutes }] = (
+      await tx.execute<{ minutes: number }>(sql`
+        select coalesce(round(sum(extract(epoch from least(ended_at, d.e) - greatest(started_at, d.s))) / 60), 0)::int as minutes
+        from (select ${date}::date::timestamp at time zone ${tz} as s, (${date}::date + 1)::timestamp at time zone ${tz} as e) d
+        join focus_sessions on started_at < d.e and ended_at > d.s -- solo la parte de cada sesión que cae en el día local
+        where phase = 'focus' and completed`)
+    ).rows;
+
+    return {
+      date,
+      review: { due_total: bySubject.reduce((n, r) => n + r.due, 0), by_subject: bySubject },
+      agenda,
+      weak_topics,
+      doubts,
+      streak: { days: streak, studied_today, focus_minutes_today: minutes },
+    };
+  });
+}

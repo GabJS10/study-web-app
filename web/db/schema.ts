@@ -7,6 +7,7 @@ export const entityType = pgEnum("entity_type", ['page', 'note', 'highlight', 'd
 export const evalKind = pgEnum("eval_kind", ['normal', 'not_in_docs', 'injection'])
 export const focusPhase = pgEnum("focus_phase", ['focus', 'short_break', 'long_break'])
 export const highlightColor = pgEnum("highlight_color", ['yellow', 'green', 'blue', 'red', 'purple'])
+export const memoryKind = pgEnum("memory_kind", ['preference', 'goal'])
 export const noteOrigin = pgEnum("note_origin", ['user', 'ai'])
 export const readingStatus = pgEnum("reading_status", ['to_read', 'reading', 'done'])
 export const soundKind = pgEnum("sound_kind", ['generated', 'file'])
@@ -615,7 +616,8 @@ export const flashcardReviews = pgTable("flashcard_reviews", {
 	prev: jsonb().notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
-	index("flashcard_reviews_card_idx").using("btree", table.flashcardId.asc().nullsLast().op("timestamptz_ops"), table.reviewedAt.asc().nullsLast().op("timestamptz_ops")),
+	index("flashcard_reviews_card_idx").using("btree", table.flashcardId.asc().nullsLast().op("timestamptz_ops"), table.reviewedAt.asc().nullsLast().op("uuid_ops")),
+	index("flashcard_reviews_user_idx").using("btree", table.userId.asc().nullsLast().op("text_ops"), table.reviewedAt.asc().nullsLast().op("text_ops")),
 	foreignKey({
 			columns: [table.userId],
 			foreignColumns: [user.id],
@@ -680,6 +682,7 @@ export const quizAttempts = pgTable("quiz_attempts", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
 	index("quiz_attempts_quiz_idx").using("btree", table.quizId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.asc().nullsLast().op("timestamptz_ops")),
+	index("quiz_attempts_user_idx").using("btree", table.userId.asc().nullsLast().op("text_ops"), table.createdAt.asc().nullsLast().op("text_ops")),
 	foreignKey({
 			columns: [table.userId],
 			foreignColumns: [user.id],
@@ -693,6 +696,25 @@ export const quizAttempts = pgTable("quiz_attempts", {
 	pgPolicy("quiz_attempts_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
 	check("quiz_attempts_answers_check", sql`jsonb_typeof(answers) = 'array'::text`),
 	check("quiz_attempts_check", sql`((total >= 1) AND (total <= 10)) AND ((score >= 0) AND (score <= total))`),
+]);
+
+export const memories = pgTable("memories", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	userId: text("user_id").notNull(),
+	kind: memoryKind().notNull(),
+	text: text().notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
+}, (table) => [
+	index("memories_user_idx").using("btree", table.userId.asc().nullsLast().op("text_ops"), table.createdAt.asc().nullsLast().op("text_ops")).where(sql`(deleted_at IS NULL)`),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "memories_user_id_fkey"
+		}).onDelete("cascade"),
+	pgPolicy("memories_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("memories_text_check", sql`(length(text) >= 1) AND (length(text) <= 500)`),
 ]);
 
 export const evalResults = pgTable("eval_results", {

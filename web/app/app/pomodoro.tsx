@@ -3,7 +3,7 @@
 // Pastilla del pomodoro en la barra superior de /app (fase 1b). Vive en el layout: sigue corriendo al cambiar de página.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { v7 } from "uuid";
-import { api, ApiRequestError } from "@/lib/api-client";
+import { api, ApiRequestError, notifyFocusChanged } from "@/lib/api-client";
 import type { CreateFocusSession, FocusPhase, FocusSettings, FocusStats, Sound, SoundId, Subject } from "@/lib/api-types";
 import { SoundEngine } from "@/lib/audio";
 import * as pomo from "@/lib/pomodoro";
@@ -101,6 +101,7 @@ export function Pomodoro({ userId }: { userId: string }) {
       for (let pending = read<CreateFocusSession[]>(PENDING_KEY, []); pending.length; pending = read(PENDING_KEY, [])) {
         try {
           await api.createFocusSession({ ...pending[0], client_now: new Date().toISOString() });
+          notifyFocusChanged();
         } catch (e) {
           // Solo se descarta lo que el servidor rechaza por los datos; lo demás (sin conexión, sesión vencida,
           // límite de peticiones, error del servidor) se reintenta después.

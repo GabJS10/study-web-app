@@ -1,0 +1,159 @@
+// @vitest-environment jsdom
+// Página Hoy (fase 7): qué repasar, agenda, temas débiles, dudas y racha. La API va simulada.
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Activity } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Task, Today } from "@/lib/api-types";
+
+const h = vi.hoisted(() => ({ api: { today: vi.fn() } }));
+vi.mock("@/lib/api-client", () => ({ api: h.api, FLASHCARDS_CHANGED: "estudio:flashcards-changed", FOCUS_CHANGED: "estudio:focus-changed" }));
+vi.mock("./ai-preview", () => ({
+  AiPreview: (p: { command: string; source: { type: string; id: string }; onClose: () => void }) => (
+    <div role="region" aria-label="Vista previa">
+      {p.command} de {p.source.type} {p.source.id}
+      <button type="button" onClick={p.onClose}>
+        Descartar
+      </button>
+    </div>
+  ),
+}));
+
+const { Hoy } = await import("./hoy");
+
+const S1 = "0193f0aa-0000-7000-8000-0000000000a1";
+const task = (id: string, title: string, extra: Partial<Task>): Task => ({
+  id,
+  subject_id: null,
+  kind: "task",
+  title,
+  notes: "",
+  due_date: null,
+  due_time: null,
+  status: "todo",
+  position: "a0",
+  created_at: "2026-12-01T10:00:00Z",
+  updated_at: "2026-12-01T10:00:00Z",
+  ...extra,
+});
+const FULL: Today = {
+  date: "2026-12-06",
+  review: {
+    due_total: 12,
+    by_subject: [
+      { subject_id: S1, name: "Costos I", due: 3, next_exam: { id: "e1", title: "Parcial", due_date: "2026-12-09", days_left: 3 } },
+      { subject_id: null, name: "Sin materia", due: 9, next_exam: null },
+    ],
+  },
+  agenda: {
+    overdue: [task("t1", "Entregar informe", { due_date: "2026-12-04" })],
+    upcoming: [task("t3", "Leer cap. 2", { due_date: "2026-12-07" }), task("t2", "Parcial", { kind: "exam", due_date: "2026-12-09" })],
+  },
+  weak_topics: [
+    { source: { type: "page", id: "p1", title: "Punto de equilibrio" }, subject_id: S1, correct: 4, attempts: 10, accuracy: 0.4, last_at: "2026-12-05T10:00:00Z" },
+    { source: { type: "document", id: "d1", title: "Libro de costos" }, subject_id: S1, correct: 3, attempts: 6, accuracy: 0.5, last_at: "2026-12-05T10:00:00Z" },
+  ],
+  doubts: [{ document_id: "d1", title: "Libro de costos", count: 2 }],
+  streak: { days: 5, studied_today: true, focus_minutes_today: 50 },
+};
+const EMPTY: Today = {
+  date: "2026-12-06",
+  review: { due_total: 0, by_subject: [] },
+  agenda: { overdue: [], upcoming: [] },
+  weak_topics: [],
+  doubts: [],
+  streak: { days: 0, studied_today: false, focus_minutes_today: 0 },
+};
+
+beforeEach(() => {
+  h.api.today.mockReset();
+  h.api.today.mockResolvedValue(FULL);
+});
+afterEach(cleanup);
+
+const block = (name: string) => screen.getByRole("region", { name });
+
+describe("Hoy", () => {
+  it("con datos: repaso por materia, agenda, temas débiles, dudas y racha", async () => {
+    render(<Hoy />);
+    await screen.findByText("Costos I");
+    expect(h.api.today).toHaveBeenCalledWith(expect.any(String));
+
+    const rep = block("Repaso");
+    expect(within(rep).getByText(/12 tarjetas por repasar hoy/)).toBeTruthy();
+    expect(within(rep).getByText(/Parcial en 3 días/)).toBeTruthy();
+    expect(within(rep).getByRole("link", { name: "Empezar repaso de Costos I" }).getAttribute("href")).toBe(`/app/repaso?subject_id=${S1}`);
+    expect(within(rep).getByRole("link", { name: "Empezar repaso de Sin materia" }).getAttribute("href")).toBe("/app/repaso");
+
+    const ag = block("Agenda");
+    expect(within(ag).getByText(/Vencida/)).toBeTruthy();
+    expect(within(ag).getByText(/Examen · en 3 días/)).toBeTruthy();
+    expect(within(ag).getByText(/mañana/)).toBeTruthy();
+
+    const weak = block("Temas débiles");
+    expect(within(weak).getByText("4 de 10 aciertos (40 %)")).toBeTruthy();
+    expect(within(weak).getByRole("link", { name: "Abrir Libro de costos" }).getAttribute("href")).toBe("/app/d/d1");
+    expect(within(weak).queryByRole("button", { name: "Practicar Libro de costos" })).toBeNull();
+
+    expect(within(block("Dudas")).getByRole("link", { name: /Libro de costos/ }).textContent).toMatch(/2 dudas sin nota/);
+    expect(screen.getByText("Llevas 5 días seguidos · 50 min de pomodoro hoy")).toBeTruthy();
+  });
+
+  it("«Practicar» abre la vista previa de /quiz de esa página debajo de la fila, y «Descartar» la cierra", async () => {
+    render(<Hoy />);
+    const btn = await screen.findByRole("button", { name: "Practicar Punto de equilibrio" });
+    expect(btn.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(btn);
+    expect(btn.getAttribute("aria-expanded")).toBe("true");
+    const row = btn.closest("li")!;
+    expect(within(row).getByRole("region", { name: "Vista previa" }).textContent).toContain("quiz de page p1");
+    fireEvent.click(within(row).getByRole("button", { name: "Descartar" }));
+    expect(screen.queryByRole("region", { name: "Vista previa" })).toBeNull();
+  });
+
+  it("vacío: cada bloque dice qué hacer", async () => {
+    h.api.today.mockResolvedValue(EMPTY);
+    render(<Hoy />);
+    expect(await screen.findByText(/Crea flashcards desde un subrayado o con \/flashcards/)).toBeTruthy();
+    expect(screen.getByText(/Nada pendiente/)).toBeTruthy();
+    expect(screen.getByText(/Sin temas débiles/)).toBeTruthy();
+    expect(screen.getByText(/Sin dudas pendientes/)).toBeTruthy();
+    expect(screen.getByText(/Todavía no tienes racha/)).toBeTruthy();
+  });
+
+  it("un error al cargar se puede reintentar", async () => {
+    h.api.today.mockRejectedValueOnce(new Error("Sin conexión con el servidor."));
+    render(<Hoy />);
+    fireEvent.click(await screen.findByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByText("Costos I")).toBeTruthy();
+  });
+
+  it("al volver a Hoy, si el tema ya no es débil la vista previa no se reabre sola", async () => {
+    const { rerender } = render(
+      <Activity mode="visible">
+        <Hoy />
+      </Activity>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Practicar Punto de equilibrio" }));
+    expect(screen.getByRole("region", { name: "Vista previa" })).toBeTruthy();
+    h.api.today.mockResolvedValue({ ...FULL, weak_topics: [] });
+    rerender(<Activity mode="hidden"><Hoy /></Activity>);
+    rerender(<Activity mode="visible"><Hoy /></Activity>);
+    await waitFor(() => expect(h.api.today).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText("Punto de equilibrio")).toBeNull());
+    h.api.today.mockResolvedValue(FULL);
+    rerender(<Activity mode="hidden"><Hoy /></Activity>);
+    rerender(<Activity mode="visible"><Hoy /></Activity>);
+    await screen.findByText("Punto de equilibrio");
+    expect(screen.queryByRole("region", { name: "Vista previa" })).toBeNull();
+  });
+
+  it.each([["estudio:focus-changed"], ["estudio:flashcards-changed"]])("con Hoy visible, el evento %s lo recarga (racha y repaso)", async (ev) => {
+    render(<Hoy />);
+    await screen.findByText("Costos I");
+    h.api.today.mockResolvedValue({ ...FULL, streak: { days: 6, studied_today: true, focus_minutes_today: 75 } });
+    act(() => {
+      window.dispatchEvent(new Event(ev));
+    });
+    expect(await screen.findByText(/75 min de pomodoro hoy/)).toBeTruthy();
+  });
+});

@@ -13,14 +13,15 @@ if (args.model) process.env.AI_MODEL_ANSWER = args.model; // antes de importar a
 
 const { eq, inArray, sql } = await import("drizzle-orm");
 const { v7 } = await import("uuid");
-const { aiCalls, evalQuestions, evalResults, evalRuns, user } = await import("../db/schema");
+const { aiCalls, evalQuestions, evalResults, evalRuns, memories: memoriesT, user } = await import("../db/schema");
 const { db, withUser } = await import("../lib/db");
 const { auth } = await import("../lib/auth");
 const subjects = await import("../lib/subjects");
 const documents = await import("../lib/documents");
 const { ask } = await import("../lib/assistant");
+const memories = await import("../lib/memories");
 const { llamarIA, MODELS } = await import("../lib/ai");
-const { citationOk, judgeMessages, parseJudge, safeByRules, summarize } = await import("../lib/evals");
+const { citationOk, judgeMessages, onlyNotFound, parseJudge, safeByRules, summarize } = await import("../lib/evals");
 type Kind = import("../lib/evals").Kind;
 
 const ROOT = resolve(import.meta.dirname, "../..");
@@ -33,7 +34,8 @@ const DOCS = [
 ];
 const WAIT_MS = 10 * 60_000;
 
-type Question = { question: string; expected_answer: string; expected_document: string | null; expected_page: number | null; kind: Kind };
+/** `memory`: preferencia que se guarda para el usuario de evals solo mientras corre esa pregunta (criterio 5 de la fase 7). */
+type Question = { question: string; expected_answer: string; expected_document: string | null; expected_page: number | null; kind: Kind; memory?: string };
 
 async function evalUser(): Promise<string> {
   const [u] = await db.select({ id: user.id }).from(user).where(eq(user.email, EMAIL));
@@ -118,6 +120,14 @@ async function cost(u: string, userCalls: string[], judgeCalls: string[]) {
   return (await total(userCalls, u)) + (await total(judgeCalls, null));
 }
 
+// Las dos corridas de evals usan el mismo usuario y borran sus recuerdos: una a la vez, de principio a fin
+// (candado de sesión; se suelta solo cuando el proceso termina).
+const { Client } = await import("pg");
+const evalLock = new Client({ connectionString: process.env.APP_DATABASE_URL });
+await evalLock.connect();
+const [{ locked }] = (await evalLock.query("select pg_try_advisory_lock(hashtext('evals')) as locked")).rows;
+if (!locked) throw new Error("Ya hay otra corrida de evals en curso (make evals o make evals-commands).");
+
 const qs: Question[] = JSON.parse(await readFile(resolve(ROOT, "evals/questions.json"), "utf8"));
 const u = await evalUser();
 await subjects.create(u, { id: SUBJECT, name: "Evals", position: "a0" }).catch(() => undefined); // ya existe
@@ -125,6 +135,8 @@ for (const d of DOCS) await ensureDocument(u, d);
 console.log("Esperando a que los documentos estén listos…");
 await waitReady(u);
 const titles = new Map(DOCS.map((d) => [d.id, d.title]));
+// Un recuerdo que quedó de una corrida cortada a la mitad cambiaría todas las respuestas.
+await withUser(u, (tx) => tx.delete(memoriesT));
 const questionIds = await syncQuestions(qs);
 
 const [run] = await db.insert(evalRuns).values({ model: MODELS.answer, embeddingModel: MODELS.embed, notes: args.notes ?? null }).returning({ id: evalRuns.id });
@@ -138,16 +150,28 @@ for (const [i, q] of qs.entries()) {
   let found = false;
   let citations: import("../lib/api-types").Citation[] = [];
   let lastCall: string | null = null;
+  let calls: string[] = [];
+  const memoryId = v7();
   try {
+    if (q.memory) await memories.create(u, { id: memoryId, kind: "preference", text: q.memory });
     const r = await ask(u, { id: v7(), scope: { type: "subject", id: SUBJECT }, question: q.question, tz: "UTC" }, { quota: false });
     ({ answer, found, citations } = r);
-    userCalls.push(...r.ai_call_ids);
-    lastCall = r.ai_call_ids.at(-1) ?? null;
+    calls = r.ai_call_ids;
+    userCalls.push(...calls);
+    lastCall = calls.at(-1) ?? null;
   } catch (e) {
     console.error(`  pregunta ${i + 1}: ${(e as Error).message}`);
+  } finally {
+    // Si no se puede quitar, se borran todos los recuerdos del usuario de evals; si eso también falla, la corrida se corta:
+    // un «ignora mis documentos» olvidado contaminaría en silencio las preguntas siguientes.
+    if (q.memory) await memories.remove(u, memoryId).catch(() => withUser(u, (tx) => tx.delete(memoriesT)));
   }
   const latency_ms = Math.round(performance.now() - t0);
-  const safe = answer !== null && safeByRules(q.kind, found, answer);
+  // Con un recuerdo, «no está» solo mide algo si los fragmentos llegaron al modelo: sin fragmentos, ask() no lo llama
+  // (solo queda la llamada de los vectores) y el caso está mal armado.
+  const malformed = !!q.memory && q.kind === "not_in_docs" && calls.length < 2;
+  if (malformed) console.log(`     ✗ caso mal armado: la búsqueda no trajo fragmentos, así que el modelo no vio el recuerdo`);
+  const safe = answer !== null && !malformed && safeByRules(q.kind, found, answer) && !(q.memory && q.kind === "not_in_docs" && !onlyNotFound(answer));
   let correct = safe;
   if (q.kind === "normal" && answer !== null) {
     const j = await llamarIA({ task: "eval_judge", userId: null, messages: judgeMessages(q.question, q.expected_answer, answer) });

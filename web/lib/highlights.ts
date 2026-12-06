@@ -139,13 +139,15 @@ export function remove(userId: string, id: string) {
   });
 }
 
+/** Significados del usuario en `tx`. Se toma color por color: un JSON viejo o incompleto no deja colores sin nombre. */
+export async function labelsIn(tx: Tx): Promise<HighlightLabels> {
+  const [r] = await tx.select().from(highlightLabels);
+  const saved = (r?.labels ?? {}) as Partial<HighlightLabels>;
+  return Object.fromEntries(COLORS.map((c) => [c, typeof saved[c] === "string" ? saved[c] : DEFAULT_LABELS[c]])) as HighlightLabels;
+}
+
 export function getLabels(userId: string): Promise<HighlightLabels> {
-  return withUser(userId, async (tx) => {
-    const [r] = await tx.select().from(highlightLabels);
-    // Se toma color por color: un JSON viejo o incompleto no deja colores sin nombre.
-    const saved = (r?.labels ?? {}) as Partial<HighlightLabels>;
-    return Object.fromEntries(COLORS.map((c) => [c, typeof saved[c] === "string" ? saved[c] : DEFAULT_LABELS[c]])) as HighlightLabels;
-  });
+  return withUser(userId, labelsIn);
 }
 
 export async function putLabels(userId: string, body: unknown): Promise<HighlightLabels> {

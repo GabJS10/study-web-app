@@ -12,7 +12,7 @@ export const STATUSES: readonly TaskStatus[] = ["todo", "doing", "done"];
 const MAX_RANGE_DAYS = 62;
 
 type Row = typeof tasks.$inferSelect;
-const toTask = (r: Row): Task => ({
+export const toTask = (r: Row): Task => ({
   id: r.id,
   subject_id: r.subjectId,
   kind: r.kind,

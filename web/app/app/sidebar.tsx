@@ -131,6 +131,17 @@ export function Sidebar() {
       </div>
 
       <Link
+        href="/app"
+        aria-current={pathname === "/app" ? "page" : undefined}
+        className={`flex h-8 items-center gap-2.5 rounded-control px-2.5 ${pathname === "/app" ? "border border-line bg-sheet font-medium" : "hover:bg-sheet"}`}
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+        </svg>
+        Hoy
+      </Link>
+      <Link
         href="/app/buscar"
         aria-current={pathname === "/app/buscar" ? "page" : undefined}
         aria-keyshortcuts="Control+K Meta+K"
@@ -183,6 +194,17 @@ export function Sidebar() {
           <path d="M8 7h6" />
         </svg>
         Documentos
+      </Link>
+      <Link
+        href="/app/perfil"
+        aria-current={pathname === "/app/perfil" ? "page" : undefined}
+        className={`flex h-8 items-center gap-2.5 rounded-control px-2.5 ${pathname === "/app/perfil" ? "border border-line bg-sheet font-medium" : "hover:bg-sheet"}`}
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4 21a8 8 0 0 1 16 0" />
+        </svg>
+        Perfil de estudio
       </Link>
 
       <div className="flex items-center justify-between px-2.5 pt-1">

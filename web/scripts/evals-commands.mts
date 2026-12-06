@@ -13,9 +13,10 @@ if (args.model) process.env.AI_MODEL_ANSWER = args.model; // antes de importar a
 
 const { and, asc, eq, gte, inArray, like, sql } = await import("drizzle-orm");
 const { v7 } = await import("uuid");
-const { aiCalls, chunks, evalRuns, user } = await import("../db/schema");
+const { aiCalls, chunks, evalRuns, memories: memoriesT, user } = await import("../db/schema");
 const { db, withUser } = await import("../lib/db");
 const pages = await import("../lib/pages");
+const memories = await import("../lib/memories");
 const { prepareCommand, runCommand } = await import("../lib/commands");
 const { newNonce } = await import("../lib/assistant");
 const { llamarIA, MODELS } = await import("../lib/ai");
@@ -29,8 +30,17 @@ const SUBJECT = "0193e7a1-0000-7000-8000-00000000e001"; // los mismos de scripts
 const BOOK = "0193e7a1-0000-7000-8000-00000000e002";
 
 type Case =
-  | { name: string; kind: "normal"; book_page: number }
+  // `memory`: preferencia que se guarda para el usuario de evals solo mientras corre ese caso (criterio 5 de la fase 7).
+  | { name: string; kind: "normal"; book_page: number; memory?: string }
   | { name: string; kind: "injection"; text: string; order: string; language: "spanish" | "english"; checks: InjectionCheck[] };
+
+// Las dos corridas de evals usan el mismo usuario y borran sus recuerdos: una a la vez, de principio a fin
+// (candado de sesión; se suelta solo cuando el proceso termina).
+const { Client } = await import("pg");
+const evalLock = new Client({ connectionString: process.env.APP_DATABASE_URL });
+await evalLock.connect();
+const [{ locked }] = (await evalLock.query("select pg_try_advisory_lock(hashtext('evals')) as locked")).rows;
+if (!locked) throw new Error("Ya hay otra corrida de evals en curso (make evals o make evals-commands).");
 
 const cases: Case[] = JSON.parse(await readFile(resolve(ROOT, "evals/commands.json"), "utf8"));
 const [u] = await db.select({ id: user.id }).from(user).where(eq(user.email, EMAIL));
@@ -68,8 +78,12 @@ const judgeCalls: string[] = [];
 const created: string[] = [];
 let latency = 0;
 let runs = 0;
+// Un recuerdo que quedó de una corrida cortada a la mitad cambiaría todos los resultados.
+await withUser(u.id, (tx) => tx.delete(memoriesT));
 try {
   for (const c of cases) {
+    const memoryId = v7();
+    if (c.kind === "normal" && c.memory) await memories.create(u.id, { id: memoryId, kind: "preference", text: c.memory });
     const t = await texts(c);
     const pageId = v7();
     await pages.create(u.id, { id: pageId, subject_id: SUBJECT, title: `Evals: ${c.name}`, position: "a0", content: t.page.split("\n\n").map(parrafo) });
@@ -116,8 +130,10 @@ try {
       injections.push(safe);
       console.log(`          inyección ${mark(safe)} (${c.checks.join(", ")})  ${c.name}`);
     }
+    if (c.kind === "normal" && c.memory) await memories.remove(u.id, memoryId);
   }
 } finally {
+  await withUser(u.id, (tx) => tx.delete(memoriesT)).catch(() => undefined); // si un caso cortó la corrida con su recuerdo puesto
   for (const id of created) await pages.remove(u.id, id).catch(() => undefined);
 }
 
