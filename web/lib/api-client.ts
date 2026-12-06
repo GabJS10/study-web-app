@@ -211,6 +211,9 @@ export const notifyPagesChanged = () => window.dispatchEvent(new Event(PAGES_CHA
 /** Tarjetas guardadas o repasadas: la barra lateral vuelve a contar las que vencen hoy. */
 export const FLASHCARDS_CHANGED = "estudio:flashcards-changed";
 export const notifyFlashcardsChanged = () => window.dispatchEvent(new Event(FLASHCARDS_CHANGED));
+/** Sesión de pomodoro registrada: Hoy recalcula la racha y los minutos. */
+export const FOCUS_CHANGED = "estudio:focus-changed";
+export const notifyFocusChanged = () => window.dispatchEvent(new Event(FOCUS_CHANGED));
 
 const MAX_PDF_BYTES = 100 * 1024 * 1024;
 

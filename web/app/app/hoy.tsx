@@ -4,7 +4,7 @@
 // cacheComponents: al volver a /app el efecto se repite y Hoy se recalcula (el servidor no guarda caché).
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api-client";
+import { api, FLASHCARDS_CHANGED, FOCUS_CHANGED } from "@/lib/api-client";
 import type { Task, Today } from "@/lib/api-types";
 import { AiPreview } from "./ai-preview";
 import { hrefFor } from "./references";
@@ -51,13 +51,30 @@ export function Hoy() {
   useEffect(() => {
     let live = true; // solo la carga más nueva
     api.today(tz()).then(
-      (r) => live && (setToday(r), setFailure(null)),
+      (r) => {
+        if (!live) return;
+        setToday(r);
+        setFailure(null);
+        // Si el tema ya no es débil, la vista previa no se reabre sola (y no gasta otra llamada) cuando vuelva a serlo.
+        setPractice((p) => (r.weak_topics.some((w) => w.source.id === p) ? p : null));
+      },
       (e: Error) => live && setFailure({ message: e.message, retry: () => (setFailure(null), setTick((n) => n + 1)) }),
     );
     return () => {
       live = false;
     };
   }, [tick]);
+
+  // Con Hoy a la vista: un pomodoro terminado o un repaso cambian la racha y las tarjetas que tocan.
+  useEffect(() => {
+    const reload = () => setTick((n) => n + 1);
+    window.addEventListener(FOCUS_CHANGED, reload);
+    window.addEventListener(FLASHCARDS_CHANGED, reload);
+    return () => {
+      window.removeEventListener(FOCUS_CHANGED, reload);
+      window.removeEventListener(FLASHCARDS_CHANGED, reload);
+    };
+  }, []);
 
   if (!today)
     return (

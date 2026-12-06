@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 // Página Hoy (fase 7): qué repasar, agenda, temas débiles, dudas y racha. La API va simulada.
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Task, Today } from "@/lib/api-types";
 
 const h = vi.hoisted(() => ({ api: { today: vi.fn() } }));
-vi.mock("@/lib/api-client", () => ({ api: h.api }));
+vi.mock("@/lib/api-client", () => ({ api: h.api, FLASHCARDS_CHANGED: "estudio:flashcards-changed", FOCUS_CHANGED: "estudio:focus-changed" }));
 vi.mock("./ai-preview", () => ({
   AiPreview: (p: { command: string; source: { type: string; id: string }; onClose: () => void }) => (
     <div role="region" aria-label="Vista previa">
@@ -124,5 +125,35 @@ describe("Hoy", () => {
     render(<Hoy />);
     fireEvent.click(await screen.findByRole("button", { name: "Reintentar" }));
     expect(await screen.findByText("Costos I")).toBeTruthy();
+  });
+
+  it("al volver a Hoy, si el tema ya no es débil la vista previa no se reabre sola", async () => {
+    const { rerender } = render(
+      <Activity mode="visible">
+        <Hoy />
+      </Activity>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Practicar Punto de equilibrio" }));
+    expect(screen.getByRole("region", { name: "Vista previa" })).toBeTruthy();
+    h.api.today.mockResolvedValue({ ...FULL, weak_topics: [] });
+    rerender(<Activity mode="hidden"><Hoy /></Activity>);
+    rerender(<Activity mode="visible"><Hoy /></Activity>);
+    await waitFor(() => expect(h.api.today).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText("Punto de equilibrio")).toBeNull());
+    h.api.today.mockResolvedValue(FULL);
+    rerender(<Activity mode="hidden"><Hoy /></Activity>);
+    rerender(<Activity mode="visible"><Hoy /></Activity>);
+    await screen.findByText("Punto de equilibrio");
+    expect(screen.queryByRole("region", { name: "Vista previa" })).toBeNull();
+  });
+
+  it.each([["estudio:focus-changed"], ["estudio:flashcards-changed"]])("con Hoy visible, el evento %s lo recarga (racha y repaso)", async (ev) => {
+    render(<Hoy />);
+    await screen.findByText("Costos I");
+    h.api.today.mockResolvedValue({ ...FULL, streak: { days: 6, studied_today: true, focus_minutes_today: 75 } });
+    act(() => {
+      window.dispatchEvent(new Event(ev));
+    });
+    expect(await screen.findByText(/75 min de pomodoro hoy/)).toBeTruthy();
   });
 });

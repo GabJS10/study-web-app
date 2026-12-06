@@ -102,4 +102,64 @@ describe("Perfil de estudio", () => {
     expect(within(prefs).getByText("Explícame con ejemplos de la vida diaria")).toBeTruthy();
     expect(h.api.updateMemory).not.toHaveBeenCalled();
   });
+
+  it("reintentar un borrado que ya se hizo (404) lo quita de la lista", async () => {
+    h.api.deleteMemory
+      .mockRejectedValueOnce(new ApiRequestError(0, "offline", "Sin conexión con el servidor."))
+      .mockRejectedValueOnce(new ApiRequestError(404, "not_found", "No encontrado."));
+    render(<Perfil />);
+    const metas = await screen.findByRole("region", { name: "Metas" });
+    fireEvent.click(await within(metas).findByRole("button", { name: /Borrar/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reintentar" }));
+    await waitFor(() => expect(within(metas).queryByText("Aprobar Costos I")).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("foco: tras borrar va al «Editar» del recuerdo siguiente, o al título del grupo; tras agregar, al cuadro de texto", async () => {
+    h.api.listMemories.mockResolvedValue({ items: [mem("m1", "preference", "Uno"), mem("m3", "preference", "Dos"), mem("m2", "goal", "Meta")] });
+    render(<Perfil />);
+    const prefs = await screen.findByRole("region", { name: "Preferencias" });
+    fireEvent.click(await within(prefs).findByRole("button", { name: "Borrar «Uno»" }));
+    await waitFor(() => expect(document.activeElement?.id).toBe("editar-m3"));
+
+    const metas = group("Metas");
+    fireEvent.click(within(metas).getByRole("button", { name: "Borrar «Meta»" }));
+    await waitFor(() => expect(document.activeElement?.id).toBe("grupo-goal"));
+
+    const box = screen.getByLabelText("Nuevo recuerdo");
+    fireEvent.change(box, { target: { value: "Nueva" } });
+    screen.getByRole("button", { name: "Agregar" }).focus();
+    fireEvent.click(screen.getByRole("button", { name: "Agregar" }));
+    await within(prefs).findByText("Nueva");
+    expect(document.activeElement).toBe(box);
+  });
+
+  it("«Reintentar» no borra lo que se escribió después del fallo", async () => {
+    h.api.createMemory.mockRejectedValueOnce(new ApiRequestError(0, "offline", "Sin conexión con el servidor."));
+    render(<Perfil />);
+    await screen.findByText("Aprobar Costos I");
+    const box = screen.getByLabelText("Nuevo recuerdo") as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "Primera" } });
+    fireEvent.click(screen.getByRole("button", { name: "Agregar" }));
+    const retry = await screen.findByRole("button", { name: "Reintentar" });
+    fireEvent.change(box, { target: { value: "Segunda" } });
+    fireEvent.click(retry);
+    expect(await within(group("Preferencias")).findByText("Primera")).toBeTruthy();
+    expect(box.value).toBe("Segunda");
+  });
+
+  it("«Reintentar» de una edición no cierra el cuadro si se siguió escribiendo", async () => {
+    h.api.updateMemory.mockRejectedValueOnce(new ApiRequestError(0, "offline", "Sin conexión con el servidor."));
+    render(<Perfil />);
+    const prefs = await screen.findByRole("region", { name: "Preferencias" });
+    fireEvent.click(await within(prefs).findByRole("button", { name: /Editar/ }));
+    const box = within(prefs).getByLabelText("Editar recuerdo") as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "A" } });
+    fireEvent.click(within(prefs).getByRole("button", { name: "Guardar" }));
+    const retry = await screen.findByRole("button", { name: "Reintentar" });
+    fireEvent.change(box, { target: { value: "AB" } });
+    fireEvent.click(retry);
+    await waitFor(() => expect(h.api.updateMemory).toHaveBeenCalledTimes(2));
+    expect((within(prefs).getByLabelText("Editar recuerdo") as HTMLTextAreaElement).value).toBe("AB");
+  });
 });
