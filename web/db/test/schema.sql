@@ -350,4 +350,42 @@ BEGIN
   RAISE NOTICE 'ok: memorias (RLS, CHECK y cascada)';
 END $$;
 
+-- Fase 8: modelo de respuesta por usuario solo del dueño, largo de 3 a 200 y borrado en cascada; veredicto de las corridas.
+INSERT INTO "user" (id, name, email, "emailVerified") VALUES ('ud', 'Dani', 'dani@test.local', false);
+DO $$
+DECLARE n int;
+BEGIN
+  PERFORM set_config('app.user_id', 'ua', true);
+  INSERT INTO ai_settings (user_id, answer_model) VALUES ('ua', 'openai/gpt-6-luna');
+  BEGIN
+    INSERT INTO ai_settings (user_id, answer_model) VALUES ('ub', 'openai/gpt-6-luna');
+    ASSERT false, 'Ana no debe poder elegir el modelo de Bruno';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    UPDATE ai_settings SET answer_model = 'ab' WHERE user_id = 'ua';
+    ASSERT false, 'un modelo de menos de 3 caracteres debe fallar';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  PERFORM set_config('app.user_id', 'ub', true);
+  SELECT count(*) INTO n FROM ai_settings;
+  ASSERT n = 0, 'Bruno no debe ver el modelo de Ana';
+  UPDATE ai_settings SET answer_model = 'otro/modelo';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  ASSERT n = 0, 'Bruno no debe poder cambiar el modelo de Ana';
+
+  PERFORM set_config('app.user_id', 'ud', true);
+  INSERT INTO ai_settings (user_id, answer_model) VALUES ('ud', 'openai/gpt-6-luna');
+  DELETE FROM "user" WHERE id = 'ud';
+  SELECT count(*) INTO n FROM ai_settings;
+  ASSERT n = 0, 'el modelo elegido se borra con el usuario';
+
+  INSERT INTO eval_runs (model, embedding_model, passed) VALUES ('m/x', 'baai/bge-m3', true);
+  SELECT count(*) INTO n FROM eval_runs WHERE passed;
+  ASSERT n >= 1, 'eval_runs guarda el veredicto';
+  DELETE FROM eval_runs WHERE model = 'm/x';
+  RAISE NOTICE 'ok: ai_settings (RLS, CHECK y cascada) y eval_runs.passed';
+END $$;
+
 \echo 'schema.sql: todas las pruebas pasaron'

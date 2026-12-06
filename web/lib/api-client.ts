@@ -1,6 +1,9 @@
 // Cliente de la API /api/v1 para la interfaz (navegador). Contrato: lib/api-types.ts.
 import { v7 } from "uuid";
 import type {
+  AiSettings,
+  ModelComparison,
+  UpdateAiSettings,
   ApiError,
   AttemptResult,
   CommandEvent,
@@ -180,6 +183,9 @@ export const api = {
   deleteMemory: (id: Id) => call<void>(`/memories/${id}`, "DELETE"),
   mastery: (subject_id?: Id) => call<List<TopicMastery>>(`/mastery${subject_id ? `?${new URLSearchParams({ subject_id })}` : ""}`),
   today: (tz: string) => call<Today>(`/today?${new URLSearchParams({ tz })}`),
+  evalModels: () => call<List<ModelComparison>>("/evals/models"),
+  aiSettings: () => call<AiSettings>("/ai/settings"),
+  updateAiSettings: (b: UpdateAiSettings) => call<AiSettings>("/ai/settings", "PUT", b),
   search: (q: string, opts: { subject_id?: Id; types?: EntityType[]; limit?: number } = {}) =>
     call<List<SearchResult>>(
       `/search?${new URLSearchParams({

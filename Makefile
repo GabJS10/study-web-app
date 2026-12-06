@@ -1,7 +1,7 @@
 include .env
 export
 
-.PHONY: dev down db-reset db-pull test seed smoke worker evals evals-commands
+.PHONY: dev down db-reset db-pull test seed smoke worker evals evals-commands evals-compare
 
 # psql dentro del contenedor de Postgres. -e pasa APP_DB_PASSWORD (de .env) a 0002_roles.sql.
 PSQL = docker compose exec -T -e APP_DB_PASSWORD postgres psql -X -q -v ON_ERROR_STOP=1 -U study_owner
@@ -84,3 +84,15 @@ evals:
 # make evals-commands [ARGS="--model openai/gpt-6-luna --notes '…'"]
 evals-commands:
 	cd web && $(AWS) pnpm exec tsx scripts/evals-commands.mts $(ARGS)
+
+# Fase 8: corre las dos suites con cada modelo, sin respaldo; las corridas quedan en eval_runs y se ven en /app/calidad.
+# make evals-compare MODELS="openai/gpt-6-luna,anthropic/claude-haiku-5.5". Que un modelo no pase no corta el bucle;
+# al final dice qué suites no pasaron o no terminaron (p. ej. por el candado) y sale con 1.
+evals-compare:
+	@test -n "$(MODELS)" || { echo 'Falta MODELS="a,b,…"'; exit 2; }
+	@bad=""; for m in $$(echo "$(MODELS)" | tr ',' ' '); do \
+	  echo "== $$m"; \
+	  $(MAKE) --no-print-directory evals ARGS="--model $$m --notes compare" || bad="$$bad $$m(asistente)"; \
+	  $(MAKE) --no-print-directory evals-commands ARGS="--model $$m --notes compare" || bad="$$bad $$m(comandos)"; \
+	done; \
+	if [ -n "$$bad" ]; then echo "No pasaron o no terminaron (ver arriba):$$bad"; exit 1; fi; echo "Todas las suites pasaron."

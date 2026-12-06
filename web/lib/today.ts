@@ -3,7 +3,7 @@
 import { and, asc, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import { tasks } from "../db/schema";
 import type { Today } from "./api-types";
-import { withUser } from "./db";
+import { type Tx, withUser } from "./db";
 import { labelsIn } from "./highlights";
 import { assertTimeZone } from "./http";
 import { isWeak, topics } from "./mastery";
@@ -18,11 +18,33 @@ const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) 
 
 type SubjectRow = { subject_id: string; name: string; due: number; next_exam: Today["review"]["by_subject"][number]["next_exam"] };
 
+/** Fecha "YYYY-MM-DD" y hora "HH:MM" locales de `now` en `tz`. */
+export async function localNow(tx: Tx, now: Date, tz: string) {
+  const local = sql`(${now.toISOString()}::timestamptz at time zone ${tz})`;
+  return (await tx.execute<{ date: string; time: string }>(sql`select to_char(${local}, 'YYYY-MM-DD') as date, to_char(${local}, 'HH24:MI') as time`)).rows[0];
+}
+
+/** Tareas y exámenes no hechos con fecha: vencidos (antes de hoy, u hoy con una hora que ya pasó) y próximos, hasta
+ * `taskDays` días las tareas y `examDays` los exámenes, por fecha. También lo usa el servidor MCP (proximos_examenes). */
+export async function pending(tx: Tx, date: string, time: string, taskDays: number, examDays: number) {
+  const rows = await tx
+    .select()
+    .from(tasks)
+    .where(and(isNull(tasks.deletedAt), ne(tasks.status, "done"), isNotNull(tasks.dueDate), lte(tasks.dueDate, addDays(date, Math.max(taskDays, examDays)))))
+    .orderBy(asc(tasks.dueDate), sql`${tasks.dueTime} nulls last`, asc(tasks.position));
+  const overdue = (d: string, t: string | null) => d < date || (d === date && !!t && t.slice(0, 5) < time);
+  return {
+    overdue: rows.filter((r) => overdue(r.dueDate!, r.dueTime)).map(toTask),
+    upcoming: rows
+      .filter((r) => !overdue(r.dueDate!, r.dueTime) && r.dueDate! <= addDays(date, r.kind === "exam" ? examDays : taskDays))
+      .map(toTask),
+  };
+}
+
 export async function get(userId: string, q: Record<string, string | undefined>, now = new Date()): Promise<Today> {
   const tz = await assertTimeZone(q.tz);
   return withUser(userId, async (tx) => {
-    const local = sql`(${now.toISOString()}::timestamptz at time zone ${tz})`;
-    const [{ date, time }] = (await tx.execute<{ date: string; time: string }>(sql`select to_char(${local}, 'YYYY-MM-DD') as date, to_char(${local}, 'HH24:MI') as time`)).rows;
+    const { date, time } = await localNow(tx, now, tz);
 
     // Repaso: tarjetas que vencen hasta el fin del día local, por materia, con el examen más cercano de los próximos 14 días.
     const bySubject = (
@@ -41,19 +63,7 @@ export async function get(userId: string, q: Record<string, string | undefined>,
         (a.next_exam?.due_date ?? "9999").localeCompare(b.next_exam?.due_date ?? "9999") || b.due - a.due || a.name.localeCompare(b.name),
     );
 
-    // Agenda: no hechas. Vencida = antes de hoy, u hoy con una hora que ya pasó.
-    const rows = await tx
-      .select()
-      .from(tasks)
-      .where(and(isNull(tasks.deletedAt), ne(tasks.status, "done"), isNotNull(tasks.dueDate), lte(tasks.dueDate, addDays(date, EXAM_DAYS))))
-      .orderBy(asc(tasks.dueDate), sql`${tasks.dueTime} nulls last`, asc(tasks.position));
-    const overdue = (d: string, t: string | null) => d < date || (d === date && !!t && t.slice(0, 5) < time);
-    const agenda = {
-      overdue: rows.filter((r) => overdue(r.dueDate!, r.dueTime)).map(toTask),
-      upcoming: rows
-        .filter((r) => !overdue(r.dueDate!, r.dueTime) && r.dueDate! <= addDays(date, r.kind === "exam" ? EXAM_DAYS : TASK_DAYS))
-        .map(toTask),
-    };
+    const agenda = await pending(tx, date, time, TASK_DAYS, EXAM_DAYS);
 
     const weak_topics = (await topics(tx, now)).filter(isWeak).slice(0, 5);
 

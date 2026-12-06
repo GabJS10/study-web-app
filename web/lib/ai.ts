@@ -124,8 +124,16 @@ async function embed({ task, userId, input }: EmbedArgs): Promise<EmbedResult> {
 const CHAT_TIMEOUT_MS = 120_000;
 const CMD_MAX_TOKENS = 4000; // tope de salida de los comandos (el costo de un quiz o resumen no queda abierto)
 
+/** Mismo modelo de OpenRouter, sin la fecha (-AAAAMMDD) ni la variante (:free): `openai/gpt-4o-mini` no es `openai/gpt-4o`. */
+export const sameModel = (a: string, b: string) => {
+  const base = (m: string) => m.replace(/:[\w-]+$/, "").replace(/-\d{8}$/, "");
+  return base(a) === base(b);
+};
+
 async function chat({ task, userId, messages, models, onToken, signal, jsonSchema }: ChatArgs): Promise<ChatResult> {
-  const list = models ?? (task === "eval_judge" ? [MODELS.judge] : [MODELS.answer, MODELS.answerFallback]);
+  // Sin respaldo (AI_MODEL_ANSWER_FALLBACK vacío, como en las evals con --model) la lista queda de uno.
+  // Sin repetidos: si el elegido es el mismo que el respaldo, no se registra como «fallback».
+  const list = [...new Set((models ?? (task === "eval_judge" ? [MODELS.judge] : [MODELS.answer, MODELS.answerFallback])).filter(Boolean))];
   const t0 = performance.now();
   let first: number | null = null;
   let text = "";
@@ -227,7 +235,7 @@ async function chat({ task, userId, messages, models, onToken, signal, jsonSchem
     latencyMs: performance.now() - t0,
     firstTokenMs: first,
     // El id que devuelve OpenRouter puede traer sufijos de versión: se compara por prefijo contra los de respaldo.
-    status: list.slice(1).some((m) => model.startsWith(m)) ? "fallback" : "ok",
+    status: list.slice(1).some((m) => sameModel(model, m)) ? "fallback" : "ok",
   });
   return { text, model, aiCallId };
 }

@@ -206,6 +206,16 @@ export function Sidebar() {
         </svg>
         Perfil de estudio
       </Link>
+      <Link
+        href="/app/calidad"
+        aria-current={pathname === "/app/calidad" ? "page" : undefined}
+        className={`flex h-8 items-center gap-2.5 rounded-control px-2.5 ${pathname === "/app/calidad" ? "border border-line bg-sheet font-medium" : "hover:bg-sheet"}`}
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+        </svg>
+        Calidad
+      </Link>
 
       <div className="flex items-center justify-between px-2.5 pt-1">
         <span className="font-mono text-[11px] tracking-[0.06em] text-muted">MATERIAS</span>

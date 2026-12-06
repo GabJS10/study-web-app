@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm/relations";
-import { user, session, account, subjects, pages, images, documents, chunks, highlights, notes, links, focusSettings, focusSessions, assistantMessages, aiCalls, tasks, readings, highlightLabels, flashcards, flashcardReviews, quizzes, quizAttempts, memories, evalRuns, evalResults, evalQuestions } from "./schema";
+import { user, session, account, subjects, pages, images, documents, chunks, highlights, notes, links, focusSettings, focusSessions, assistantMessages, aiCalls, tasks, readings, highlightLabels, flashcards, flashcardReviews, quizzes, quizAttempts, memories, aiSettings, evalRuns, evalResults, evalQuestions } from "./schema";
 
 export const sessionRelations = relations(session, ({one}) => ({
 	user: one(user, {
@@ -30,6 +30,7 @@ export const userRelations = relations(user, ({many}) => ({
 	quizzes: many(quizzes),
 	quizAttempts: many(quizAttempts),
 	memories: many(memories),
+	aiSettings: many(aiSettings),
 }));
 
 export const accountRelations = relations(account, ({one}) => ({
@@ -285,6 +286,13 @@ export const quizAttemptsRelations = relations(quizAttempts, ({one}) => ({
 export const memoriesRelations = relations(memories, ({one}) => ({
 	user: one(user, {
 		fields: [memories.userId],
+		references: [user.id]
+	}),
+}));
+
+export const aiSettingsRelations = relations(aiSettings, ({one}) => ({
+	user: one(user, {
+		fields: [aiSettings.userId],
 		references: [user.id]
 	}),
 }));

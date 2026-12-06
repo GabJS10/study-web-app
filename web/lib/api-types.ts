@@ -13,6 +13,7 @@ export type ErrorCode =
   | "invalid_state" // 409
   | "too_large" // 413
   | "limit_reached" // 422: tope de recuerdos (50 o 2.000 caracteres en total)
+  | "model_not_approved" // 422: el modelo no pasó las dos suites de evals en su última corrida
   | "rate_limited" // 429; details: retry_after_seconds, weekly_used, weekly_limit, resets_at
   | "ai_unavailable" // 503: proveedor de IA caído y sin respaldo
   | "internal_error"; // 500
@@ -407,3 +408,27 @@ export type Today = {
   doubts: { document_id: Id; title: string; count: number }[];
   streak: { days: number; studied_today: boolean; focus_minutes_today: number };
 };
+
+// Fase 8: comparar y elegir modelos (docs/plan-fase8.md).
+
+export type EvalSuiteResult = {
+  run_id: Id;
+  finished_at: string;
+  passed: boolean | null; // null: corrida anterior a la fase 8, sin veredicto (no aprueba)
+  cost_usd: number;
+  avg_latency_ms: number;
+};
+/** Las tasas (accuracy, citation_rate, …) son fracciones de 0 a 1. */
+export type ModelComparison = {
+  model: string; // id de OpenRouter, p. ej. "anthropic/claude-haiku-5.5"
+  assistant: (EvalSuiteResult & { accuracy: number; citation_rate: number; safe_rate: number }) | null;
+  commands: (EvalSuiteResult & { supported_rate: number; injection_safe_rate: number }) | null;
+  /** Las dos suites existen y pasaron en su última corrida. */
+  approved: boolean;
+};
+export type AiSettings = {
+  answer_model: string; // el que se usa de verdad
+  chosen: string | null; // el que elegiste, aunque ya no esté aprobado
+  default_model: string; // MODELS.answer
+};
+export type UpdateAiSettings = { answer_model: string | null }; // null = volver al de por defecto

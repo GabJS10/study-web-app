@@ -104,3 +104,9 @@ Así, todos los cambios al árbol y a los enlaces de un mismo usuario se hacen u
 **Qué pasa:** la fase 8 hace el servidor MCP local, por stdio y para un solo usuario (`MCP_USER_EMAIL`). La página 08 de Notion pide, para muchos usuarios, un servidor remoto en `/mcp` por HTTP, donde cada estudiante autorice el acceso con OAuth y pueda revocarlo.
 
 **Qué hacer:** al desplegar la app, agregar `@better-auth/oauth-provider` (en Better Auth 1.7 el proveedor OAuth para MCP es un paquete aparte, con sus propias tablas), montar el transporte HTTP del SDK en `app/mcp/route.ts` con las mismas herramientas de `web/mcp/`, y pasar las llamadas MCP por el mismo limitador que el resto de la API.
+
+## 14. La cuenta de evals se identifica solo por su correo (anotado el 6 dic. 2026, CodeRabbit en el PR #21)
+
+**Qué pasa:** `make evals` usa la cuenta `evals@estudio.local` y reutiliza sus documentos si ya existe. En local no importa, pero en una base con registro abierto alguien podría crear esa cuenta antes y controlar los PDF que miden los modelos. Desde la fase 8 ese veredicto decide qué modelos pueden elegir todos los usuarios.
+
+**Qué hacer:** al desplegar, crear la cuenta de evals antes de abrir el registro (o reservar su correo en Better Auth) y que los scripts comprueben el hash de cada PDF de la cuenta antes de reutilizarlo.
