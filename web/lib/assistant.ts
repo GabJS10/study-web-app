@@ -4,7 +4,8 @@ import { randomBytes } from "node:crypto";
 import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { assistantMessages } from "../db/schema";
 import type { AskEvent, AskRequest, AskScope, AssistantMessage, Citation, Quota } from "./api-types";
-import { llamarIA, type ChatMessage } from "./ai";
+import { llamarIA, MODELS, type ChatMessage } from "./ai";
+import { answerModel } from "./models";
 import { withUser } from "./db";
 import { ApiErr, assertTimeZone, check, invalid } from "./http";
 import { aliveHighlight } from "./highlights";
@@ -190,6 +191,7 @@ export async function runAsk(p: Prepared, send: Send = () => {}, signal?: AbortS
       const r = await llamarIA({
         task: "answer",
         userId,
+        models: [await answerModel(userId), MODELS.answerFallback],
         messages: buildPrompt(req.question, hit.fragments, newNonce(), p.highlight, await preferencesBlock(userId)),
         onToken: (text) => send({ event: "token", data: { text } }),
         signal,

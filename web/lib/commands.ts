@@ -5,7 +5,8 @@ import { isDeepStrictEqual } from "node:util";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { chunks, pages } from "../db/schema";
 import type { CommandEvent, CommandName, CommandRequest, CommandResult, CommandSource, Quota, QuizQuestion } from "./api-types";
-import { llamarIA, type ChatMessage, type ChatTask } from "./ai";
+import { llamarIA, MODELS, type ChatMessage, type ChatTask } from "./ai";
+import { answerModel } from "./models";
 import { newNonce, quoted } from "./assistant";
 import { plainText } from "./blocks";
 import { withUser } from "./db";
@@ -240,16 +241,17 @@ export async function runCommand(p: PreparedCommand, send: Send = () => {}, sign
   send({ event: "status", data: { stage: "generating" } });
   const task = `cmd_${req.command}` as ChatTask;
   const messages = commandPrompt(req.command, p.source, req.source, newNonce(), req.command === "mindmap" ? "" : await preferencesBlock(userId)); // el mapa es Mermaid estricto: una preferencia lo rompería
+  const models = [await answerModel(userId), MODELS.answerFallback]; // el juez y los vectores no cambian
   let result: CommandResult | null = null;
   if (req.command === "summarize" || req.command === "explain") {
-    const r = await llamarIA({ task, userId, messages, signal, onToken: (t) => send({ event: "token", data: { text: t } }) });
+    const r = await llamarIA({ task, userId, models, messages, signal, onToken: (t) => send({ event: "token", data: { text: t } }) });
     result = { kind: "text", text: r.text.trim() };
   } else if (req.command === "mindmap") {
-    result = { kind: "mermaid", code: stripFences((await llamarIA({ task, userId, messages, signal })).text) };
+    result = { kind: "mermaid", code: stripFences((await llamarIA({ task, userId, models, messages, signal })).text) };
   } else {
     const cmd = req.command;
     for (let attempt = 0; attempt < 2 && !result; attempt++) {
-      const r = await llamarIA({ task, userId, messages, signal, jsonSchema: { name: cmd, schema: SCHEMAS[cmd] } });
+      const r = await llamarIA({ task, userId, models, messages, signal, jsonSchema: { name: cmd, schema: SCHEMAS[cmd] } });
       result = validate(cmd, r.text, p.source.text, req.source);
     }
     if (!result) throw new ApiErr(503, "ai_unavailable", "No se pudo generar un resultado válido. Reintenta.");

@@ -125,7 +125,8 @@ const CHAT_TIMEOUT_MS = 120_000;
 const CMD_MAX_TOKENS = 4000; // tope de salida de los comandos (el costo de un quiz o resumen no queda abierto)
 
 async function chat({ task, userId, messages, models, onToken, signal, jsonSchema }: ChatArgs): Promise<ChatResult> {
-  const list = models ?? (task === "eval_judge" ? [MODELS.judge] : [MODELS.answer, MODELS.answerFallback]);
+  // Sin respaldo (AI_MODEL_ANSWER_FALLBACK vacío, como en las evals con --model) la lista queda de uno.
+  const list = (models ?? (task === "eval_judge" ? [MODELS.judge] : [MODELS.answer, MODELS.answerFallback])).filter(Boolean);
   const t0 = performance.now();
   let first: number | null = null;
   let text = "";
