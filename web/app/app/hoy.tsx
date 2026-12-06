@@ -3,7 +3,7 @@
 // Página Hoy (fase 7): qué repasar, entregas y exámenes cercanos, temas débiles, dudas y racha.
 // cacheComponents: al volver a /app el efecto se repite y Hoy se recalcula (el servidor no guarda caché).
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/lib/api-client";
 import type { Task, Today } from "@/lib/api-types";
 import { AiPreview } from "./ai-preview";
@@ -46,16 +46,18 @@ export function Hoy() {
   const [today, setToday] = useState<Today | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [practice, setPractice] = useState<string | null>(null); // página con la vista previa del quiz abierta
-  const seq = useRef(0);
+  const [tick, setTick] = useState(0); // «Reintentar» vuelve a pedir
 
-  const load = useCallback(() => {
-    const n = ++seq.current;
+  useEffect(() => {
+    let live = true; // solo la carga más nueva
     api.today(tz()).then(
-      (r) => n === seq.current && (setToday(r), setFailure(null)),
-      (e: Error) => n === seq.current && setFailure({ message: e.message, retry: () => (setFailure(null), load()) }),
+      (r) => live && (setToday(r), setFailure(null)),
+      (e: Error) => live && setFailure({ message: e.message, retry: () => (setFailure(null), setTick((n) => n + 1)) }),
     );
-  }, []);
-  useEffect(load, [load]);
+    return () => {
+      live = false;
+    };
+  }, [tick]);
 
   if (!today)
     return (

@@ -20,15 +20,17 @@ const RATINGS: [FlashcardRating, string][] = [
 export const BTN = "rounded-control border border-line bg-sheet px-3 py-1.5 text-sm hover:bg-app focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
 export const PRIMARY = "rounded-control bg-accent px-3 py-1.5 text-sm text-on-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
 
-export type Failure = { message: string; retry: () => void };
+export type Failure = { message: string; retry?: () => void }; // sin retry: reintentar no cambiaría nada
 
 export function Alert({ failure }: { failure: Failure }) {
   return (
     <p role="alert" className="rounded-control border border-focus-line bg-focus-bg px-3 py-2 text-sm text-focus-ink">
       {failure.message}{" "}
-      <button type="button" onClick={failure.retry} className="underline">
-        Reintentar
-      </button>
+      {failure.retry && (
+        <button type="button" onClick={failure.retry} className="underline">
+          Reintentar
+        </button>
+      )}
     </p>
   );
 }
