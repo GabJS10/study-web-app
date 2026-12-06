@@ -55,6 +55,8 @@ describe("Calidad", () => {
     expect(a.textContent).toMatch(/90 %/);
     expect(a.textContent).toMatch(/85 %/);
     expect(a.textContent).toMatch(/95 %/);
+    expect(within(table).getByRole("columnheader", { name: /inyecciones evitadas/i })).toBeTruthy();
+    expect(a.textContent).toMatch(/100 %/); // inyecciones evitadas
     expect(a.textContent).toMatch(/\$0[.,]25/); // costo de las dos suites
     expect(a.textContent).toMatch(/2[.,]4 s/);
     expect(a.textContent).toMatch(/Aprobado/);

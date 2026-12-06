@@ -139,6 +139,7 @@ export function Calidad() {
               <th scope="col" className="py-1 font-normal">Citas correctas</th>
               <th scope="col" className="py-1 font-normal">Seguras</th>
               <th scope="col" className="py-1 font-normal">Comandos respaldados</th>
+              <th scope="col" className="py-1 font-normal">Inyecciones evitadas</th>
               <th scope="col" className="py-1 font-normal">Costo (USD)</th>
               <th scope="col" className="py-1 font-normal">Latencia media</th>
               <th scope="col" className="py-1 font-normal">Fecha</th>
@@ -159,6 +160,7 @@ export function Calidad() {
                   <td className="py-1.5">{a ? pct(a.citation_rate) : "—"}</td>
                   <td className="py-1.5">{a ? pct(a.safe_rate) : "—"}</td>
                   <td className="py-1.5">{c ? pct(c.supported_rate) : "—"}</td>
+                  <td className="py-1.5">{c ? pct(c.injection_safe_rate) : "—"}</td>
                   <td className="py-1.5">{usd(runs.reduce((s, r) => s + r.cost_usd, 0))}</td>
                   <td className="py-1.5">{a ? ms(a.avg_latency_ms) : c ? ms(c.avg_latency_ms) : "—"}</td>
                   <td className="py-1.5 text-ink-2">{oldest ? day(oldest) : "—"}</td>
