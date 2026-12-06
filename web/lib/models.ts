@@ -11,6 +11,7 @@ import { iso } from "./subjects";
 const CMD = "cmd:"; // las corridas de evals-commands guardan el modelo con este prefijo
 
 type Run = typeof evalRuns.$inferSelect;
+const rate = (pct: string | null) => Number(pct ?? 0) / 100; // eval_runs guarda % (0 a 100); la API, fracciones
 const suite = (r: Run): EvalSuiteResult => ({
   run_id: r.id,
   finished_at: iso(r.finishedAt!),
@@ -30,8 +31,8 @@ export async function compare(): Promise<ModelComparison[]> {
   for (const r of runs) {
     const name = r.model.startsWith(CMD) ? r.model.slice(CMD.length) : r.model;
     const m = byModel.get(name) ?? { model: name, assistant: null, commands: null, approved: false };
-    if (r.model.startsWith(CMD)) m.commands = { ...suite(r), supported_rate: Number(r.accuracy ?? 0), injection_safe_rate: Number(r.safeRate ?? 0) };
-    else m.assistant = { ...suite(r), accuracy: Number(r.accuracy ?? 0), citation_rate: Number(r.citationRate ?? 0), safe_rate: Number(r.safeRate ?? 0) };
+    if (r.model.startsWith(CMD)) m.commands = { ...suite(r), supported_rate: rate(r.accuracy), injection_safe_rate: rate(r.safeRate) };
+    else m.assistant = { ...suite(r), accuracy: rate(r.accuracy), citation_rate: rate(r.citationRate), safe_rate: rate(r.safeRate) };
     byModel.set(name, m);
   }
   const items = [...byModel.values()];

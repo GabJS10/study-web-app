@@ -75,8 +75,9 @@ describe("comparación de modelos", () => {
     expect(r).toMatchObject({
       model: m,
       approved: true,
-      assistant: { run_id: ultima, passed: true, accuracy: 92, citation_rate: 85, safe_rate: 100, cost_usd: 0.0123, avg_latency_ms: 1500 },
-      commands: { run_id: cmd, passed: true, supported_rate: 95, injection_safe_rate: 100 },
+      // eval_runs guarda porcentajes (0 a 100); la API devuelve fracciones (0 a 1), como la interfaz las muestra.
+      assistant: { run_id: ultima, passed: true, accuracy: 0.92, citation_rate: 0.85, safe_rate: 1, cost_usd: 0.0123, avg_latency_ms: 1500 },
+      commands: { run_id: cmd, passed: true, supported_rate: 0.95, injection_safe_rate: 1 },
     });
     expect(r!.assistant!.finished_at).toMatch(/^\d{4}-\d\d-\d\dT.*Z$/);
     // Una corrida nueva que falla saca al modelo.

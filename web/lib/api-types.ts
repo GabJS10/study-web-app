@@ -418,6 +418,7 @@ export type EvalSuiteResult = {
   cost_usd: number;
   avg_latency_ms: number;
 };
+/** Las tasas (accuracy, citation_rate, …) son fracciones de 0 a 1. */
 export type ModelComparison = {
   model: string; // id de OpenRouter, p. ej. "anthropic/claude-haiku-5.5"
   assistant: (EvalSuiteResult & { accuracy: number; citation_rate: number; safe_rate: number }) | null;
