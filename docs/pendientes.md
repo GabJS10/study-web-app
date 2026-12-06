@@ -98,3 +98,9 @@ Así, todos los cambios al árbol y a los enlaces de un mismo usuario se hacen u
 **Qué pasa:** `plan-fase6.md` dejó `/plan` (plan de estudio escrito por el modelo) para la fase 7, pero la fase 7 no lo incluye: la página Hoy ya dice qué estudiar cada día con datos y sin gastar cupo.
 
 **Qué hacer:** usar Hoy un tiempo. Si hace falta un plan de varios días (por ejemplo, hasta un examen), agregar `/plan` como otro comando de `POST /ai/commands` que reciba los exámenes cercanos y los temas débiles de `lib/today.ts` como contenido citado.
+
+## 13. Servidor MCP remoto con OAuth (anotado el 6 dic. 2026, plan de la fase 8)
+
+**Qué pasa:** la fase 8 hace el servidor MCP local, por stdio y para un solo usuario (`MCP_USER_EMAIL`). La página 08 de Notion pide, para muchos usuarios, un servidor remoto en `/mcp` por HTTP, donde cada estudiante autorice el acceso con OAuth y pueda revocarlo.
+
+**Qué hacer:** al desplegar la app, agregar `@better-auth/oauth-provider` (en Better Auth 1.7 el proveedor OAuth para MCP es un paquete aparte, con sus propias tablas), montar el transporte HTTP del SDK en `app/mcp/route.ts` con las mismas herramientas de `web/mcp/`, y pasar las llamadas MCP por el mismo limitador que el resto de la API.
