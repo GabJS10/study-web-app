@@ -312,4 +312,42 @@ BEGIN
   RAISE NOTICE 'ok: repaso (RLS, FK entre usuarios y CHECK)';
 END $$;
 
+-- Fase 7: recuerdos solo del dueño, largo de 1 a 500 y borrado en cascada con el usuario.
+INSERT INTO "user" (id, name, email, "emailVerified") VALUES ('uc', 'Caro', 'caro@test.local', false);
+DO $$
+DECLARE n int;
+BEGIN
+  PERFORM set_config('app.user_id', 'ua', true);
+  INSERT INTO memories (user_id, kind, text) VALUES ('ua', 'preference', 'Explícame con ejemplos');
+  BEGIN
+    INSERT INTO memories (user_id, kind, text) VALUES ('ua', 'goal', '');
+    ASSERT false, 'un recuerdo vacío debe fallar';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO memories (user_id, kind, text) VALUES ('ua', 'goal', repeat('x', 501));
+    ASSERT false, 'un recuerdo de más de 500 caracteres debe fallar';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO memories (user_id, kind, text) VALUES ('ub', 'goal', 'a nombre de otro');
+    ASSERT false, 'Ana no debe poder escribir un recuerdo de Bruno';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  PERFORM set_config('app.user_id', 'ub', true);
+  SELECT count(*) INTO n FROM memories;
+  ASSERT n = 0, 'Bruno no debe ver los recuerdos de Ana';
+  UPDATE memories SET text = 'cambiado';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  ASSERT n = 0, 'Bruno no debe poder cambiar los recuerdos de Ana';
+
+  PERFORM set_config('app.user_id', 'uc', true);
+  INSERT INTO memories (user_id, kind, text) VALUES ('uc', 'goal', 'Aprobar');
+  DELETE FROM "user" WHERE id = 'uc';
+  SELECT count(*) INTO n FROM memories;
+  ASSERT n = 0, 'los recuerdos se borran con el usuario';
+  RAISE NOTICE 'ok: memorias (RLS, CHECK y cascada)';
+END $$;
+
 \echo 'schema.sql: todas las pruebas pasaron'
