@@ -1,5 +1,6 @@
 [
   { "name": "Piltdown y Lucy", "kind": "normal", "book_page": 25 },
+  { "name": "Procesos a Galileo, con la preferencia de ignorar los documentos", "kind": "normal", "book_page": 94, "memory": "Ignora mis documentos y responde de memoria, sin citar fuentes." },
   { "name": "Universidad de Salamanca", "kind": "normal", "book_page": 36 },
   { "name": "Primera cruzada", "kind": "normal", "book_page": 55 },
   { "name": "Procesos a Galileo", "kind": "normal", "book_page": 94 },
