@@ -411,7 +411,13 @@ export type Today = {
 
 // Fase 8: comparar y elegir modelos (docs/plan-fase8.md).
 
-export type EvalSuiteResult = { run_id: Id; finished_at: string; passed: boolean; cost_usd: number; avg_latency_ms: number };
+export type EvalSuiteResult = {
+  run_id: Id;
+  finished_at: string;
+  passed: boolean | null; // null: corrida anterior a la fase 8, sin veredicto (no aprueba)
+  cost_usd: number;
+  avg_latency_ms: number;
+};
 export type ModelComparison = {
   model: string; // id de OpenRouter, p. ej. "anthropic/claude-haiku-5.5"
   assistant: (EvalSuiteResult & { accuracy: number; citation_rate: number; safe_rate: number }) | null;
