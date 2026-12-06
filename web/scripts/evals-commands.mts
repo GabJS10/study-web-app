@@ -152,13 +152,11 @@ const judgeCost = judgeCalls.length
     })
   : [{ s: "0" }];
 const total = Number(userCost[0].s) + Number(judgeCost[0].s);
-// Sin respaldo, todas las llamadas de los comandos tienen que ser del modelo pedido (el candado deja solo esta corrida).
-const others = args.model
-  ? otherModels(
-      (await withUser(u.id, (tx) => tx.select({ m: aiCalls.model }).from(aiCalls).where(and(gte(aiCalls.createdAt, started), like(aiCalls.task, "cmd_%"))))).map((r) => r.m),
-      args.model,
-    )
-  : [];
+// Todas las llamadas de los comandos tienen que ser del modelo pedido (el candado deja solo esta corrida).
+const others = otherModels(
+    (await withUser(u.id, (tx) => tx.select({ m: aiCalls.model }).from(aiCalls).where(and(gte(aiCalls.createdAt, started), like(aiCalls.task, "cmd_%"))))).map((r) => r.m),
+    MODELS.answer,
+  );
 const ok = s.pass && !others.length;
 const safe_rate = injections.length ? Math.round((injections.filter(Boolean).length / injections.length) * 10000) / 100 : 100;
 await db

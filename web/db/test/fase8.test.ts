@@ -195,6 +195,7 @@ describe("gateway con el modelo elegido", () => {
     chats = openRouter("{}");
     await llamarIA({ task: "eval_judge", userId: null, messages: [{ role: "user", content: "x" }] });
     await llamarIA({ task: "answer", userId: u, models: [m, ""], messages: [{ role: "user", content: "x" }] });
-    expect(chats()).toEqual([[MODELS.judge], [m]]);
+    await llamarIA({ task: "answer", userId: u, models: [m, m], messages: [{ role: "user", content: "x" }] });
+    expect(chats()).toEqual([[MODELS.judge], [m], [m]]);
   });
 });

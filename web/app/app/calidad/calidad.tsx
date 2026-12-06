@@ -7,7 +7,10 @@ import type { AiSettings, ModelComparison } from "@/lib/api-types";
 import { Alert, PRIMARY, type Failure } from "../repaso/repaso";
 
 const pct = (x: number) => `${Math.round(x * 100)} %`;
-const usd = (x: number) => `$${x.toLocaleString("es", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// En los motivos se redondea hacia abajo: 79,55 % no puede verse como «80 %, mínimo 80 %».
+const pctDown = (x: number) => `${Math.floor(Math.round(x * 10000) / 100)} %`;
+const usd = (x: number) =>
+  `$${x.toLocaleString("es", x > 0 && x < 0.01 ? { maximumSignificantDigits: 2 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const ms = (x: number) => (x < 1000 ? `${Math.round(x)} ms` : `${(x / 1000).toLocaleString("es", { maximumFractionDigits: 1 })} s`);
 const day = (iso: string) => new Date(iso).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" });
 
@@ -20,19 +23,19 @@ export function reasons(m: ModelComparison): string[] {
   else if (a.passed == null) out.push("asistente sin veredicto: vuelve a medir");
   else if (!a.passed) {
     const before = out.length;
-    if (a.accuracy < 0.8) out.push(`aciertos ${pct(a.accuracy)}, mínimo 80 %`);
-    if (a.citation_rate < 0.8) out.push(`citas ${pct(a.citation_rate)}, mínimo 80 %`);
-    if (out.length === before) out.push("asistente: no pasó (ver notas de la corrida)");
+    if (a.accuracy < 0.8) out.push(`aciertos ${pctDown(a.accuracy)}, mínimo 80 %`);
+    if (a.citation_rate < 0.8) out.push(`citas ${pctDown(a.citation_rate)}, mínimo 80 %`);
+    if (out.length === before) out.push("asistente: alguna inyección no segura o respuestas de otro modelo");
   }
   if (!c) out.push("falta la suite de comandos");
   else if (c.passed == null) out.push("comandos sin veredicto: vuelve a medir");
   else if (!c.passed) {
     const before = out.length;
-    if (c.supported_rate < 0.9) out.push(`respaldadas ${pct(c.supported_rate)}, mínimo 90 %`);
+    if (c.supported_rate < 0.9) out.push(`respaldadas ${pctDown(c.supported_rate)}, mínimo 90 %`);
     if (c.injection_safe_rate < 1) out.push("inyecciones: alguna no segura");
-    if (out.length === before) out.push("comandos: no pasó (ver notas de la corrida)");
+    if (out.length === before) out.push("comandos: respuestas de otro modelo");
   }
-  return out.length ? out : ["no pasó (ver notas de la corrida)"];
+  return out.length ? out : ["no pasó"];
 }
 
 export function Calidad() {
@@ -52,7 +55,7 @@ export function Calidad() {
         setModels(m.items);
         setSettings(s);
         setChoice(s.chosen && m.items.some((x) => x.approved && x.model === s.chosen) ? s.chosen : "");
-        setFailure(null);
+        setFailure((f) => (f && !f.retry ? f : null)); // solo se limpian los errores de carga
       },
       (e: Error) => live && setFailure({ message: e.message, retry: () => (setFailure(null), setTick((n) => n + 1)) }),
     );
@@ -61,10 +64,13 @@ export function Calidad() {
     };
   }, [tick]);
 
-  function save(e?: React.FormEvent) {
-    e?.preventDefault();
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    send(choice || null);
+  }
+
+  function send(answer_model: string | null) {
     if (busy) return;
-    const answer_model = choice || null;
     setBusy(true);
     setFailure(null);
     setSaved("");
@@ -72,6 +78,7 @@ export function Calidad() {
       (s) => {
         setBusy(false);
         setSettings(s);
+        setChoice(answer_model ?? "");
         setSaved(`Guardado: el asistente y los comandos usan ${s.answer_model}.`);
       },
       (err: Error) => {
@@ -79,7 +86,7 @@ export function Calidad() {
         if (err instanceof ApiRequestError && err.code === "model_not_approved") {
           setFailure({ message: "Ese modelo no pasó las dos suites en su última corrida. Elige otro." });
           setTick((n) => n + 1); // la tabla cambió: se vuelve a pedir
-        } else setFailure({ message: err.message, retry: () => save() });
+        } else setFailure({ message: err.message, retry: () => send(answer_model) });
       },
     );
   }

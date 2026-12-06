@@ -126,7 +126,8 @@ const CMD_MAX_TOKENS = 4000; // tope de salida de los comandos (el costo de un q
 
 async function chat({ task, userId, messages, models, onToken, signal, jsonSchema }: ChatArgs): Promise<ChatResult> {
   // Sin respaldo (AI_MODEL_ANSWER_FALLBACK vacío, como en las evals con --model) la lista queda de uno.
-  const list = (models ?? (task === "eval_judge" ? [MODELS.judge] : [MODELS.answer, MODELS.answerFallback])).filter(Boolean);
+  // Sin repetidos: si el elegido es el mismo que el respaldo, no se registra como «fallback».
+  const list = [...new Set((models ?? (task === "eval_judge" ? [MODELS.judge] : [MODELS.answer, MODELS.answerFallback])).filter(Boolean))];
   const t0 = performance.now();
   let first: number | null = null;
   let text = "";

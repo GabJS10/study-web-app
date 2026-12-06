@@ -191,13 +191,11 @@ for (const [i, q] of qs.entries()) {
 
 const s = summarize(graded);
 const total_cost = await cost(u, userCalls, judgeCalls);
-// Sin respaldo, todas las respuestas de la corrida tienen que ser del modelo pedido (el candado deja solo esta corrida).
-const others = args.model
-  ? otherModels(
-      (await withUser(u, (tx) => tx.select({ m: aiCalls.model }).from(aiCalls).where(and(eq(aiCalls.task, "answer"), gte(aiCalls.createdAt, run.startedAt))))).map((r) => r.m),
-      args.model,
-    )
-  : [];
+// Todas las respuestas de la corrida tienen que ser del modelo pedido (el candado deja solo esta corrida).
+const others = otherModels(
+    (await withUser(u, (tx) => tx.select({ m: aiCalls.model }).from(aiCalls).where(and(eq(aiCalls.task, "answer"), gte(aiCalls.createdAt, run.startedAt))))).map((r) => r.m),
+    MODELS.answer,
+  );
 const ok = s.pass && !others.length;
 await db
   .update(evalRuns)

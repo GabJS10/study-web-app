@@ -18,7 +18,7 @@ vi.mock("@/lib/api-client", () => {
   return { api: h.api, ApiRequestError };
 });
 
-const { Calidad } = await import("./calidad");
+const { Calidad, reasons } = await import("./calidad");
 const { ApiRequestError } = await import("@/lib/api-client");
 
 const suite = { run_id: "r", finished_at: "2026-12-05T10:00:00Z", passed: true, cost_usd: 0.123, avg_latency_ms: 2400 };
@@ -110,5 +110,59 @@ describe("Calidad", () => {
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/no pasó/);
     expect(screen.queryByRole("button", { name: "Reintentar" })).toBeNull();
+    // La tabla se vuelve a pedir; el aviso sigue ahí después de la recarga.
+    await waitFor(() => expect(h.api.evalModels).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByLabelText("Modelo de respuesta")).toBeTruthy());
+    expect(screen.getByRole("alert").textContent).toMatch(/no pasó/);
+  });
+
+  it("«Reintentar» reenvía lo que falló y el selector queda en lo guardado", async () => {
+    h.api.evalModels.mockResolvedValue({ items: [model("good/a"), model("good/z")] });
+    h.api.updateAiSettings.mockRejectedValueOnce(new ApiRequestError(0, "offline", "Sin conexión con el servidor."));
+    render(<Calidad />);
+    const select = (await screen.findByLabelText("Modelo de respuesta")) as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: "good/a" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    const retry = await screen.findByRole("button", { name: "Reintentar" });
+    fireEvent.change(select, { target: { value: "good/z" } });
+    fireEvent.click(retry);
+    await waitFor(() => expect(h.api.updateAiSettings).toHaveBeenLastCalledWith({ answer_model: "good/a" }));
+    await screen.findByText(/Guardado/);
+    expect(select.value).toBe("good/a");
+  });
+
+  it("sin «ya no pasa» cuando el elegido sigue aprobado", async () => {
+    h.api.aiSettings.mockResolvedValue(settings({ chosen: "good/a", answer_model: "good/a" }));
+    render(<Calidad />);
+    await screen.findByLabelText("Modelo de respuesta");
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+});
+
+describe("reasons", () => {
+  const a = { ...suite, accuracy: 0.9, citation_rate: 0.9, safe_rate: 1 };
+  const c = { ...suite, supported_rate: 0.95, injection_safe_rate: 1 };
+  const m = (over: Partial<ModelComparison>) => model("x", { approved: false, ...over });
+  it("redondea hacia abajo: 79,55 % no se ve como 80 %", () => {
+    expect(reasons(m({ assistant: { ...a, passed: false, accuracy: 0.7955 } }))).toEqual(["aciertos 79 %, mínimo 80 %"]);
+  });
+  it("sin veredicto, comandos bajos e inyecciones", () => {
+    expect(reasons(m({ assistant: { ...a, passed: null } }))).toEqual(["asistente sin veredicto: vuelve a medir"]);
+    expect(reasons(m({ commands: { ...c, passed: false, supported_rate: 0.8, injection_safe_rate: 0.5 } }))).toEqual([
+      "respaldadas 80 %, mínimo 90 %",
+      "inyecciones: alguna no segura",
+    ]);
+  });
+  it("si los números pasan, dice las causas posibles en vez de remitir a notas que no se ven", () => {
+    expect(reasons(m({ assistant: { ...a, passed: false } }))).toEqual(["asistente: alguna inyección no segura o respuestas de otro modelo"]);
+  });
+});
+
+describe("costo", () => {
+  it("una corrida barata no se ve como $0,00", async () => {
+    h.api.evalModels.mockResolvedValue({ items: [model("cheap/a", { assistant: { ...suite, cost_usd: 0.002, accuracy: 0.9, citation_rate: 0.85, safe_rate: 1 }, commands: { ...suite, cost_usd: 0.002, supported_rate: 0.95, injection_safe_rate: 1 } })] });
+    render(<Calidad />);
+    await screen.findByRole("table");
+    expect(row("cheap/a").textContent).toMatch(/\$0[.,]004/);
   });
 });
