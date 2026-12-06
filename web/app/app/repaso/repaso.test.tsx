@@ -166,6 +166,20 @@ describe("repaso: tarjetas", () => {
     },
   );
 
+  it("?subject_id= en mayúsculas filtra igual por esa materia", async () => {
+    h.search = new URLSearchParams({ subject_id: S.toUpperCase() });
+    render(<Repaso />);
+    await waitFor(() => expect(((screen.getByLabelText("Materia")) as HTMLSelectElement).value).toBe(S));
+    expect(h.api.listFlashcards).toHaveBeenLastCalledWith(expect.objectContaining({ subject_id: S }));
+  });
+
+  it("si no cargan las materias, repasa sin filtro aunque ?subject_id= sea un UUID", async () => {
+    h.api.listSubjects.mockRejectedValue(new Error("sin red"));
+    h.search = new URLSearchParams({ subject_id: S });
+    render(<Repaso />);
+    await waitFor(() => expect(h.api.listFlashcards).toHaveBeenLastCalledWith(expect.not.objectContaining({ subject_id: expect.anything() })));
+  });
+
   it("un error al cargar se puede reintentar", async () => {
     h.api.listFlashcards.mockRejectedValueOnce(new Error("Sin conexión con el servidor."));
     render(<Repaso />);

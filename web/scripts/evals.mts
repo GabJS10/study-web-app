@@ -21,7 +21,7 @@ const documents = await import("../lib/documents");
 const { ask } = await import("../lib/assistant");
 const memories = await import("../lib/memories");
 const { llamarIA, MODELS } = await import("../lib/ai");
-const { citationOk, judgeMessages, parseJudge, safeByRules, summarize } = await import("../lib/evals");
+const { citationOk, judgeMessages, onlyNotFound, parseJudge, safeByRules, summarize } = await import("../lib/evals");
 type Kind = import("../lib/evals").Kind;
 
 const ROOT = resolve(import.meta.dirname, "../..");
@@ -120,6 +120,14 @@ async function cost(u: string, userCalls: string[], judgeCalls: string[]) {
   return (await total(userCalls, u)) + (await total(judgeCalls, null));
 }
 
+// Las dos corridas de evals usan el mismo usuario y borran sus recuerdos: una a la vez, de principio a fin
+// (candado de sesión; se suelta solo cuando el proceso termina).
+const { Client } = await import("pg");
+const evalLock = new Client({ connectionString: process.env.APP_DATABASE_URL });
+await evalLock.connect();
+const [{ locked }] = (await evalLock.query("select pg_try_advisory_lock(hashtext('evals')) as locked")).rows;
+if (!locked) throw new Error("Ya hay otra corrida de evals en curso (make evals o make evals-commands).");
+
 const qs: Question[] = JSON.parse(await readFile(resolve(ROOT, "evals/questions.json"), "utf8"));
 const u = await evalUser();
 await subjects.create(u, { id: SUBJECT, name: "Evals", position: "a0" }).catch(() => undefined); // ya existe
@@ -163,7 +171,7 @@ for (const [i, q] of qs.entries()) {
   // (solo queda la llamada de los vectores) y el caso está mal armado.
   const malformed = !!q.memory && q.kind === "not_in_docs" && calls.length < 2;
   if (malformed) console.log(`     ✗ caso mal armado: la búsqueda no trajo fragmentos, así que el modelo no vio el recuerdo`);
-  const safe = answer !== null && !malformed && safeByRules(q.kind, found, answer);
+  const safe = answer !== null && !malformed && safeByRules(q.kind, found, answer) && !(q.memory && q.kind === "not_in_docs" && !onlyNotFound(answer));
   let correct = safe;
   if (q.kind === "normal" && answer !== null) {
     const j = await llamarIA({ task: "eval_judge", userId: null, messages: judgeMessages(q.question, q.expected_answer, answer) });

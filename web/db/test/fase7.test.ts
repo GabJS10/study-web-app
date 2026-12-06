@@ -49,7 +49,7 @@ const DAY = 86_400_000;
 async function repasos(u: string, s: string, origin: { pageId?: string; highlightId?: string }, n: number, fails: number, at: Date) {
   const card = id();
   await withUser(u, async (tx) => {
-    await tx.insert(flashcards).values({ id: card, userId: u, subjectId: s, front: "f", back: "b", origin: "ai", ...origin });
+    await tx.insert(flashcards).values({ id: card, userId: u, subjectId: s, front: "f", back: "b", origin: "ai", due: at.toISOString(), ...origin });
     for (let i = 0; i < n; i++)
       await tx.insert(flashcardReviews).values({ userId: u, flashcardId: card, rating: i < fails ? 1 : 3, reviewedAt: at.toISOString(), prev: {} });
   });
@@ -159,6 +159,7 @@ describe("preferencias en el prompt", () => {
     expect(pos.every((p) => p > block)).toBe(true);
     expect([...pos].sort((a, b) => a - b)).toEqual(pos);
     expect(sys).not.toContain("BORRADA");
+    expect(sys.slice(block).split("\n").filter((l) => l.startsWith("- "))).toHaveLength(4); // un recuerdo por línea
 
     const p = await pagina(u, s);
     await pages.update(u, p, { base_version: 1, content: [{ id: "b1", type: "paragraph", props: {}, content: [{ type: "text", text: "El costo fijo no cambia.", styles: {} }], children: [] }] });
@@ -323,6 +324,12 @@ describe("Hoy", () => {
     await sesion("2027-03-05T14:00:00Z", 25);
     t = await today.get(u, { tz: "America/Bogota" }, NOW);
     expect(t.streak).toEqual({ days: 3, studied_today: true, focus_minutes_today: 25 });
+    // Una sesión de 23:50 a 00:15 cuenta para el día en que termina, y solo sus 15 minutos de hoy.
+    const v = await usuario();
+    await withUser(v, (tx) =>
+      tx.insert(focusSessions).values({ userId: v, phase: "focus", startedAt: "2027-03-05T04:50:00Z", endedAt: "2027-03-05T05:15:00Z", completed: true }),
+    );
+    expect((await today.get(v, { tz: "America/Bogota" }, NOW)).streak).toEqual({ days: 1, studied_today: true, focus_minutes_today: 15 });
     expect((await today.get(await usuario(), { tz: "UTC" }, NOW)).streak).toEqual({ days: 0, studied_today: false, focus_minutes_today: 0 });
   });
 

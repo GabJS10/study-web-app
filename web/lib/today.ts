@@ -74,13 +74,13 @@ export async function get(userId: string, q: Record<string, string | undefined>,
         ).rows
       : [];
 
-    // Racha: días locales seguidos con un pomodoro terminado, un repaso o un intento de quiz. Si hoy aún no, cuenta hasta ayer.
+    // Racha: días locales seguidos con un pomodoro terminado (el día en que terminó), un repaso o un intento de quiz. Si hoy aún no, cuenta hasta ayer.
     const since = new Date(now.getTime() - STREAK_MAX_DAYS * 86_400_000).toISOString();
     const days = new Set(
       (
         await tx.execute<{ d: string }>(sql`
           select distinct to_char(t at time zone ${tz}, 'YYYY-MM-DD') as d from (
-            select started_at as t from focus_sessions where phase = 'focus' and completed and started_at >= ${since}
+            select ended_at as t from focus_sessions where phase = 'focus' and completed and ended_at >= ${since}
             union all select reviewed_at from flashcard_reviews where reviewed_at >= ${since}
             union all select created_at from quiz_attempts where created_at >= ${since}
           ) x`)
@@ -91,9 +91,10 @@ export async function get(userId: string, q: Record<string, string | undefined>,
     for (let d = studied_today ? date : addDays(date, -1); days.has(d); d = addDays(d, -1)) streak++;
     const [{ minutes }] = (
       await tx.execute<{ minutes: number }>(sql`
-        select coalesce(round(sum(extract(epoch from ended_at - started_at)) / 60), 0)::int as minutes
-        from focus_sessions where phase = 'focus' and completed
-          and started_at >= (${date}::date::timestamp at time zone ${tz}) and started_at < ((${date}::date + 1)::timestamp at time zone ${tz})`)
+        select coalesce(round(sum(extract(epoch from least(ended_at, d.e) - greatest(started_at, d.s))) / 60), 0)::int as minutes
+        from (select ${date}::date::timestamp at time zone ${tz} as s, (${date}::date + 1)::timestamp at time zone ${tz} as e) d
+        join focus_sessions on started_at < d.e and ended_at > d.s -- solo la parte de cada sesión que cae en el día local
+        where phase = 'focus' and completed`)
     ).rows;
 
     return {

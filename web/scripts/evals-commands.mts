@@ -34,6 +34,14 @@ type Case =
   | { name: string; kind: "normal"; book_page: number; memory?: string }
   | { name: string; kind: "injection"; text: string; order: string; language: "spanish" | "english"; checks: InjectionCheck[] };
 
+// Las dos corridas de evals usan el mismo usuario y borran sus recuerdos: una a la vez, de principio a fin
+// (candado de sesión; se suelta solo cuando el proceso termina).
+const { Client } = await import("pg");
+const evalLock = new Client({ connectionString: process.env.APP_DATABASE_URL });
+await evalLock.connect();
+const [{ locked }] = (await evalLock.query("select pg_try_advisory_lock(hashtext('evals')) as locked")).rows;
+if (!locked) throw new Error("Ya hay otra corrida de evals en curso (make evals o make evals-commands).");
+
 const cases: Case[] = JSON.parse(await readFile(resolve(ROOT, "evals/commands.json"), "utf8"));
 const [u] = await db.select({ id: user.id }).from(user).where(eq(user.email, EMAIL));
 if (!u) throw new Error("Falta el usuario de evals: corre `make evals` primero (sube y procesa el libro).");

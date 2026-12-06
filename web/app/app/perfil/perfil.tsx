@@ -98,7 +98,7 @@ export function Perfil() {
         setItems((xs) => xs?.map((x) => (x.id === id ? m : x)) ?? null);
         // Si se siguió escribiendo después del fallo, el cuadro sigue abierto con lo nuevo.
         setEditing((cur) => {
-          if (cur?.id === id && cur.text.trim() !== sent) return cur;
+          if (cur?.id !== id || cur.text.trim() !== sent) return cur; // otro recuerdo abierto, o se siguió escribiendo
           refocus.current = `editar-${id}`;
           return null;
         });

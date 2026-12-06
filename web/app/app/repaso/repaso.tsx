@@ -338,7 +338,7 @@ function Quizzes({ subjectId }: { subjectId: Id }) {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function Repaso() {
-  const [subjects, setSubjects] = useState<Subject[] | null>(null); // null: aún no llegan (o fallaron)
+  const [subjects, setSubjects] = useState<Subject[] | null>(null); // null: aún no llegan; [] si fallaron
   // ?subject_id= (desde «Empezar» en Hoy) abre ya filtrado. Activity repite el efecto al volver a mostrar la ruta,
   // así que «Empezar» aplica su materia aunque la URL sea la misma y antes se eligiera «Todas».
   const param = useSearchParams().get("subject_id") ?? "";
@@ -348,11 +348,12 @@ export function Repaso() {
     setPicked(param);
   }, [param]);
   // Un id inválido, ajeno o borrado cae a «Todas»: lo que muestra el selector es lo que se filtra.
-  const subjectId = UUID.test(picked) && (!subjects || subjects.some((s) => s.id === picked)) ? picked : "";
+  const want = picked.toLowerCase();
+  const subjectId = UUID.test(want) && (!subjects || subjects.some((s) => s.id === want)) ? want : "";
   const [tab, setTab] = useState<"cards" | "quizzes">("cards");
 
   useEffect(() => {
-    api.listSubjects().then((r) => setSubjects(r.items), () => {}); // sin materias se repasa todo
+    api.listSubjects().then((r) => setSubjects(r.items), () => setSubjects([])); // sin materias se repasa todo
   }, []);
 
   return (

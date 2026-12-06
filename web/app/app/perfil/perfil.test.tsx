@@ -93,6 +93,22 @@ describe("Perfil de estudio", () => {
     expect(h.api.deleteMemory).toHaveBeenCalledTimes(2);
   });
 
+  it("si se abre otro recuerdo mientras se guarda el primero, el borrador del segundo no se cierra", async () => {
+    h.api.listMemories.mockResolvedValue({ items: [mem("m1", "preference", "Uno"), mem("m3", "preference", "Tres")] });
+    let resolve!: (m: Memory) => void;
+    h.api.updateMemory.mockReturnValueOnce(new Promise<Memory>((r) => (resolve = r)));
+    render(<Perfil />);
+    const prefs = await screen.findByRole("region", { name: "Preferencias" });
+    fireEvent.click(await within(prefs).findByRole("button", { name: "Editar «Uno»" }));
+    fireEvent.change(within(prefs).getByLabelText("Editar recuerdo"), { target: { value: "Uno bis" } });
+    fireEvent.click(within(prefs).getByRole("button", { name: "Guardar" }));
+    fireEvent.click(within(prefs).getByRole("button", { name: "Editar «Tres»" }));
+    fireEvent.change(within(prefs).getByLabelText("Editar recuerdo"), { target: { value: "Borrador de tres" } });
+    resolve(mem("m1", "preference", "Uno bis"));
+    expect(await within(prefs).findByText("Uno bis")).toBeTruthy();
+    expect((within(prefs).getByLabelText("Editar recuerdo") as HTMLTextAreaElement).value).toBe("Borrador de tres");
+  });
+
   it("Escape cancela la edición sin guardar", async () => {
     render(<Perfil />);
     const prefs = await screen.findByRole("region", { name: "Preferencias" });
