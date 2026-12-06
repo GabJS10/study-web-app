@@ -92,3 +92,9 @@ Así, todos los cambios al árbol y a los enlaces de un mismo usuario se hacen u
 **Qué pasa:** dos `POST /ai/commands` simultáneos con el mismo id pasan los dos antes de que exista la caché, así que llaman al modelo y gastan cupo dos veces. Además, si el comando falla (503), el cupo no se devuelve.
 
 **Qué hacer:** reservar el id en Redis con `SET NX` antes de consumir el cupo (y que el segundo pedido espere o dé 409), y devolver el cupo cuando el comando termina en error.
+
+## 12. Comando `/plan` sin fase (anotado el 6 dic. 2026, CodeRabbit en el PR #16)
+
+**Qué pasa:** `plan-fase6.md` dejó `/plan` (plan de estudio escrito por el modelo) para la fase 7, pero la fase 7 no lo incluye: la página Hoy ya dice qué estudiar cada día con datos y sin gastar cupo.
+
+**Qué hacer:** usar Hoy un tiempo. Si hace falta un plan de varios días (por ejemplo, hasta un examen), agregar `/plan` como otro comando de `POST /ai/commands` que reciba los exámenes cercanos y los temas débiles de `lib/today.ts` como contenido citado.
