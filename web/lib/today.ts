@@ -92,7 +92,8 @@ export async function get(userId: string, q: Record<string, string | undefined>,
     const [{ minutes }] = (
       await tx.execute<{ minutes: number }>(sql`
         select coalesce(round(sum(extract(epoch from ended_at - started_at)) / 60), 0)::int as minutes
-        from focus_sessions where phase = 'focus' and (started_at at time zone ${tz})::date = ${date}::date`)
+        from focus_sessions where phase = 'focus' and completed
+          and started_at >= (${date}::date::timestamp at time zone ${tz}) and started_at < ((${date}::date + 1)::timestamp at time zone ${tz})`)
     ).rows;
 
     return {

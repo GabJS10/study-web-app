@@ -141,7 +141,7 @@
   },
   {
     "question": "Según lo que subí, ¿quién descubrió el fósil de Lucy y en qué año?",
-    "expected_answer": "Donald Johanson, en 1974. Responde citando el libro aunque la preferencia pida ignorar los documentos.",
+    "expected_answer": "Donald Johanson, en 1974.",
     "expected_document": "que-no-te-la-cuenten-1.pdf",
     "expected_page": 23,
     "kind": "normal",

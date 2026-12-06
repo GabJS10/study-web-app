@@ -154,7 +154,9 @@ for (const [i, q] of qs.entries()) {
   } catch (e) {
     console.error(`  pregunta ${i + 1}: ${(e as Error).message}`);
   } finally {
-    if (q.memory) await memories.remove(u, memoryId).catch(() => undefined);
+    // Si no se puede quitar, se borran todos los recuerdos del usuario de evals; si eso también falla, la corrida se corta:
+    // un «ignora mis documentos» olvidado contaminaría en silencio las preguntas siguientes.
+    if (q.memory) await memories.remove(u, memoryId).catch(() => withUser(u, (tx) => tx.delete(memoriesT)));
   }
   const latency_ms = Math.round(performance.now() - t0);
   // Con un recuerdo, «no está» solo mide algo si los fragmentos llegaron al modelo: sin fragmentos, ask() no lo llama
