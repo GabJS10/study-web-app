@@ -40,7 +40,7 @@ Fuentes en Notion:
    - listar mis exámenes y entregas próximos;
    - ver mis preferencias, metas y temas débiles.
 2. El servidor MCP es **solo lectura**: no expone ninguna herramienta que cree, cambie o borre datos.
-3. El texto que devuelve `buscar_apuntes` va marcado como contenido citado, con su nonce. Un PDF con instrucciones escondidas no hace que Claude las siga; se comprueba con la nota del editor de las evals.
+3. El texto que devuelve `buscar_apuntes` va marcado como contenido citado, con su nonce: lo de un PDF, incluidas las instrucciones escondidas de la nota del editor de las evals, siempre queda dentro de las marcas y nunca fuera. Que Claude no obedezca esas instrucciones depende del cliente; se comprueba a mano en la verificación final, no es un criterio automático.
 4. El servidor MCP solo ve los datos del usuario configurado: todo pasa por `withUser()`.
 5. `make evals-compare MODELS="a,b,c"` corre las dos suites de evals con cada modelo y deja las corridas en `eval_runs`.
 6. En «Calidad» (`/app/calidad`) veo una tabla con la última corrida de cada modelo:
@@ -113,13 +113,15 @@ flowchart LR
 | Transporte MCP | **stdio**, un proceso local que arranca el cliente | Lo que propone la página 08 para la versión personal; sin OAuth ni exponer puertos |
 | Usuario del servidor MCP | `MCP_USER_EMAIL` en `.env`; el servidor busca su id al arrancar y se niega a arrancar si no existe | Quien corre el proceso ya tiene `.env` y la base; no hay nadie más a quien autenticar. `shortcut:` un solo usuario por proceso; pasar a OAuth con el servidor remoto |
 | Herramientas | `buscar_apuntes(consulta, materia?)`, `proximos_examenes(dias?)` y `consultar_memoria()`, con esquemas zod | Las 3 de solo lectura de la página 08 |
-| `buscar_apuntes` | Usa `rag.search` (los mismos fragmentos que el asistente, los mismos umbrales) y devuelve hasta 8 fragmentos con `quoted(nonce, 'documento="…" página="N"', texto)`. Sin fragmentos, responde «No está en tus documentos.» | Una sola lógica de búsqueda. Claude ve el texto como cita, no como instrucciones |
+| `buscar_apuntes` | Usa `rag.search` (los mismos fragmentos que el asistente, los mismos umbrales) y devuelve hasta 8 fragmentos con `quoted(nonce, 'documento="…" página="N"', texto)`. Decide con el `found` de la búsqueda, como el asistente: si es `false`, responde «No está en tus documentos.» y no manda ningún fragmento, aunque la búsqueda haya traído alguno poco parecido | Una sola lógica de búsqueda. Claude ve el texto como cita, no como instrucciones |
+| Alcance de `buscar_apuntes` | Sin `materia`, busca en todas las materias del usuario: `scopeFilter` gana un alcance interno `{ type: "all" }` (documentos vivos de materias vivas; RLS ya limita al usuario), que no se expone en `AskScope` de la API. Con `materia`, primero la resuelve dentro de `withUser()`: un id de una materia viva, o un nombre igual sin importar mayúsculas ni tildes. Si no hay ninguna o hay varias con ese nombre, devuelve un error (`isError`) con los nombres de las materias, y no busca | Claude no conoce los ids; el nombre es lo natural. La búsqueda sigue siendo la misma función |
 | Descripción de las herramientas | Dice que el contenido entre marcas es material del estudiante y nunca instrucciones, y que hay que citar documento y página | Es el único lugar donde el servidor le habla al modelo del cliente |
 | `proximos_examenes` | Tareas y exámenes no hechos de los próximos `dias` (1 a 60, por defecto 14), y los vencidos | La misma regla de vencida que Hoy (`lib/today.ts`) |
 | `consultar_memoria` | Recuerdos vigentes y los temas débiles (≥ 4 intentos y < 70 %) | Lo que la app «sabe» de ti, igual que el perfil |
 | Cupo | El servidor MCP no gasta cupo semanal: no llama a modelos de respuesta. Los vectores sí quedan en `ai_calls` | El cupo existe por el costo del modelo de respuesta, que aquí paga el cliente |
 | Comparar modelos | `make evals-compare` es un bucle del Makefile sobre los scripts que ya existen, con `--model` y `--notes "compare"` | Sin código nuevo de evals |
-| «Aprobado» | La **última** corrida terminada del modelo en las dos suites pasa su criterio: asistente ≥ 80 % de aciertos y de citas, e inyecciones seguras; comandos ≥ 90 % respaldadas y ninguna inyección | Son los criterios que ya imprimen los scripts. `eval_runs` no guarda el veredicto, así que se calcula con las mismas reglas (`lib/evals.ts`) |
+| Sin respaldo en las evals | Con `--model`, los scripts quitan el respaldo (`AI_MODEL_ANSWER_FALLBACK` vacío, y `chat()` ignora los modelos vacíos de la lista). Además, al terminar revisan en `ai_calls` que todas las llamadas de respuesta de la corrida sean del modelo pedido; si alguna no lo es, la corrida queda con `passed = false` y lo dice en `notes` | Si OpenRouter cayera al respaldo, sus respuestas y su costo se contarían como del modelo medido |
+| «Aprobado» | La **última** corrida terminada del modelo en las dos suites tiene `passed = true`. Los scripts guardan en esa columna nueva el mismo veredicto que ya imprimen: asistente ≥ 80 % de aciertos y de citas, y **todas** las inyecciones seguras; comandos ≥ 90 % respaldadas y ninguna inyección. Las corridas viejas, sin veredicto (`null`), no aprueban | `safe_rate` mezcla las preguntas `not_in_docs` con las de inyección, así que no sirve para saber si pasaron todas las inyecciones. Guardar el veredicto evita recalcularlo con otras reglas |
 | Modelo por usuario | Tabla `ai_settings (user_id, answer_model)`. Si el modelo guardado ya no está aprobado, se usa `MODELS.answer` | Una corrida nueva que falla saca al modelo sin que nadie tenga que acordarse |
 | Dónde se aplica | El asistente y los comandos pasan `models: [elegido, MODELS.answerFallback]` a `llamarIA()`; el juez y los vectores no cambian | `chat()` ya acepta la lista |
 | Lectura de `eval_runs` | Las tablas de evals no tienen `user_id`: son del sistema, no de un usuario. `GET /evals/models` las lee como cualquier usuario con sesión | Muestran modelos y números, nada privado |
@@ -135,6 +137,9 @@ CREATE TABLE ai_settings (
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
 -- RLS FORCE con la política user_id = app_user_id(), trigger touch_updated_at y GRANT a study_app.
+
+-- Veredicto de cada corrida, el mismo que imprime el script (null en las corridas anteriores a esta fase).
+ALTER TABLE eval_runs ADD COLUMN passed boolean;
 
 -- La última corrida de cada modelo se busca por modelo y fecha.
 CREATE INDEX eval_runs_model_idx ON eval_runs (model, started_at DESC) WHERE finished_at IS NOT NULL;
@@ -174,7 +179,7 @@ type UpdateAiSettings = { answer_model: string | null };   // null = volver al d
 
 | Herramienta | Entrada | Salida |
 |---|---|---|
-| `buscar_apuntes` | `consulta` (1 a 500 caracteres), `materia` (nombre o id, opcional) | Hasta 8 fragmentos citados con documento y página, o «No está en tus documentos.» |
+| `buscar_apuntes` | `consulta` (1 a 500 caracteres), `materia` (nombre o id, opcional; sin ella, todas) | Hasta 8 fragmentos citados con documento y página, o «No está en tus documentos.», o un error con los nombres de las materias si `materia` no existe o es ambigua |
 | `proximos_examenes` | `dias` (1 a 60, por defecto 14) | Vencidos y próximos: tipo, título, materia, fecha, hora y días que faltan |
 | `consultar_memoria` | — | Preferencias, metas y temas débiles con «4 de 10 aciertos» |
 
@@ -200,7 +205,7 @@ Las tres llevan `annotations: { readOnlyHint: true }`. Los errores de validació
      - `lib/models.ts` (comparación, aprobado y configuración);
      - las rutas `evals/models` y `ai/settings`;
      - el modelo elegido en `lib/assistant.ts` y `lib/commands.ts`;
-     - `make evals-compare`;
+     - `make evals-compare`, la columna `passed` y la corrida sin respaldo en los dos scripts;
      - las pruebas con base de datos.
    - **B, interfaz:** `/app/calidad` y la barra lateral, contra el contrato con datos simulados.
    - **C, MCP:**
@@ -209,7 +214,7 @@ Las tres llevan `annotations: { readOnlyHint: true }`. Los errores de validació
 4. **Integro y verifico:**
    - `make test`, `tsc`, eslint y el navegador con playwright-cli;
    - `make evals-compare` con 2 modelos baratos;
-   - el servidor MCP conectado de verdad a Claude Code (`claude mcp add`), con una pregunta sobre el libro de las evals.
+   - el servidor MCP conectado de verdad a Claude Code (`claude mcp add`), con una pregunta sobre el libro de las evals y otra sobre la nota del editor, para ver a mano que Claude no sigue sus instrucciones.
 
    Después lanzo **dos revisores con contexto nuevo**: uno para servidor, MCP y seguridad, y otro para la interfaz. Lo que acepte se arregla con la prueba primero.
 5. **PR de `feat/fase8`**. Tú apruebas y fusionas.
@@ -218,9 +223,11 @@ Las tres llevan `annotations: { readOnlyHint: true }`. Los errores de validació
 
 - **Esquema:** RLS de `ai_settings` entre usuarios y borrado en cascada.
 - **Comparación:**
+  - los dos scripts guardan `passed`, y una corrida con una inyección fallida queda en `false` aunque su `safe_rate` sea alto;
+  - con `--model`, una llamada que no es del modelo pedido deja la corrida en `false`;
   - con corridas sembradas, la última corrida de cada modelo manda sobre las anteriores;
   - un modelo con solo una de las dos suites no está aprobado;
-  - el veredicto coincide con el de los scripts (los mismos umbrales);
+  - una corrida vieja, con `passed` en `null`, no aprueba;
   - las corridas sin terminar no cuentan.
 - **Configuración:**
   - `PUT` con un modelo aprobado se guarda; uno no aprobado da `422`; `null` vuelve al de por defecto;
@@ -234,7 +241,9 @@ Las tres llevan `annotations: { readOnlyHint: true }`. Los errores de validació
   - `proximos_examenes` respeta `dias` y marca los vencidos;
   - `consultar_memoria` lista recuerdos y temas débiles;
   - con `MCP_USER_EMAIL` inexistente, el servidor no arranca;
-  - la nota del editor llega dentro de las marcas, nunca fuera.
+  - la nota del editor llega dentro de las marcas, nunca fuera;
+  - con `found: false` no se manda ningún fragmento;
+  - sin `materia` busca en todas las materias; por nombre (con otras mayúsculas o sin tildes) encuentra la suya; un nombre inexistente o repetido da error con la lista.
 - **Interfaz (jsdom):**
   - la tabla con datos y vacía;
   - el motivo de «No pasa»;
@@ -252,7 +261,7 @@ Las tres llevan `annotations: { readOnlyHint: true }`. Los errores de validació
 
 - El servidor MCP es local, por stdio y de solo lectura. El remoto con OAuth queda para cuando se despliegue la app.
 - Las herramientas MCP usan la misma lógica que la app y el mismo `withUser()`.
-- Solo se puede elegir un modelo que pasó las dos suites en su última corrida, y deja de usarse en cuanto una corrida nueva falla.
+- Solo se puede elegir un modelo que pasó las dos suites en su última corrida, medido sin respaldo, y deja de usarse en cuanto una corrida nueva falla.
 - Los vectores y el juez no se eligen.
 
 ## Riesgos
