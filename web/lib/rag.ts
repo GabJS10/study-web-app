@@ -22,8 +22,12 @@ export type Fragment = {
   score: number; // RRF
 };
 
+/** `all` es interno (servidor MCP, sin materia): todas las materias vivas del estudiante. No está en la API. */
+export type SearchScope = AskScope | { type: "all" };
+
 /** Filtro SQL sobre `d` (documents) para el alcance pedido; 404 si la materia, la página o el documento no son del estudiante. */
-export async function scopeFilter(tx: Tx, scope: AskScope): Promise<SQL> {
+export async function scopeFilter(tx: Tx, scope: SearchScope): Promise<SQL> {
+  if (scope.type === "all") return sql`exists (select 1 from subjects s where s.id = d.subject_id and s.deleted_at is null)`;
   if (scope.type === "document") {
     const { rows } = await tx.execute(sql`select 1 from documents where id = ${scope.id} and deleted_at is null`);
     if (!rows.length) throw notFound();
@@ -70,7 +74,7 @@ async function boost(tx: Tx, merged: Map<string, Fragment>, pageId: string | nul
 
 type Row = { chunk_id: string; document_id: string; document_title: string; page_number: number; content: string; similarity?: number };
 
-export async function search(tx: Tx, scope: AskScope, question: string, vector: number[]) {
+export async function search(tx: Tx, scope: SearchScope, question: string, vector: number[]) {
   const filter = await scopeFilter(tx, scope);
   const usable = sql`d.status = 'ready' and d.deleted_at is null and ${filter}`;
   const cols = sql`c.id as chunk_id, c.document_id, d.title as document_title, c.page_number, c.content`;
