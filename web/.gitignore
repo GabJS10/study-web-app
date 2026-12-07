@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# recursos de pdf.js copiados por postinstall
+/public/pdfjs/
