@@ -11,9 +11,9 @@ MODEL = "baai/bge-m3"
 DIM = 1024
 LOTE = 32
 REINTENTOS = 4  # por lote, ante 429 o 5xx, con espera creciente (respeta Retry-After)
-# bge-m3 lo sirven DeepInfra y Parasail; Parasail respondía 429 «engine overloaded» (10 dic. 2026): primero DeepInfra,
-# y Parasail queda de respaldo (OpenRouter sigue pudiendo usar otros si estos fallan).
-PROVEEDORES = {"order": ["deepinfra", "parasail"]}
+# bge-m3 lo sirven DeepInfra y Parasail; Parasail respondía 429 «engine overloaded» (10 dic. 2026): solo DeepInfra.
+# Si DeepInfra cae, no hay respaldo: el lote falla y se reintenta (y luego la cola), como cualquier 5xx.
+PROVEEDORES = {"only": ["deepinfra"]}
 
 
 class Transitorio(Exception):
