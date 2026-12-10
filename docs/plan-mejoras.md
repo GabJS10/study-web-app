@@ -101,7 +101,7 @@ flowchart LR
    - el `<h1>` del lector cambia `truncate` por `break-words`;
    - la barra lateral sigue truncando, pero con `title` para ver el título completo.
 4. **Páginas de error** (problema 9, como red de seguridad):
-   - `web/app/app/error.tsx` (cliente, con Reintentar y un enlace a Hoy) y `web/app/app/not-found.tsx`;
+   - `web/app/app/error.tsx` (cliente, con Reintentar y un enlace a Hoy) y `web/app/not-found.tsx` en la raíz, porque en Next 16 solo el `not-found` de la raíz atiende las direcciones que no existen;
    - antes de escribirlas, leer en `web/node_modules/next/dist/docs/` la firma de `error.tsx` en Next 16.
 
 ## Bloque B: lector PDF (PR 2)

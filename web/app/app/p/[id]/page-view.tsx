@@ -19,6 +19,14 @@ type Changes = Omit<UpdatePage, "base_version">;
 
 const SAVE_DELAY_MS = 1000;
 
+/** El título crece con su texto. Con `field-sizing: content` lo hace el CSS; esto cubre a los navegadores sin él.
+ * shortcut: al cambiar el ancho de la ventana no se recalcula hasta el siguiente cambio; si molesta, un ResizeObserver. */
+function crecer(el: HTMLTextAreaElement | null) {
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight}px`;
+}
+
 export function PageView({ id }: { id: string }) {
   const [page, setPage] = useState<Page | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -190,14 +198,23 @@ export function PageView({ id }: { id: string }) {
             <label className="sr-only" htmlFor="titulo">
               Título
             </label>
-            <input
+            {/* Textarea y no input: un título largo se ve entero, en varias líneas. Sigue siendo una sola línea de texto. */}
+            <textarea
               id="titulo"
               key={`title-${editorKey}`}
+              ref={crecer}
+              rows={1}
               defaultValue={page.title}
               placeholder="Sin título"
               maxLength={300}
-              onChange={(e) => change({ title: e.currentTarget.value })}
-              className="w-full bg-transparent text-[40px] leading-tight font-semibold tracking-[-0.025em] placeholder:text-muted focus:outline-none"
+              onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+              onChange={(e) => {
+                const el = e.currentTarget;
+                if (/[\r\n]/.test(el.value)) el.value = el.value.replace(/\s*[\r\n]+\s*/g, " "); // saltos pegados
+                crecer(el);
+                change({ title: el.value });
+              }}
+              className="field-sizing-content w-full resize-none overflow-hidden bg-transparent text-[40px] leading-tight font-semibold tracking-[-0.025em] placeholder:text-muted focus:outline-none"
             />
             <Editor key={editorKey} pageId={page.id} initialContent={page.content} broken={broken} onChange={(content: PageContent) => change({ content })}
               onCommand={(c: AiCommand) => setCmd({ ...c, key: v7() })}

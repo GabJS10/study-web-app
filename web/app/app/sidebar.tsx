@@ -10,6 +10,18 @@ import { buildTree, dropTarget, isInside, positionAtEnd, type Drop, type TreeNod
 import { SignOutButton } from "../sign-out-button";
 
 const DRAG_TYPE = "application/x-estudio-page";
+const PLEGADA_KEY = "estudio:barra:plegada";
+
+/** Lo guardado; sin nada guardado, plegada en pantallas estrechas. */
+function leerPlegada(): boolean {
+  try {
+    const v = JSON.parse(localStorage.getItem(PLEGADA_KEY) ?? "null");
+    if (typeof v === "boolean") return v;
+  } catch {
+    // Sin almacenamiento o valor roto: se decide por el ancho.
+  }
+  return window.matchMedia?.("(max-width: 767px)").matches ?? false;
+}
 
 export function Sidebar() {
   const router = useRouter();
@@ -20,6 +32,31 @@ export function Sidebar() {
   const [collapsed, setCollapsed] = useState<Record<Id, boolean>>({});
   const [editingSubject, setEditingSubject] = useState<Id | null>(null);
   const [error, setError] = useState("");
+  // null hasta leer localStorage (en el servidor no existe): mientras tanto se ve desplegada.
+  const [plegada, setPlegada] = useState<boolean | null>(null);
+  const mostrar = useRef<HTMLButtonElement>(null);
+  const ocultar = useRef<HTMLButtonElement>(null);
+  const porUsuario = useRef(false); // el foco solo se mueve si el usuario plegó o desplegó, no al cargar
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage solo existe en el cliente
+    setPlegada(leerPlegada());
+  }, []);
+  useEffect(() => {
+    if (plegada === null) return;
+    try {
+      localStorage.setItem(PLEGADA_KEY, JSON.stringify(plegada));
+    } catch {
+      // Sin almacenamiento: solo no se recuerda.
+    }
+    // El botón pulsado desaparece: el foco pasa al que lo reemplaza.
+    if (porUsuario.current) (plegada ? mostrar : ocultar).current?.focus();
+    porUsuario.current = false;
+  }, [plegada]);
+  const alternar = useCallback(() => {
+    porUsuario.current = true;
+    setPlegada((p) => !p);
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -60,12 +97,20 @@ export function Sidebar() {
     return () => window.removeEventListener(FLASHCARDS_CHANGED, count);
   }, [pathname]);
 
-  // Ctrl+K / ⌘K abre la búsqueda desde cualquier pantalla, salvo escribiendo en un campo o en el editor.
+  // Ctrl+K / ⌘K abre la búsqueda y Ctrl+\ / ⌘\ pliega la barra, desde cualquier pantalla, salvo escribiendo en un
+  // campo o en el editor.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // `key` falta en el keydown del autocompletado de Chrome.
-      if (e.key?.toLowerCase() !== "k" || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey) return;
       if ((e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
+      // `code`: en teclados donde «\» sale con AltGr, la tecla física sigue siendo Backslash.
+      if (e.key === "\\" || e.code === "Backslash") {
+        e.preventDefault();
+        alternar();
+        return;
+      }
+      // `key` falta en el keydown del autocompletado de Chrome.
+      if (e.key?.toLowerCase() !== "k" || e.altKey) return;
       e.preventDefault();
       // Ya en la búsqueda: solo el foco al campo (navegar perdería q de la URL).
       if (pathname === "/app/buscar") document.getElementById("buscar-q")?.focus();
@@ -73,7 +118,7 @@ export function Sidebar() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [router, pathname]);
+  }, [router, pathname, alternar]);
 
   async function run(action: () => Promise<unknown>) {
     try {
@@ -121,13 +166,53 @@ export function Sidebar() {
     run(() => api.movePage(draggedId, { subject_id: subjectId, ...to }).then(notifyPagesChanged));
   };
 
+  const btnBarra = "flex size-7 shrink-0 items-center justify-center rounded-control text-muted hover:bg-sheet hover:text-ink focus-visible:outline-2 focus-visible:outline-accent";
+  const iconoBarra = (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+    </svg>
+  );
+
   return (
-    <nav aria-label="Materias y páginas" className="box-border flex max-w-[264px] flex-[1_1_256px] flex-col gap-3.5 px-2.5 py-3.5">
+    <>
+      {/* Plegada: queda un riel con el botón para desplegarla. La barra se oculta, no se desmonta (conserva su estado). */}
+      {plegada && (
+        <div className="flex shrink-0 flex-col items-center px-1.5 py-3.5">
+          <button
+            ref={mostrar}
+            type="button"
+            aria-label="Mostrar barra lateral"
+            title="Mostrar barra lateral (Ctrl+\)"
+            aria-expanded={false}
+            aria-controls="barra-lateral"
+            aria-keyshortcuts="Control+Backslash Meta+Backslash"
+            onClick={alternar}
+            className={btnBarra}
+          >
+            {iconoBarra}
+          </button>
+        </div>
+      )}
+    <nav id="barra-lateral" hidden={!!plegada} aria-label="Materias y páginas" className="box-border flex w-64 shrink-0 flex-col gap-3.5 overflow-y-auto px-2.5 py-3.5">
       <div className="flex items-center gap-2.5 px-1.5">
         <div className="flex size-7 items-center justify-center rounded-control bg-ink font-semibold text-app">E</div>
         <Link href="/app" className="text-[15px] font-semibold">
           Estudio
         </Link>
+        <button
+          ref={ocultar}
+          type="button"
+          aria-label="Ocultar barra lateral"
+          title="Ocultar barra lateral (Ctrl+\)"
+          aria-expanded={!plegada}
+          aria-controls="barra-lateral"
+          aria-keyshortcuts="Control+Backslash Meta+Backslash"
+          onClick={alternar}
+          className={`ml-auto ${btnBarra}`}
+        >
+          {iconoBarra}
+        </button>
       </div>
 
       <Link
@@ -263,7 +348,7 @@ export function Sidebar() {
                       }}
                     />
                   ) : (
-                    <span className="min-w-0 flex-1 truncate font-medium" onDoubleClick={() => setEditingSubject(s.id)}>
+                    <span className="min-w-0 flex-1 truncate font-medium" title={s.name} onDoubleClick={() => setEditingSubject(s.id)}>
                       {s.name}
                     </span>
                   )}
@@ -293,6 +378,7 @@ export function Sidebar() {
         <SignOutButton />
       </div>
     </nav>
+    </>
   );
 }
 
@@ -346,6 +432,7 @@ function PageList(props: {
                 href={`/app/p/${page.id}`}
                 aria-current={active ? "page" : undefined}
                 className="min-w-0 flex-1 truncate"
+                title={page.title || undefined}
                 onKeyDown={(e) => {
                   // Alternativa de teclado al arrastre: Alt+↑ / Alt+↓ cambia el orden entre hermanas.
                   if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;

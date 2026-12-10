@@ -163,9 +163,9 @@ export function Reader({ id }: { id: Id }) {
 
   const btn = "rounded-control border border-line px-2 py-1 text-sm text-ink-2 hover:bg-app focus-visible:outline-2 focus-visible:outline-accent";
   return (
-    <section aria-label={`Lector: ${doc.title}`} className="flex h-[calc(100dvh-3rem)] min-h-0 flex-col">
+    <section aria-label={`Lector: ${doc.title}`} className="flex min-h-0 flex-1 flex-col">
       <header className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
-        <h1 className="mr-auto truncate font-semibold">{doc.title}</h1>
+        <h1 className="mr-auto min-w-0 font-semibold break-words">{doc.title}</h1>
         {pages > 0 && (
           <span className="font-mono text-xs text-muted" aria-live="polite">
             Página {page} / {pages}
