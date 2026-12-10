@@ -19,6 +19,27 @@ type Changes = Omit<UpdatePage, "base_version">;
 
 const SAVE_DELAY_MS = 1000;
 
+/** El título crece con su texto. Con `field-sizing: content` lo hace el CSS; esto cubre a los navegadores sin él. */
+function crecer(el: HTMLTextAreaElement) {
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight}px`;
+}
+
+/** Ref del título: lo mide al montar y otra vez cada vez que cambia su ancho (ventana, barra lateral). */
+function medirTitulo(el: HTMLTextAreaElement | null) {
+  if (!el) return;
+  crecer(el);
+  if (typeof ResizeObserver === "undefined") return;
+  let ancho = el.clientWidth;
+  const ro = new ResizeObserver(() => {
+    if (el.clientWidth === ancho) return; // el cambio de alto que hace crecer() no vuelve a medir
+    ancho = el.clientWidth;
+    crecer(el);
+  });
+  ro.observe(el);
+  return () => ro.disconnect();
+}
+
 export function PageView({ id }: { id: string }) {
   const [page, setPage] = useState<Page | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -190,14 +211,23 @@ export function PageView({ id }: { id: string }) {
             <label className="sr-only" htmlFor="titulo">
               Título
             </label>
-            <input
+            {/* Textarea y no input: un título largo se ve entero, en varias líneas. Sigue siendo una sola línea de texto. */}
+            <textarea
               id="titulo"
               key={`title-${editorKey}`}
+              ref={medirTitulo}
+              rows={1}
               defaultValue={page.title}
               placeholder="Sin título"
               maxLength={300}
-              onChange={(e) => change({ title: e.currentTarget.value })}
-              className="w-full bg-transparent text-[40px] leading-tight font-semibold tracking-[-0.025em] placeholder:text-muted focus:outline-none"
+              onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+              onChange={(e) => {
+                const el = e.currentTarget;
+                if (/[\r\n]/.test(el.value)) el.value = el.value.replace(/\s*[\r\n]+\s*/g, " "); // saltos pegados
+                crecer(el);
+                change({ title: el.value });
+              }}
+              className="field-sizing-content w-full resize-none overflow-hidden bg-transparent text-[40px] leading-tight font-semibold tracking-[-0.025em] placeholder:text-muted focus:outline-none"
             />
             <Editor key={editorKey} pageId={page.id} initialContent={page.content} broken={broken} onChange={(content: PageContent) => change({ content })}
               onCommand={(c: AiCommand) => setCmd({ ...c, key: v7() })}

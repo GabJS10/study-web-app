@@ -94,14 +94,17 @@ flowchart LR
    - el botón «Ocultar barra lateral» va en la cabecera, con `aria-expanded` y `aria-controls`. Plegada, queda un riel estrecho con el botón «Mostrar barra lateral»;
    - Ctrl/⌘+\ va en el mismo `useEffect` que Ctrl+K, con el mismo filtro de campos editables;
    - el estado se guarda en `localStorage` (`estudio:barra:plegada`), con el patrón de `agenda.tsx` (`readView` y `chooseView`);
-   - sin nada guardado, empieza plegada en pantallas de menos de 768 px. Eso reemplaza al `flex-wrap`.
+   - en pantallas de menos de 768 px la barra va **encima** del contenido (no lo comprime), empieza plegada y se pliega al navegar. Eso reemplaza al `flex-wrap`;
+   - el panel del pomodoro pasa a `fixed`, para que el scroll de `<main>` no lo recorte.
 3. **Títulos largos** (problema 8):
    - en `web/app/app/p/[id]/page-view.tsx`, el `<input id="titulo">` pasa a ser un `<textarea rows={1}>` con `resize-none`, que crece con el texto (`style.height = scrollHeight` al montar y en cada cambio);
    - Enter no inserta un salto de línea, y los saltos pegados se cambian por espacios;
-   - el `<h1>` del lector cambia `truncate` por `break-words`;
+   - el `<h1>` del lector cambia `truncate` por `break-words`, y el cuerpo del lector tiene un alto mínimo para que un título largo no lo deje en cero;
+   - el título se vuelve a medir cuando cambia su ancho (`ResizeObserver`);
    - la barra lateral sigue truncando, pero con `title` para ver el título completo.
 4. **Páginas de error** (problema 9, como red de seguridad):
-   - `web/app/app/error.tsx` (cliente, con Reintentar y un enlace a Hoy) y `web/app/app/not-found.tsx`;
+   - `web/app/app/error.tsx` (cliente, con Reintentar y un enlace a Hoy) y `web/app/not-found.tsx` en la raíz, porque en Next 16 solo el `not-found` de la raíz atiende las direcciones que no existen;
+   - `web/app/error.tsx` en la raíz reexporta la misma página: un `error.tsx` no cubre el layout de su segmento, y así también se atrapan los fallos del layout de `/app` (la sesión);
    - antes de escribirlas, leer en `web/node_modules/next/dist/docs/` la firma de `error.tsx` en Next 16.
 
 ## Bloque B: lector PDF (PR 2)

@@ -304,7 +304,7 @@ export function Pomodoro({ userId }: { userId: string }) {
           id="pomodoro-panel"
           role="dialog"
           aria-label="Pomodoro"
-          className="absolute top-10 right-0 z-30 flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-4 rounded-block border border-line bg-sheet p-4 text-sm text-ink shadow-lg"
+          className="fixed top-12 right-4 z-30 flex max-h-[calc(100dvh-4rem)] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-y-auto gap-4 rounded-block border border-line bg-sheet p-4 text-sm text-ink shadow-lg"
         >
           <div className="flex items-baseline justify-between">
             <span className="font-medium">{label}</span>
