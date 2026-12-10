@@ -100,7 +100,7 @@ export function complete(userId: string, id: string) {
       throw bad;
     }
     // Antes de confirmar: si la copia local falla, la transacción se deshace y la subida se puede confirmar de nuevo.
-    await espejar(doc.s3Key);
+    await espejar(doc.s3Key, head.ETag);
     await tx.update(documents).set({ status: "processing" }).where(eq(documents.id, id));
     // Dentro de la transacción: si la cola falla, el documento sigue en «subiendo» y se puede confirmar de nuevo.
     await enviar(PDF_QUEUE, message(doc));

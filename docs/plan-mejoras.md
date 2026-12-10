@@ -144,7 +144,10 @@ Archivos: `web/app/app/d/[id]/pdf-view.tsx`, `reader.tsx` y `menus.tsx`.
    - `web/lib/storage.ts` gana `espejar(key)`: si `S3_LOCAL_MIRROR` existe, hace `GetObject` y escribe el objeto en `<dir>/<key>` (en un archivo temporal que luego se renombra, para no dejar copias a medias). **No se traga los errores:** si falla, lanza `ApiErr(500, "internal_error", …)` (00.2 no tiene un código para esto y no se añade uno solo para desarrollo). Junto a cada archivo guarda su `Content-Type` (`<key>.content-type`), porque las claves de las imágenes no tienen extensión;
    - `complete()` de `web/lib/documents.ts` y `web/lib/images.ts` llama a `espejar` **después de validar lo subido y antes** de cambiar el estado y de encolar. Si el espejo falla, la transacción se deshace y el documento sigue en `uploading`. El navegador puede repetir `complete`: no es una segunda confirmación, porque la primera nunca se hizo. La regla de 409 para un documento ya confirmado no cambia;
    - **recuperación sin confirmar otra vez:** `make espejo` (con `web/scripts/espejo.mts`) baja del bucket todos los objetos que falten en el espejo. Sirve para lo subido antes de activar el espejo, o si se borró algo de `.data/`, siempre que el emulador no se haya reiniciado;
-   - `web/scripts/seed.mts`: con la variable definida, después de crear el bucket sube con `PutObject` todo lo que haya en el directorio (es idempotente);
+   - `web/scripts/seed.mts`: con la variable definida, después de crear el bucket sube con `PutObject` lo que haya en el directorio **y falte en el bucket** (si el emulador siguió en marcha, lo suyo es lo vigente y no se pisa);
+   - `espejar` recibe el `ETag` del `HeadObject` que validó la subida (`IfMatch`): si el objeto cambió, falla en vez de copiar otros bytes. El tipo se escribe antes que el archivo, los dos con temporal y renombrado, y `make espejo` repara una copia a la que le falte cualquiera de los dos;
+   - en Documentos, una subida que quedó en «Subiendo» tiene «Confirmar subida», que repite `complete` con el mismo id;
+   - el worker no arranca si la cola manda a la DLQ antes de `MAX_INTENTOS` recepciones (pide `make seed`);
    - `web/.data/` va a `.gitignore`;
    - shortcut: los borrados no se quitan del espejo; si algún día molesta, se limpia con un script;
    - los PDF que ya se perdieron no se recuperan: hay que volver a subirlos.

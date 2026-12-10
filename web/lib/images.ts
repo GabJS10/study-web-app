@@ -60,7 +60,7 @@ export function complete(userId: string, id: string): Promise<ImageComplete> {
       await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: img.s3Key }));
       throw bad;
     }
-    await espejar(img.s3Key); // antes de confirmar, como en documents.complete
+    await espejar(img.s3Key, head.ETag); // antes de confirmar, como en documents.complete
     await tx.update(images).set({ uploaded: true }).where(eq(images.id, id));
     return { id, src: `/api/v1/images/${id}` };
   });

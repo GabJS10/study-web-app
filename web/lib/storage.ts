@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { access, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -38,20 +38,34 @@ export function rutaEspejo(dir: string, key: string) {
 }
 export const TIPO = ".content-type"; // al lado de cada archivo: su Content-Type, para restaurarlo igual
 
+/** Escribe en un temporal y lo renombra: nunca queda un archivo a medias con el nombre bueno, ni el temporal. */
+async function escribir(dest: string, data: Uint8Array | string) {
+  const tmp = `${dest}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(tmp, data);
+    await rename(tmp, dest);
+  } finally {
+    await rm(tmp, { force: true }).catch(() => {}); // tras el rename ya no existe; si la limpieza falla, vale el error original
+  }
+}
+
+/** Una copia está completa si están el archivo y su tipo (el tipo se escribe antes: sin archivo, se repara). */
+export const copiaCompleta = (dest: string) => Promise.all([access(dest), access(dest + TIPO)]).then(() => true, () => false);
+
 /** Solo en desarrollo (S3_LOCAL_MIRROR, lo define el Makefile): copia el objeto al espejo local, porque el AWS
- * Emulator guarda S3 solo en memoria. Si falla lanza: quien confirma la subida no la da por buena sin la copia. */
-export async function espejar(key: string) {
+ * Emulator guarda S3 solo en memoria. Si falla lanza: quien confirma la subida no la da por buena sin la copia.
+ * `etag`: la versión que se comprobó (HeadObject); si el objeto cambió desde entonces, falla en vez de copiar otro. */
+export async function espejar(key: string, etag?: string) {
   const dir = process.env.S3_LOCAL_MIRROR;
   if (!dir) return;
   try {
-    const obj = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
+    // La ruta y la carpeta primero: si fallan, no se descarga nada.
     const dest = rutaEspejo(dir, key);
     await mkdir(path.dirname(dest), { recursive: true });
-    // Primero a un temporal y luego se renombra: nunca queda una copia a medias con el nombre bueno.
-    const tmp = `${dest}.${randomUUID()}.tmp`;
-    await writeFile(tmp, await obj.Body!.transformToByteArray());
-    await rename(tmp, dest);
-    await writeFile(dest + TIPO, obj.ContentType ?? "application/octet-stream");
+    const obj = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: key, IfMatch: etag }));
+    const bytes = await obj.Body!.transformToByteArray(); // consume el cuerpo entero: no queda un flujo abierto
+    await escribir(dest + TIPO, obj.ContentType ?? "application/octet-stream");
+    await escribir(dest, bytes);
   } catch (e) {
     console.error(`espejo local de S3: no se pudo copiar ${key}`, e);
     throw new ApiErr(500, "internal_error", "No se pudo guardar la copia local del archivo. Vuelve a intentarlo.");

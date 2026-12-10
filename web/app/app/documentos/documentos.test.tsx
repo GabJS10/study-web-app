@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
     listSubjects: vi.fn(),
     listDocuments: vi.fn(),
     retryDocument: vi.fn(async () => ({ status: "processing" })),
+    completeDocument: vi.fn(async () => ({ status: "processing" })),
     deleteDocument: vi.fn(async () => undefined),
   },
 }));
@@ -61,5 +62,12 @@ describe("documentos", () => {
     expect(await screen.findByText(/PDF escaneado/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     await vi.waitFor(() => expect(h.api.retryDocument).toHaveBeenCalledWith("d1"));
+  });
+
+  it("una subida que quedó en «Subiendo» se confirma desde su fila con el mismo id", async () => {
+    h.api.listDocuments.mockResolvedValue({ items: [doc({ status: "uploading" })] });
+    render(<Documentos />);
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar subida" }));
+    await vi.waitFor(() => expect(h.api.completeDocument).toHaveBeenCalledWith("d1"));
   });
 });

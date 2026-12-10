@@ -2,7 +2,7 @@
 // Idempotente: el emulador se vacía al reiniciarse.
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { CreateBucketCommand, PutBucketCorsCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { CreateBucketCommand, HeadObjectCommand, PutBucketCorsCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { CreateQueueCommand, GetQueueAttributesCommand, SetQueueAttributesCommand } from "@aws-sdk/client-sqs";
 import { BUCKET, s3, TIPO } from "../lib/storage";
 import { PDF_QUEUE, sqs } from "../lib/queue";
@@ -33,7 +33,8 @@ await sqs.send(
   }),
 );
 
-// El emulador perdió todo al reiniciarse: lo del espejo vuelve al bucket.
+// El emulador perdió todo al reiniciarse: lo del espejo vuelve al bucket. Solo lo que falta: si el emulador siguió en
+// marcha, lo que tiene es lo vigente y no se pisa con la copia.
 let restaurados = 0;
 const dir = process.env.S3_LOCAL_MIRROR;
 if (dir) {
@@ -46,6 +47,14 @@ if (dir) {
     const file = path.join(f.parentPath, f.name);
     const tipo = await readFile(file + TIPO, "utf8").catch(() => undefined);
     const Key = path.relative(dir, file).split(path.sep).join("/");
+    const esta = await s3.send(new HeadObjectCommand({ Bucket: BUCKET, Key })).then(
+      () => true,
+      (e: { $metadata?: { httpStatusCode?: number } }) => {
+        if (e.$metadata?.httpStatusCode === 404) return false;
+        throw e;
+      },
+    );
+    if (esta) continue;
     await s3.send(new PutObjectCommand({ Bucket: BUCKET, Key, Body: await readFile(file), ContentType: tipo }));
     restaurados++;
   }

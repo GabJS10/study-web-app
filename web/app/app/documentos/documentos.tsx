@@ -153,6 +153,13 @@ export function Documentos() {
                   Abrir
                 </a>
               )}
+              {/* Si la confirmación falló después de subir (red, cola o copia local), se confirma desde aquí con el mismo
+                  id, sin elegir el PDF otra vez. Si el archivo no llegó, la API lo dice (409). */}
+              {d.status === "uploading" && !uploading && (
+                <button onClick={() => act(() => api.completeDocument(d.id))} className="rounded-control border border-line px-2 py-1 text-ink-2">
+                  Confirmar subida
+                </button>
+              )}
               {d.status === "error" && (
                 <button onClick={() => act(() => api.retryDocument(d.id))} className="rounded-control border border-line px-2 py-1 text-ink-2">
                   Reintentar

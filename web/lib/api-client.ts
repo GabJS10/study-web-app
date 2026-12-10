@@ -140,6 +140,7 @@ export const api = {
   listDocuments: (subjectId: Id) => call<List<Document>>(`/subjects/${subjectId}/documents`),
   getDocument: (id: Id) => call<Document>(`/documents/${id}`),
   retryDocument: (id: Id) => call<{ status: "processing" }>(`/documents/${id}/retry`, "POST"),
+  completeDocument: (id: Id) => call<{ status: "processing" }>(`/documents/${id}/complete`, "POST"),
   deleteDocument: (id: Id) => call<void>(`/documents/${id}`, "DELETE"),
 
   listHighlights: (documentId: Id) => call<List<Highlight>>(`/documents/${documentId}/highlights`),

@@ -56,3 +56,26 @@ def test_un_transitorio_vuelve_a_la_cola_con_la_espera_de_su_recepcion():
 
     assert procesar(Sqs(), "q", manejar) == 0
     assert visibilidad == [300, 120]  # la de procesar y luego la del segundo intento
+
+
+@pytest.mark.parametrize("politica", [None, json.dumps({"maxReceiveCount": "3"})])
+def test_no_arranca_si_la_dlq_corta_antes_que_los_intentos(politica):
+    from worker import revisar_politica
+
+    class Sqs:
+        def get_queue_attributes(self, **kw):
+            return {"Attributes": {"RedrivePolicy": politica} if politica else {}}
+
+    with pytest.raises(SystemExit, match="make seed"):
+        revisar_politica(Sqs(), "q")
+
+
+def test_arranca_con_la_politica_de_seed():
+    from worker import revisar_politica
+    from worker.proceso import MAX_INTENTOS
+
+    class Sqs:
+        def get_queue_attributes(self, **kw):
+            return {"Attributes": {"RedrivePolicy": json.dumps({"maxReceiveCount": str(MAX_INTENTOS)})}}
+
+    revisar_politica(Sqs(), "q")
