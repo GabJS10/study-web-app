@@ -13,12 +13,29 @@ import { AiPreview } from "../../ai-preview";
 import { askAbout } from "../../assistant";
 import { notifyPageOpen } from "../../pomodoro";
 import { References } from "../../references";
-import type { Jump } from "./pdf-view";
+import Link from "next/link";
+import type { Jump, Theme } from "./pdf-view";
 import { LinkPanel, type LinkSource, NotePanel } from "./side";
 
 const PdfView = dynamic(() => import("./pdf-view"), { ssr: false, loading: () => <p className="p-6 text-muted">Cargando PDF…</p> });
 
 const ZOOM_STEP = 1.25;
+const THEME_KEY = "estudio:lector:tema";
+const THEMES: [Theme, string][] = [
+  ["light", "Claro"],
+  ["sepia", "Sepia"],
+  ["dark", "Oscuro"],
+];
+const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+
+function readTheme(): Theme {
+  try {
+    const v = JSON.parse(localStorage.getItem(THEME_KEY) ?? "null");
+    return THEMES.some(([k]) => k === v) ? v : "light";
+  } catch {
+    return "light";
+  }
+}
 
 export function Reader({ id }: { id: Id }) {
   const search = useSearchParams();
@@ -29,6 +46,8 @@ export function Reader({ id }: { id: Id }) {
   const [pages, setPages] = useState(0);
   const [page, setPage] = useState(1);
   const [scale, setScale] = useState("page-width");
+  const [theme, setTheme] = useState<Theme>("light");
+  const [pageDraft, setPageDraft] = useState<string | null>(null); // lo escrito en «Página», hasta Enter
   const [panel, setPanel] = useState(true);
   const [tab, setTab] = useState<"highlights" | "refs">("highlights");
   // null mientras cargan: hasta entonces no se crean ni editan notas (la carga pisaría esos cambios).
@@ -82,6 +101,32 @@ export function Reader({ id }: { id: Id }) {
     const q = new URLSearchParams(searchKey);
     setJump((j) => ({ page: Number(q.get("page")) || undefined, highlightId: q.get("h") ?? undefined, n: j.n + 1 }));
   }, [searchKey]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage solo existe en el cliente
+    setTheme(readTheme());
+  }, []);
+  const chooseTheme = (t: Theme) => {
+    setTheme(t);
+    try {
+      localStorage.setItem(THEME_KEY, JSON.stringify(t));
+    } catch {
+      // Sin almacenamiento: solo no se recuerda.
+    }
+  };
+
+  // ← y → cambian de página, salvo escribiendo en un campo o con un menú del visor abierto (tiene el foco).
+  useEffect(() => {
+    if (!pages) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if ((e.target as Element | null)?.closest?.(`${EDITABLE}, [role=toolbar]`)) return;
+      e.preventDefault();
+      setJump((x) => ({ page: Math.min(pages, Math.max(1, page + (e.key === "ArrowRight" ? 1 : -1))), n: x.n + 1 }));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [page, pages]);
 
   // El asistente (y el pomodoro) toman como alcance la materia del PDF abierto.
   const subjectId = doc?.subject_id;
@@ -145,13 +190,20 @@ export function Reader({ id }: { id: Id }) {
     });
   const zoom = (f: number) => setScale((s) => String(Math.min(4, Math.max(0.5, (Number(s) || 1) * f))));
   const go = (j: Omit<Jump, "n">) => setJump((x) => ({ ...j, n: x.n + 1 }));
+  const goPage = (n: number) => go({ page: Math.min(pages, Math.max(1, Math.round(n) || 1)) });
 
-  // Si el lector no puede cargar, el PDF todavía se puede abrir en el visor del navegador.
+  // Si pdf.js no puede abrirlo, el PDF todavía se puede probar en el visor del navegador, o volver a subirlo.
   const fallback = (
-    <a href={`/api/v1/documents/${id}/file`} target="_blank" rel="noreferrer" className="text-accent-ink underline">
-      Abrir el PDF en el navegador
-    </a>
+    <>
+      <a href={`/api/v1/documents/${id}/file`} target="_blank" rel="noreferrer" className="text-accent-ink underline">
+        Abrir el PDF en el navegador
+      </a>
+      <Link href="/app/documentos" className="text-accent-ink underline">
+        Ir a Documentos
+      </Link>
+    </>
   );
+  // Sin el documento: si fue la red, el archivo quizá se abre igual en el navegador; si no existe, a Documentos.
   if (error && !doc)
     return (
       <div className="flex flex-col gap-2 p-6">
@@ -167,9 +219,34 @@ export function Reader({ id }: { id: Id }) {
       <header className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
         <h1 className="mr-auto min-w-0 font-semibold break-words">{doc.title}</h1>
         {pages > 0 && (
-          <span className="font-mono text-xs text-muted" aria-live="polite">
-            Página {page} / {pages}
-          </span>
+          <div className="flex items-center gap-1">
+            <button type="button" className={btn} aria-label="Página anterior" aria-keyshortcuts="ArrowLeft" disabled={page <= 1} onClick={() => goPage(page - 1)}>
+              ‹
+            </button>
+            <label className="flex items-center gap-1 font-mono text-xs text-muted">
+              Página
+              <input
+                type="number"
+                min={1}
+                max={pages}
+                value={pageDraft ?? page}
+                onChange={(e) => setPageDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && pageDraft !== null && pageDraft.trim()) {
+                    goPage(Number(pageDraft));
+                    setPageDraft(null);
+                  } else if (e.key === "Escape") setPageDraft(null);
+                }}
+                onBlur={() => setPageDraft(null)}
+                className="w-14 rounded-control border border-line bg-sheet px-1 py-0.5 text-right text-ink"
+              />
+              <span aria-hidden>/ {pages}</span>
+              <span className="sr-only">de {pages}</span>
+            </label>
+            <button type="button" className={btn} aria-label="Página siguiente" aria-keyshortcuts="ArrowRight" disabled={page >= pages} onClick={() => goPage(page + 1)}>
+              ›
+            </button>
+          </div>
         )}
         <button type="button" className={btn} aria-label="Alejar" onClick={() => zoom(1 / ZOOM_STEP)}>
           −
@@ -180,6 +257,16 @@ export function Reader({ id }: { id: Id }) {
         <button type="button" className={btn} onClick={() => setScale("page-width")}>
           Ajustar al ancho
         </button>
+        <label className="flex items-center gap-1 text-sm text-ink-2">
+          <span className="sr-only">Tema del lector</span>
+          <select value={theme} onChange={(e) => chooseTheme(e.target.value as Theme)} className="rounded-control border border-line bg-sheet px-1 py-1 text-sm">
+            {THEMES.map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
         <button type="button" className={btn} aria-expanded={panel} aria-controls="lector-panel" onClick={() => setPanel((x) => !x)}>
           Subrayados
         </button>
@@ -198,6 +285,7 @@ export function Reader({ id }: { id: Id }) {
               highlights={highlights}
               labels={labels}
               scale={scale}
+              theme={theme}
               jump={jump}
               onReady={setPages}
               onPage={setPage}
