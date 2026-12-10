@@ -88,7 +88,7 @@ def test_el_detalle_no_trae_caracteres_de_control(monkeypatch):
     assert "\n" not in msg and "\x1b" not in msg and len(msg) < 250
 
 
-def test_pide_primero_deepinfra_y_parasail_de_respaldo(monkeypatch):
+def test_pide_solo_deepinfra(monkeypatch):
     enviados = []
 
     def pedir(req):
@@ -98,4 +98,4 @@ def test_pide_primero_deepinfra_y_parasail_de_respaldo(monkeypatch):
     monkeypatch.setattr(embed, "_pedir", pedir)
     monkeypatch.setenv("OPENROUTER_API_KEY", "k")
     embed.openrouter(["hola"])
-    assert enviados[0]["provider"] == {"order": ["deepinfra", "parasail"]}
+    assert enviados[0]["provider"] == {"only": ["deepinfra"]}

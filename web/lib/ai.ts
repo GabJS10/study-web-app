@@ -91,8 +91,8 @@ async function embed({ task, userId, input }: EmbedArgs): Promise<EmbedResult> {
   const t0 = performance.now();
   let res: Response;
   try {
-    // Mismo orden de proveedores que el worker (worker/src/worker/embed.py): DeepInfra primero, Parasail de respaldo.
-    const provider = { order: ["deepinfra", "parasail"] };
+    // Mismo proveedor que el worker (worker/src/worker/embed.py): solo DeepInfra.
+    const provider = { only: ["deepinfra"] };
     res = await fetch(`${BASE}/embeddings`, { method: "POST", headers: headers(), body: JSON.stringify({ model: MODELS.embed, input, provider }) });
   } catch (e) {
     await logCall({ userId, task, model: MODELS.embed, latencyMs: performance.now() - t0, status: "error", error: String(e) });
