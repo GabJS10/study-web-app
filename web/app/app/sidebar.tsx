@@ -53,6 +53,11 @@ export function Sidebar() {
     if (porUsuario.current) (plegada ? mostrar : ocultar).current?.focus();
     porUsuario.current = false;
   }, [plegada]);
+  // En pantallas estrechas la barra va encima del contenido: al navegar se pliega para dejar ver la página elegida.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reacciona a la navegación
+    if (window.matchMedia?.("(max-width: 767px)").matches) setPlegada(true);
+  }, [pathname]);
   const alternar = useCallback(() => {
     porUsuario.current = true;
     setPlegada((p) => !p);
@@ -194,7 +199,7 @@ export function Sidebar() {
           </button>
         </div>
       )}
-    <nav id="barra-lateral" hidden={!!plegada} aria-label="Materias y páginas" className="box-border flex w-64 shrink-0 flex-col gap-3.5 overflow-y-auto px-2.5 py-3.5">
+    <nav id="barra-lateral" hidden={!!plegada} aria-label="Materias y páginas" className="box-border flex w-64 shrink-0 flex-col gap-3.5 overflow-y-auto bg-app px-2.5 py-3.5 max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:border-r max-md:border-line max-md:shadow-lg">
       <div className="flex items-center gap-2.5 px-1.5">
         <div className="flex size-7 items-center justify-center rounded-control bg-ink font-semibold text-app">E</div>
         <Link href="/app" className="text-[15px] font-semibold">

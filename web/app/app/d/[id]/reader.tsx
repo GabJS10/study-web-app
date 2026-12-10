@@ -189,7 +189,8 @@ export function Reader({ id }: { id: Id }) {
           {error}
         </p>
       )}
-      <div className="flex min-h-0 flex-1">
+      {/* min-h-80: un título largo en una ventana baja no deja el visor en cero; si no cabe, scrollea el contenido. */}
+      <div className="flex min-h-80 flex-1">
         <div className="relative min-w-0 flex-1 bg-app">
           {doc.status === "ready" ? (
             <PdfView

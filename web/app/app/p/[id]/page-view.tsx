@@ -19,12 +19,25 @@ type Changes = Omit<UpdatePage, "base_version">;
 
 const SAVE_DELAY_MS = 1000;
 
-/** El título crece con su texto. Con `field-sizing: content` lo hace el CSS; esto cubre a los navegadores sin él.
- * shortcut: al cambiar el ancho de la ventana no se recalcula hasta el siguiente cambio; si molesta, un ResizeObserver. */
-function crecer(el: HTMLTextAreaElement | null) {
-  if (!el) return;
+/** El título crece con su texto. Con `field-sizing: content` lo hace el CSS; esto cubre a los navegadores sin él. */
+function crecer(el: HTMLTextAreaElement) {
   el.style.height = "auto";
   el.style.height = `${el.scrollHeight}px`;
+}
+
+/** Ref del título: lo mide al montar y otra vez cada vez que cambia su ancho (ventana, barra lateral). */
+function medirTitulo(el: HTMLTextAreaElement | null) {
+  if (!el) return;
+  crecer(el);
+  if (typeof ResizeObserver === "undefined") return;
+  let ancho = el.clientWidth;
+  const ro = new ResizeObserver(() => {
+    if (el.clientWidth === ancho) return; // el cambio de alto que hace crecer() no vuelve a medir
+    ancho = el.clientWidth;
+    crecer(el);
+  });
+  ro.observe(el);
+  return () => ro.disconnect();
 }
 
 export function PageView({ id }: { id: string }) {
@@ -202,7 +215,7 @@ export function PageView({ id }: { id: string }) {
             <textarea
               id="titulo"
               key={`title-${editorKey}`}
-              ref={crecer}
+              ref={medirTitulo}
               rows={1}
               defaultValue={page.title}
               placeholder="Sin título"

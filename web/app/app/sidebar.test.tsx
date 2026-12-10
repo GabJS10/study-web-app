@@ -55,6 +55,18 @@ describe("barra lateral plegable", () => {
     expect(nav().hidden).toBe(true);
   });
 
+  it("en pantallas estrechas empieza plegada aunque se haya guardado desplegada (va encima del contenido)", async () => {
+    localStorage.setItem(KEY, "false");
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(max-width: 767px)" }));
+    try {
+      render(<Sidebar />);
+      expect(await screen.findByRole("button", { name: "Mostrar barra lateral" })).toBeTruthy();
+      expect(nav().hidden).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("abre como quedó la última vez", async () => {
     localStorage.setItem(KEY, "true");
     render(<Sidebar />);
