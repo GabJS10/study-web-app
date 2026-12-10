@@ -39,7 +39,7 @@ Este plan los agrupa en tres bloques, con un PR cada uno:
    - el estado se recuerda al recargar;
    - el navegador nunca hace scroll más allá del contenido.
 2. Un título de página largo se ve entero, en varias líneas.
-3. Un documento inexistente, o cuyo archivo se perdió, muestra un aviso en el lector. Cualquier otro fallo muestra una página de error de la app, nunca la pantalla de error de Next.
+3. Un documento inexistente, o cuyo archivo se perdió, muestra un aviso dentro del lector. Una ruta que no existe muestra la página «no encontrada» de la app, y cualquier otro fallo, su página de error. Nunca sale la pantalla de error de Next.
 4. En el lector:
    - botones de página anterior y siguiente;
    - ← y → cambian de página;
@@ -77,7 +77,7 @@ flowchart LR
 2. El lector pide el archivo del documento.
 3. La API responde con la URL firmada. Si el objeto no está, el lector muestra el aviso «el archivo se perdió» (con `suspense={false}`, sin lanzar).
 4. Al subir un PDF o una imagen, el navegador hace el PUT firmado y luego `complete`.
-5. En desarrollo, `complete` copia el objeto a `web/.data/s3/<key>`. Si la copia falla, solo se registra.
+5. En desarrollo, `complete` copia el objeto a `web/.data/s3/<key>` antes de confirmar. Si la copia falla, `complete` responde 503, la subida sigue en «subiendo» y el navegador puede volver a confirmarla.
 6. `make dev` corre el seed: crea el bucket y sube todo lo que haya en el espejo.
 7. La API deja el mensaje del PDF en SQS, como hasta ahora.
 8. El worker pide los vectores a OpenRouter, por lotes.
@@ -139,10 +139,12 @@ Archivos: `web/app/app/d/[id]/pdf-view.tsx`, `reader.tsx` y `menus.tsx`.
 ## Bloque C: entorno local y worker (PR 3)
 
 1. **Espejo local de S3** (problema 2):
-   - `web/lib/storage.ts` gana `espejar(key)`. Si existe `S3_LOCAL_MIRROR` (en `.env.example`, comentada y solo para desarrollo), hace `GetObject` y escribe el objeto en `<dir>/<key>`. Captura sus errores y solo los registra;
-   - se llama al final de `complete()` en `web/lib/documents.ts` y `web/lib/images.ts`;
+   - **activación:** el `Makefile` define `export S3_LOCAL_MIRROR ?= $(CURDIR)/web/.data/s3` después de `include .env`. Así `make dev`, `make seed` y `make worker` lo tienen sin tocar `.env`, y se puede cambiar o vaciar desde ahí. En producción no hay `Makefile` y la variable no existe, de modo que el espejo queda apagado. También se documenta en `.env.example`;
+   - `web/lib/storage.ts` gana `espejar(key)`: si `S3_LOCAL_MIRROR` existe, hace `GetObject` y escribe el objeto en `<dir>/<key>` (en un archivo temporal que luego se renombra, para no dejar copias a medias). **No se traga los errores:** si falla, lanza `ApiErr(503, "unavailable", …)`;
+   - `complete()` de `web/lib/documents.ts` y `web/lib/images.ts` llama a `espejar` **después de validar lo subido y antes** de cambiar el estado y de encolar. Si el espejo falla, la transacción se deshace y el documento sigue en `uploading`. El navegador puede repetir `complete`: no es una segunda confirmación, porque la primera nunca se hizo. La regla de 409 para un documento ya confirmado no cambia;
+   - **recuperación sin confirmar otra vez:** `make espejo` (con `web/scripts/espejo.mts`) baja del bucket todos los objetos que falten en el espejo. Sirve para lo subido antes de activar el espejo, o si se borró algo de `.data/`, siempre que el emulador no se haya reiniciado;
    - `web/scripts/seed.mts`: con la variable definida, después de crear el bucket sube con `PutObject` todo lo que haya en el directorio (es idempotente);
-   - `.data/` va a `.gitignore`;
+   - `web/.data/` va a `.gitignore`;
    - shortcut: los borrados no se quitan del espejo; si algún día molesta, se limpia con un script;
    - los PDF que ya se perdieron no se recuperan: hay que volver a subirlos.
 2. **429 de OpenRouter** (problema 10):
@@ -160,12 +162,16 @@ Archivos: `web/app/app/d/[id]/pdf-view.tsx`, `reader.tsx` y `menus.tsx`.
     - el navegador no hace scroll más allá del lector;
     - la barra se pliega con el botón y con Ctrl+\, y sigue plegada al recargar;
     - un título de 200 caracteres se ve entero;
-    - `/app/d/<uuid inexistente>` y una ruta inválida muestran la página de error de la app.
+    - una ruta inválida (`/app/no-existe`) muestra la página «no encontrada» de la app, y un fallo forzado en una vista muestra la de error con Reintentar;
+    - `/app/d/<uuid inexistente>` muestra el aviso del lector, no una página de error (se comprueba otra vez en el bloque B).
   - **B:**
     - con un PDF de más de 100 páginas: ← y →, los botones, escribir 50 + Enter y arrastrar el scroll rápido. Con «Paint flashing», las páginas ya dibujadas no parpadean;
     - guardar una nota y cerrar con ✕ no hacen parpadear;
     - sepia y oscuro se ven bien, también en un PDF escaneado;
     - una palabra en el borde derecho y en el borde inferior: el menú se ve entero.
   - **C:**
-    - subir un PDF, hacer `make down` y luego `make dev`: el PDF se sigue abriendo;
-    - quitar el archivo del espejo y reiniciar: el lector muestra el aviso.
+    - subir un PDF con `make dev` y comprobar que aparece en `web/.data/s3/<key>`;
+    - hacer `make down` y luego `make dev`: el PDF se sigue abriendo;
+    - con el directorio del espejo sin permisos de escritura, la subida falla con 503 y queda en «subiendo». Al devolver los permisos y confirmar otra vez, se procesa;
+    - borrar un archivo del espejo con el emulador en marcha y correr `make espejo`: el archivo vuelve;
+    - quitar el archivo del espejo y reiniciar el emulador: el lector muestra el aviso.
