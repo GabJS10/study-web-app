@@ -153,6 +153,8 @@ describe("asistente", () => {
     const r = await ask(u, pregunta({ type: "subject", id: s }, "¿Qué pasó en Lepanto?"));
     expect(r).toMatchObject({ found: false, answer: NOT_FOUND, citations: [] });
     expect(chatCalls(calls)).toHaveLength(0);
+    // Los vectores de la pregunta piden primero DeepInfra (Parasail daba 429 «engine overloaded»), como el worker.
+    expect(calls.find((c) => c.url.endsWith("/embeddings"))!.body.provider).toEqual({ order: ["deepinfra", "parasail"] });
   });
 
   it("eventos SSE en orden y citas con documento y página; el texto del PDF va entre delimitadores, no como instrucción", async () => {
