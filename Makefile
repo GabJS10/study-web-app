@@ -1,7 +1,11 @@
 include .env
 export
 
-.PHONY: dev down db-reset db-pull test seed smoke worker evals evals-commands evals-compare
+# Solo en desarrollo: copia local de lo subido a S3, porque el AWS Emulator lo guarda solo en memoria
+# (web/lib/storage.ts espejar; `make seed` lo vuelve a subir). Vacía (S3_LOCAL_MIRROR=) lo apaga.
+S3_LOCAL_MIRROR ?= $(CURDIR)/web/.data/s3
+
+.PHONY: dev down db-reset db-pull test seed espejo smoke worker evals evals-commands evals-compare
 
 # psql dentro del contenedor de Postgres. -e pasa APP_DB_PASSWORD (de .env) a 0002_roles.sql.
 PSQL = docker compose exec -T -e APP_DB_PASSWORD postgres psql -X -q -v ON_ERROR_STOP=1 -U study_owner
@@ -25,7 +29,7 @@ test:
 	PGPASSWORD="$$APP_DB_PASSWORD" docker compose exec -T -e PGPASSWORD postgres \
 	  psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U study_app -d $(TEST_DB) < web/db/test/schema.sql
 	@echo "vitest (como study_app sobre $(TEST_DB))"
-	@cd web && $(AWS) APP_DATABASE_URL=$(TEST_APP_URL) pnpm exec vitest run
+	@cd web && $(AWS) APP_DATABASE_URL=$(TEST_APP_URL) S3_LOCAL_MIRROR= pnpm exec vitest run
 	@echo "pytest del worker (sobre $(TEST_DB))"
 	@cd worker && TEST_DB=$(TEST_DB) uv run -q pytest -q
 
@@ -67,6 +71,10 @@ down:
 
 seed:
 	cd web && $(AWS) pnpm exec tsx scripts/seed.mts
+
+# Baja al espejo local lo que esté en el bucket y falte en él (con el emulador en marcha).
+espejo:
+	cd web && $(AWS) pnpm exec tsx scripts/espejo.mts
 
 smoke:
 	cd web && $(AWS) pnpm exec tsx scripts/smoke.mts

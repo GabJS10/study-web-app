@@ -47,6 +47,17 @@ def openrouter(textos: list[str]) -> tuple[list[list[float]], dict]:
     return vectores, uso
 
 
+def _detalle(e: urllib.error.HTTPError) -> str:
+    """Hasta 200 bytes del cuerpo (dicen si el límite es de la cuenta o del proveedor de bge-m3), sin caracteres de
+    control. Leerlo es opcional: si falla, el error sigue siendo transitorio, solo sin detalle."""
+    try:
+        texto = e.read(200).decode(errors="replace")
+    except Exception:
+        return ""
+    texto = "".join(c if c.isprintable() else " " for c in texto).strip()
+    return f": {texto}" if texto else ""
+
+
 def _pedir(req: urllib.request.Request, dormir=time.sleep) -> dict:
     """POST con reintentos ante 429/5xx/red; si se agotan, Transitorio (el mensaje vuelve a la cola)."""
     for intento in range(REINTENTOS):
@@ -56,7 +67,7 @@ def _pedir(req: urllib.request.Request, dormir=time.sleep) -> dict:
         except urllib.error.HTTPError as e:
             if e.code != 429 and e.code < 500:
                 raise RuntimeError(f"OpenRouter respondió {e.code}: {e.read()[:200]!r}") from e
-            error = Transitorio(f"OpenRouter respondió {e.code}")
+            error = Transitorio(f"OpenRouter respondió {e.code}{_detalle(e)}")
             espera = float(e.headers.get("Retry-After") or 2 ** (intento + 1))
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
             error = Transitorio(f"sin conexión con OpenRouter: {e}")

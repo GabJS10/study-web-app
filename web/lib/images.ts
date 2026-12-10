@@ -6,7 +6,7 @@ import { images, pages } from "../db/schema";
 import type { ImageComplete, ImageMime, ImageUpload } from "./api-types";
 import { withUser } from "./db";
 import { ApiErr, check, invalid, notFound } from "./http";
-import { BUCKET, paraNavegador, s3, urlLectura, urlSubida } from "./storage";
+import { BUCKET, espejar, paraNavegador, s3, urlLectura, urlSubida } from "./storage";
 
 const MIMES: readonly ImageMime[] = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -60,6 +60,7 @@ export function complete(userId: string, id: string): Promise<ImageComplete> {
       await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: img.s3Key }));
       throw bad;
     }
+    await espejar(img.s3Key, head.ETag); // antes de confirmar, como en documents.complete
     await tx.update(images).set({ uploaded: true }).where(eq(images.id, id));
     return { id, src: `/api/v1/images/${id}` };
   });

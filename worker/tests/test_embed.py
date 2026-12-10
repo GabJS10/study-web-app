@@ -53,3 +53,36 @@ def test_400_no_se_reintenta(monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", urlopen)
     with pytest.raises(RuntimeError, match="400"):
         embed._pedir(urllib.request.Request("http://x"), dormir=lambda s: pytest.fail("no debía esperar"))
+
+
+def test_el_error_del_429_dice_que_respondio_openrouter(monkeypatch):
+    def urlopen(req, timeout):
+        raise urllib.error.HTTPError("u", 429, "x", {}, io.BytesIO(b'{"error":{"message":"Rate limit exceeded: upstream"}}'))
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    with pytest.raises(embed.Transitorio, match="429: .*Rate limit exceeded: upstream"):
+        embed._pedir(urllib.request.Request("http://x"), dormir=lambda s: None)
+
+
+def test_si_no_se_puede_leer_el_cuerpo_sigue_siendo_transitorio(monkeypatch):
+    class Roto(io.BytesIO):
+        def read(self, *a):
+            raise ConnectionResetError("cortado")
+
+    def urlopen(req, timeout):
+        raise urllib.error.HTTPError("u", 429, "x", {}, Roto())
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    with pytest.raises(embed.Transitorio, match=r"^OpenRouter respondió 429$"):
+        embed._pedir(urllib.request.Request("http://x"), dormir=lambda s: None)
+
+
+def test_el_detalle_no_trae_caracteres_de_control(monkeypatch):
+    def urlopen(req, timeout):
+        raise urllib.error.HTTPError("u", 503, "x", {}, io.BytesIO(b"linea\n\x1b[31mroja" + b"x" * 500))
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    with pytest.raises(embed.Transitorio) as e:
+        embed._pedir(urllib.request.Request("http://x"), dormir=lambda s: None)
+    msg = str(e.value)
+    assert "\n" not in msg and "\x1b" not in msg and len(msg) < 250

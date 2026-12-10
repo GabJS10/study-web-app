@@ -9,7 +9,7 @@ import { lockUser, type Tx, withUser } from "./db";
 import { ApiErr, check, invalid, notFound } from "./http";
 import { breakLinksTo } from "./links";
 import { enviar, PDF_QUEUE } from "./queue";
-import { BUCKET, paraNavegador, s3, urlLectura, urlSubida } from "./storage";
+import { BUCKET, espejar, paraNavegador, s3, urlLectura, urlSubida } from "./storage";
 import { iso } from "./subjects";
 import { assertSubject } from "./tasks";
 
@@ -99,6 +99,8 @@ export function complete(userId: string, id: string) {
       await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: doc.s3Key }));
       throw bad;
     }
+    // Antes de confirmar: si la copia local falla, la transacción se deshace y la subida se puede confirmar de nuevo.
+    await espejar(doc.s3Key, head.ETag);
     await tx.update(documents).set({ status: "processing" }).where(eq(documents.id, id));
     // Dentro de la transacción: si la cola falla, el documento sigue en «subiendo» y se puede confirmar de nuevo.
     await enviar(PDF_QUEUE, message(doc));

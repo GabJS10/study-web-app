@@ -7,7 +7,7 @@ import psycopg
 import pytest
 
 from worker.embed import Transitorio
-from worker.proceso import procesar_documento
+from worker.proceso import MAX_INTENTOS, procesar_documento
 
 from .pdfs import con_texto, en_blanco
 
@@ -106,16 +106,16 @@ def test_documento_que_no_esta_procesando_se_descarta(owner, app):
     assert procesar_documento(app, msg, lambda key: PDF, falso) == "skip"
 
 
-def test_fallo_transitorio_reintenta_y_al_tercero_queda_en_error(owner, app):
+def test_fallo_transitorio_reintenta_y_al_ultimo_queda_en_error(owner, app):
     msg = documento(owner)
 
     def caido(textos):
         raise Transitorio("OpenRouter respondió 503")
 
-    for _ in range(2):
+    for _ in range(MAX_INTENTOS - 1):
         with pytest.raises(Transitorio):
             procesar_documento(app, msg, lambda key: PDF, caido)
         assert estado(owner, msg["document_id"])[0] == "processing"
     assert procesar_documento(app, msg, lambda key: PDF, caido) == "error"
     status, _, error, intentos, *_ = estado(owner, msg["document_id"])
-    assert (status, intentos) == ("error", 3) and "3 intentos" in error
+    assert (status, intentos) == ("error", MAX_INTENTOS) and f"{MAX_INTENTOS} intentos" in error
