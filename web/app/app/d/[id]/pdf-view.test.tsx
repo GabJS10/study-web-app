@@ -1,22 +1,29 @@
 // @vitest-environment jsdom
 // Visor de PDF (fase 5): react-pdf va simulado con 3 páginas; jsdom no mide, así que tamaños y posiciones van fijos.
-import { Activity, useEffect } from "react";
+import { Activity, useEffect, useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Highlight } from "@/lib/api-types";
 import type { PdfViewProps } from "./pdf-view";
 
-const seen = vi.hoisted(() => ({ doc: {} as Record<string, unknown>, pages: [] as Record<string, unknown>[] }));
+const seen = vi.hoisted(() => ({ doc: {} as Record<string, unknown>, pages: [] as Record<string, unknown>[], reload: () => {} }));
 vi.mock("react-pdf", () => ({
   pdfjs: { GlobalWorkerOptions: {} },
   Document: (p: { children: React.ReactNode; onLoadSuccess: (d: unknown) => void; className: string }) => {
     const { children, onLoadSuccess, className } = p;
     seen.doc = p;
+    // Una recarga (como al reaparecer de la caché) vuelve a montar las páginas y avisa otra vez con el mismo total.
+    const [gen, setGen] = useState(0);
+    seen.reload = () => setGen((g) => g + 1);
     useEffect(() => {
       onLoadSuccess({ numPages: 3, getPage: async () => ({ getViewport: () => ({ width: 100, height: 130 }) }) });
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-    return <div className={className}>{children}</div>;
+    }, [gen]);
+    return (
+      <div key={gen} className={className}>
+        {children}
+      </div>
+    );
   },
   Page: (p: { pageNumber: number }) => {
     seen.pages.push(p);
@@ -242,5 +249,40 @@ describe("visor", () => {
     expect(screen.queryByTestId("pagina-1")).not.toBeNull();
     act(() => io["400% 0px"]([e(1, false)]));
     expect(screen.queryByTestId("pagina-1")).toBeNull();
+  });
+
+  it("tras recargar el documento con el mismo número de páginas, observa las páginas nuevas (CodeRabbit, PR #26)", async () => {
+    const observed: Element[] = [];
+    const prev = globalThis.IntersectionObserver;
+    globalThis.IntersectionObserver = class {
+      observe(el: Element) {
+        observed.push(el);
+      }
+      disconnect() {}
+    } as unknown as typeof IntersectionObserver;
+    onTestFinished(() => void (globalThis.IntersectionObserver = prev));
+    render(<PdfView {...props()} />);
+    await waitFor(() => expect(observed).toContain(document.querySelector('[data-page="1"]')));
+    const viejo = document.querySelector('[data-page="1"]');
+    act(() => seen.reload());
+    await waitFor(() => expect(document.querySelector('[data-page="1"]')).not.toBe(viejo));
+    await waitFor(() => expect(observed).toContain(document.querySelector('[data-page="1"]')));
+  });
+
+  it("si el scroll no llega a la página pedida (final del documento, páginas bajas), el contador marca la pedida (CodeRabbit, PR #26)", async () => {
+    const onPage = vi.fn();
+    const { rerender } = render(<PdfView {...props({ onPage })} />);
+    await screen.findByTestId("pagina-1");
+    const visor = document.querySelector<HTMLElement>(".overflow-auto")!;
+    let pos = 0;
+    // El scroll no pasa de 1500: la página 3 (en 3000) nunca llega arriba.
+    Object.defineProperty(visor, "scrollTop", { configurable: true, get: () => pos, set: (v: number) => void (pos = Math.min(v, 1500)) });
+    rerender(<PdfView {...props({ onPage, jump: { page: 3, n: 1 } })} />);
+    await waitFor(() => expect(onPage).toHaveBeenLastCalledWith(3));
+    fireEvent.scroll(visor); // el evento del mismo salto: sigue siendo la 3
+    expect(onPage).toHaveBeenLastCalledWith(3);
+    visor.scrollTop = 0; // el usuario sube: vuelve a contar por la posición
+    fireEvent.scroll(visor);
+    expect(onPage).toHaveBeenLastCalledWith(1);
   });
 });

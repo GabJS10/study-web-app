@@ -70,6 +70,12 @@ export default function PdfView(p: PdfViewProps) {
   const [flash, setFlash] = useState<string | null>(null);
   const [opener, setOpener] = useState<HTMLElement | null>(null); // dónde estaba el foco al abrir el menú: vuelve ahí al cerrarlo
   const applied = useRef(-1); // último salto aplicado: al reaparecer (caché de Next) no se repite
+  // Cada carga del documento vuelve a montar sus páginas (p. ej. al reaparecer de la caché de Next), aunque sean
+  // las mismas: los observadores se registran otra vez sobre los elementos nuevos.
+  const [loads, setLoads] = useState(0);
+  // Página del último salto y el scroll en que quedó: si el scroll no se movió, la página es esa aunque no llegue
+  // arriba (páginas bajas, o el final del documento, donde el scroll no da para más).
+  const pinned = useRef<{ page: number; top: number } | null>(null);
 
   const theme = p.theme ?? "light";
   const width = Math.max(200, (boxWidth - 2 * GAP) * (Number(p.scale) || 1));
@@ -118,7 +124,7 @@ export default function PdfView(p: PdfViewProps) {
       sale.disconnect();
       clearTimeout(t);
     };
-  }, [pages]);
+  }, [pages, loads]);
 
   // Al cambiar el ancho (zoom, ventana) las páginas crecen o se achican: se conserva el mismo punto del documento.
   const frac = useRef(0);
@@ -134,6 +140,7 @@ export default function PdfView(p: PdfViewProps) {
     const el = n ? pageEl(Math.min(Math.max(1, n), pages)) : null;
     if (!el) return;
     box.current.scrollTop = el.offsetTop - GAP + (h ? h.position.boundingRect.y1 * el.offsetHeight - 40 : 0);
+    pinned.current = { page: Number(el.dataset.page), top: box.current.scrollTop };
     onScroll(); // ya, sin esperar al evento de scroll (a veces no llega): guarda la posición y la página del contador
     applied.current = p.jump.n;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- marca el subrayado al que se saltó
@@ -146,6 +153,8 @@ export default function PdfView(p: PdfViewProps) {
     if (!b) return; // puede llegar un scroll con el visor ya desmontado u oculto
     setMenu(null);
     frac.current = b.scrollTop / b.scrollHeight;
+    if (pinned.current && Math.abs(b.scrollTop - pinned.current.top) < 1) return p.onPage(pinned.current.page);
+    pinned.current = null;
     const top = b.scrollTop + b.clientHeight / 3;
     let current = 1;
     b.querySelectorAll<HTMLElement>("[data-page]").forEach((el) => {
@@ -270,6 +279,7 @@ export default function PdfView(p: PdfViewProps) {
           const vp = (await doc.getPage(1)).getViewport({ scale: 1 });
           setRatios(Array(doc.numPages).fill(vp.height / vp.width));
           setPages(doc.numPages);
+          setLoads((n) => n + 1);
           p.onReady(doc.numPages);
         }}
         className="relative flex flex-col items-center-safe"
