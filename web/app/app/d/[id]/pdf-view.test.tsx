@@ -6,20 +6,26 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished,
 import type { Highlight } from "@/lib/api-types";
 import type { PdfViewProps } from "./pdf-view";
 
+const seen = vi.hoisted(() => ({ doc: {} as Record<string, unknown>, pages: [] as Record<string, unknown>[] }));
 vi.mock("react-pdf", () => ({
   pdfjs: { GlobalWorkerOptions: {} },
-  Document: ({ children, onLoadSuccess, className }: { children: React.ReactNode; onLoadSuccess: (d: unknown) => void; className: string }) => {
+  Document: (p: { children: React.ReactNode; onLoadSuccess: (d: unknown) => void; className: string }) => {
+    const { children, onLoadSuccess, className } = p;
+    seen.doc = p;
     useEffect(() => {
       onLoadSuccess({ numPages: 3, getPage: async () => ({ getViewport: () => ({ width: 100, height: 130 }) }) });
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
     return <div className={className}>{children}</div>;
   },
-  Page: () => (
-    <div className="textLayer">
-      <span>Texto de prueba</span>
-    </div>
-  ),
+  Page: (p: { pageNumber: number }) => {
+    seen.pages.push(p);
+    return (
+      <div className="textLayer" data-testid={`pagina-${p.pageNumber}`}>
+        <span>Texto de prueba</span>
+      </div>
+    );
+  },
 }));
 
 const { default: PdfView } = await import("./pdf-view");
@@ -46,8 +52,13 @@ beforeAll(() => {
   def("offsetTop", function () {
     return Number(this.dataset.page ?? 0) * 1000;
   });
-  def("offsetHeight", () => 1000);
-  def("offsetWidth", () => 800);
+  // Páginas de 800 × 1000; el resto (el menú) de 100 × 40.
+  def("offsetHeight", function () {
+    return this.dataset.page ? 1000 : 40;
+  });
+  def("offsetWidth", function () {
+    return this.dataset.page ? 800 : 100;
+  });
   def("offsetLeft", () => 0);
   def("scrollLeft", () => 200);
   def(
@@ -167,5 +178,69 @@ describe("visor", () => {
     expect(screen.queryByRole("toolbar")).toBeNull();
     expect(document.activeElement).toBe(boton);
     focus.mockRestore();
+  });
+
+  it("el menú no se sale del visor: en el borde derecho se corre hacia dentro y abajo del todo se abre encima", async () => {
+    render(<PdfView {...props({ highlights: [] })} />);
+    const texto = await screen.findByText("Texto de prueba");
+    const r = document.createRange();
+    r.selectNodeContents(texto);
+    // Página: left -200, ancho 800, alto 1040. Visor: 600 × 800 con scrollLeft 200. Menú: 100 × 40.
+    Range.prototype.getClientRects = () => [{ left: 500, top: 780, right: 590, bottom: 790 }] as unknown as DOMRectList;
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(r);
+    fireEvent.mouseUp(texto);
+    const menu = (await screen.findByRole("toolbar", { name: "Subrayar la selección" })).parentElement as HTMLElement;
+    expect(menu.style.left).toBe(`${200 + 600 - 100 - 8}px`); // pedía 700: se corre hasta que cabe
+    expect(menu.style.top).toBe(`${780 - 6 - 40}px`); // debajo (796 + 40) no cabe en 800: encima de la selección
+  });
+
+  it("sin Suspense (react-pdf suspendía cada página y el visor entero parpadeaba) y con los colores del tema", async () => {
+    seen.pages.length = 0;
+    render(<PdfView {...props({ theme: "sepia" })} />);
+    await screen.findByTestId("pagina-1");
+    expect(seen.doc.suspense).toBe(false);
+    expect(seen.pages.at(-1)).toMatchObject({ suspense: false, pageColors: { background: "#f4ecd8", foreground: "#5b4636" } });
+    expect(screen.getByRole("region", { name: "Página 1" }).className).toContain("bg-[#f4ecd8]");
+    // Un objeto de colores nuevo en cada render redibujaría todas las páginas: siempre el mismo.
+    const antes = seen.pages.at(-1)!.pageColors;
+    cleanup();
+    render(<PdfView {...props({ theme: "sepia" })} />);
+    await screen.findByTestId("pagina-1");
+    expect(seen.pages.at(-1)!.pageColors).toBe(antes);
+  });
+
+  it("histéresis: entra lo cercano tras una pausa (no lo que pasó volando) y solo se desmonta lo que quedó lejos", async () => {
+    type Cb = (es: Partial<IntersectionObserverEntry>[]) => void;
+    const io: Record<string, Cb> = {};
+    const prev = globalThis.IntersectionObserver;
+    globalThis.IntersectionObserver = class {
+      constructor(cb: Cb, o: IntersectionObserverInit) {
+        io[o.rootMargin!] = cb;
+      }
+      observe() {}
+      disconnect() {}
+    } as unknown as typeof IntersectionObserver;
+    onTestFinished(() => void (globalThis.IntersectionObserver = prev));
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    render(<PdfView {...props()} />);
+    await act(async () => {});
+    const page = (n: number) => document.querySelector(`[data-page="${n}"]`)!;
+    const e = (n: number, isIntersecting: boolean) => ({ target: page(n), isIntersecting });
+    expect(screen.queryByTestId("pagina-1")).not.toBeNull();
+    act(() => {
+      io["150% 0px"]([e(2, true), e(3, true)]);
+      io["150% 0px"]([e(3, false)]); // la 3 ya quedó atrás antes de la pausa
+    });
+    expect(screen.queryByTestId("pagina-2")).toBeNull(); // todavía no: se espera la pausa
+    act(() => void vi.advanceTimersByTime(150));
+    expect(screen.queryByTestId("pagina-2")).not.toBeNull();
+    expect(screen.queryByTestId("pagina-3")).toBeNull();
+    act(() => io["150% 0px"]([e(1, false)])); // fuera de lo cercano pero no lejos: sigue dibujada
+    act(() => void vi.advanceTimersByTime(150));
+    expect(screen.queryByTestId("pagina-1")).not.toBeNull();
+    act(() => io["400% 0px"]([e(1, false)]));
+    expect(screen.queryByTestId("pagina-1")).toBeNull();
   });
 });

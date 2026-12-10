@@ -20,7 +20,7 @@ Este plan los agrupa en tres bloques, con un PR cada uno:
 - **El navegador hace scroll más allá del lector.**
   - El marco (`web/app/app/layout.tsx`) usa `min-h-dvh`, y la barra lateral no tiene `overflow`.
   - El documento mide lo que mida la barra, o la barra superior más `calc(100dvh-3rem)`, así que se puede bajar hasta el fondo `bg-app`.
-- **El parpadeo.** La hipótesis principal todavía no está comprobada:
+- **El parpadeo.** Causa encontrada al hacer el bloque B: con `suspense = true` (el valor por defecto de react-pdf 11), cada `<Page>` que se monta suspende mientras carga. El límite de `<Suspense>` más cercano, el de `dynamic()` en `reader.tsx`, oculta entonces **todo** el visor y muestra «Cargando PDF…» un instante: es el parpadeo, y como el visor desaparece, también se corta el scroll. Con `suspense={false}` las páginas cargan sin suspender. Además, como causas menores:
   - Si el ancho del visor cambia aunque sea 1 px (por ejemplo, porque aparece o desaparece la barra de scroll del body), el `ResizeObserver` cambia `width`.
   - Entonces react-pdf redibuja **todos** los canvas, y mientras dibuja los deja en `visibility: hidden`.
   - Las páginas que salen de `near` se desmontan: al volver, se dibujan desde cero.
@@ -111,9 +111,7 @@ flowchart LR
 
 Archivos: `web/app/app/d/[id]/pdf-view.tsx`, `reader.tsx` y `menus.tsx`.
 
-1. **Primero, medir el parpadeo.** Con el bloque A aplicado, comprobar si persiste al guardar una nota, al pulsar ✕ y al pasar páginas rápido:
-   - poner un `console.count` temporal en el `ResizeObserver` y activar «Paint flashing» en DevTools;
-   - corregir la causa que aparezca. Si es el ancho, ignorar los cambios de menos de 1 px en `setBoxWidth`.
+1. **La causa del parpadeo:** `suspense={false}` en `<Document>` y `<Page>` (ver Contexto). Además, `setBoxWidth` ignora los cambios de menos de 1 px.
 2. **No volver a dibujar lo ya dibujado** (problemas 5 y 7):
    - histéresis: el `IntersectionObserver` actual (150 %) decide cuándo una página entra en `near`, y uno nuevo de `"400% 0px"` decide cuándo sale;
    - las páginas que entran se apuntan en un ref y pasan a `near` como mucho cada ~150 ms, solo las que siguen cerca. Al arrastrar el scroll rápido, las páginas por las que se pasa no se llegan a montar.

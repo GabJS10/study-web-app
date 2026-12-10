@@ -204,6 +204,62 @@ describe("lector", () => {
   });
 });
 
+describe("mejoras del uso diario", () => {
+  const abrir = async () => {
+    render(<Reader id={DOC.id} />);
+    await screen.findByTestId("visor");
+    act(() => {
+      h.view!.onReady(10);
+      h.view!.onPage(3);
+    });
+  };
+
+  it("← y → cambian de página, salvo escribiendo en un campo; los botones también", async () => {
+    await abrir();
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    expect(h.view!.jump.page).toBe(4);
+    fireEvent.keyDown(document.body, { key: "ArrowLeft" });
+    expect(h.view!.jump.page).toBe(2);
+    const n = h.view!.jump.n;
+    fireEvent.keyDown(screen.getByRole("spinbutton", { name: /Página/ }), { key: "ArrowRight" });
+    fireEvent.keyDown(document.body, { key: "ArrowRight", ctrlKey: true });
+    expect(h.view!.jump.n).toBe(n);
+    fireEvent.click(screen.getByRole("button", { name: "Página siguiente" }));
+    expect(h.view!.jump.page).toBe(4);
+    fireEvent.click(screen.getByRole("button", { name: "Página anterior" }));
+    expect(h.view!.jump.page).toBe(2);
+  });
+
+  it("escribir un número y Enter salta a esa página (dentro del rango); al salir del campo vuelve a la actual", async () => {
+    await abrir();
+    const campo = screen.getByRole("spinbutton", { name: /Página/ }) as HTMLInputElement;
+    expect(campo.value).toBe("3");
+    fireEvent.change(campo, { target: { value: "7" } });
+    fireEvent.keyDown(campo, { key: "Enter" });
+    expect(h.view!.jump.page).toBe(7);
+    fireEvent.change(campo, { target: { value: "99" } });
+    fireEvent.keyDown(campo, { key: "Enter" });
+    expect(h.view!.jump.page).toBe(10);
+    fireEvent.change(campo, { target: { value: "5" } });
+    fireEvent.blur(campo);
+    expect(campo.value).toBe("3");
+  });
+
+  it("el tema se elige, llega al visor y se recuerda al volver a abrir", async () => {
+    localStorage.clear();
+    const { unmount } = render(<Reader id={DOC.id} />);
+    await screen.findByTestId("visor");
+    expect(h.view!.theme).toBe("light");
+    fireEvent.change(screen.getByRole("combobox", { name: "Tema del lector" }), { target: { value: "dark" } });
+    expect(h.view!.theme).toBe("dark");
+    unmount();
+    render(<Reader id={DOC.id} />);
+    await screen.findByTestId("visor");
+    await waitFor(() => expect(h.view!.theme).toBe("dark"));
+    localStorage.clear();
+  });
+});
+
 describe("menú de colores", () => {
   it("se maneja con teclado: el primer color recibe el foco, Tab avanza y Enter elige", async () => {
     const pick = vi.fn();

@@ -23,12 +23,22 @@ const PDF_OPTIONS = {
 };
 
 export type Jump = { page?: number; highlightId?: string; n: number };
+export type Theme = "light" | "sepia" | "dark";
+
+// Colores de pdf.js por tema (pageColors). Constantes: un objeto nuevo en cada render redibujaría todas las páginas.
+const PAGE_COLORS: Record<Theme, { background: string; foreground: string } | undefined> = {
+  light: undefined,
+  sepia: { background: "#f4ecd8", foreground: "#5b4636" },
+  dark: { background: "#1f1f1f", foreground: "#d6d6d6" },
+};
+const PAGE_BG: Record<Theme, string> = { light: "bg-white", sepia: "bg-[#f4ecd8]", dark: "bg-[#1f1f1f]" };
 
 export type PdfViewProps = {
   url: string;
   highlights: Highlight[];
   labels: HighlightLabels;
   scale: string; // "page-width" (= 1) o un factor sobre el ancho disponible
+  theme?: Theme;
   jump: Jump;
   onReady: (pages: number) => void;
   onPage: (page: number) => void;
@@ -44,7 +54,11 @@ export type PdfViewProps = {
 
 const GAP = 16; // px entre páginas y a los lados
 const NEAR = "150% 0px"; // se dibujan las páginas a menos de 1,5 pantallas de distancia
-type Menu = { x: number; y: number } & ({ kind: "selection"; position: HighlightPosition; text: string } | { kind: "highlight"; h: Highlight });
+const FAR = "400% 0px"; // y se desmontan solo a más de 4: ir y volver no las dibuja otra vez
+const ALTAS_MS = 150; // las páginas que entran se montan como mucho cada tanto: al volar por el scroll no se dibujan
+const MARGEN = 8; // px entre el menú y el borde del visor
+// above: dónde terminaría el menú si se abre encima (si no cabe debajo).
+type Menu = { x: number; y: number; above: number } & ({ kind: "selection"; position: HighlightPosition; text: string } | { kind: "highlight"; h: Highlight });
 
 export default function PdfView(p: PdfViewProps) {
   const box = useRef<HTMLDivElement>(null);
@@ -57,35 +71,53 @@ export default function PdfView(p: PdfViewProps) {
   const [opener, setOpener] = useState<HTMLElement | null>(null); // dónde estaba el foco al abrir el menú: vuelve ahí al cerrarlo
   const applied = useRef(-1); // último salto aplicado: al reaparecer (caché de Next) no se repite
 
+  const theme = p.theme ?? "light";
   const width = Math.max(200, (boxWidth - 2 * GAP) * (Number(p.scale) || 1));
   const pageEl = (n: number) => box.current?.querySelector<HTMLElement>(`[data-page="${n}"]`) ?? null;
 
-  // Ancho disponible: al cambiar el tamaño de la ventana o del panel lateral.
+  // Ancho disponible: al cambiar el tamaño de la ventana o del panel lateral. Un cambio de menos de 1 px no cuenta:
+  // un ancho nuevo redibuja todas las páginas.
   useEffect(() => {
     const el = box.current!;
-    const ro = new ResizeObserver(() => setBoxWidth(el.clientWidth));
+    const ro = new ResizeObserver(() => setBoxWidth((w) => (Math.abs(w - el.clientWidth) < 1 ? w : el.clientWidth)));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
 
-  // Qué páginas están cerca de la vista: solo esas se dibujan.
+  // Qué páginas se dibujan, con histéresis: entran a menos de NEAR y salen a más de FAR. Las altas se juntan y se
+  // aplican cada ALTAS_MS, solo para las que siguen cerca en ese momento.
   useEffect(() => {
     if (!pages) return;
-    const io = new IntersectionObserver(
-      (entries) =>
-        setNear((s) => {
-          const n = new Set(s);
-          for (const e of entries) {
-            const k = Number((e.target as HTMLElement).dataset.page);
-            if (e.isIntersecting) n.add(k);
-            else n.delete(k);
-          }
-          return n;
-        }),
+    const cerca = new Set<number>(); // dentro de NEAR según el último aviso
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const altas = () => {
+      t = undefined;
+      setNear((s) => ([...cerca].every((k) => s.has(k)) ? s : new Set([...s, ...cerca])));
+    };
+    const num = (e: IntersectionObserverEntry) => Number((e.target as HTMLElement).dataset.page);
+    const entra = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) cerca.add(num(e));
+          else cerca.delete(num(e));
+        }
+        t ??= setTimeout(altas, ALTAS_MS);
+      },
       { root: box.current, rootMargin: NEAR },
     );
-    box.current!.querySelectorAll("[data-page]").forEach((el) => io.observe(el));
-    return () => io.disconnect();
+    const sale = new IntersectionObserver(
+      (entries) => {
+        const fuera = entries.filter((e) => !e.isIntersecting).map(num);
+        if (fuera.length) setNear((s) => (fuera.some((k) => s.has(k)) ? new Set([...s].filter((k) => !fuera.includes(k))) : s));
+      },
+      { root: box.current, rootMargin: FAR },
+    );
+    box.current!.querySelectorAll("[data-page]").forEach((el) => (entra.observe(el), sale.observe(el)));
+    return () => {
+      entra.disconnect();
+      sale.disconnect();
+      clearTimeout(t);
+    };
   }, [pages]);
 
   // Al cambiar el ancho (zoom, ventana) las páginas crecen o se achican: se conserva el mismo punto del documento.
@@ -138,7 +170,15 @@ export default function PdfView(p: PdfViewProps) {
     if (!text || !position.rects.length) return;
     const b = box.current.getBoundingClientRect();
     const last = position.rects.at(-1)!;
-    open({ kind: "selection", position, text, x: pr.left - b.left + box.current.scrollLeft + last.x1 * pr.width, y: pr.top - b.top + box.current.scrollTop + last.y2 * pr.height + 6 });
+    const top = pr.top - b.top + box.current.scrollTop;
+    open({
+      kind: "selection",
+      position,
+      text,
+      x: pr.left - b.left + box.current.scrollLeft + last.x1 * pr.width,
+      y: top + last.y2 * pr.height + 6,
+      above: top + position.rects[0].y1 * pr.height - 6,
+    });
   }
 
   function open(m: Menu) {
@@ -155,8 +195,22 @@ export default function PdfView(p: PdfViewProps) {
   }, [menu]);
 
   function openHighlight(h: Highlight, el: HTMLElement) {
-    open({ kind: "highlight", h, x: el.offsetLeft + h.position.boundingRect.x1 * el.offsetWidth, y: el.offsetTop + h.position.boundingRect.y2 * el.offsetHeight + 6 });
+    const r = h.position.boundingRect;
+    open({ kind: "highlight", h, x: el.offsetLeft + r.x1 * el.offsetWidth, y: el.offsetTop + r.y2 * el.offsetHeight + 6, above: el.offsetTop + r.y1 * el.offsetHeight - 6 });
   }
+
+  // El menú siempre entero dentro de lo visible: se corre hacia dentro en los bordes y, si no cabe debajo, va encima.
+  const menuBox = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const m = menuBox.current;
+    const b = box.current;
+    if (!m || !b || !menu) return;
+    m.style.maxWidth = `${b.clientWidth - 2 * MARGEN}px`;
+    const left = Math.min(menu.x, b.scrollLeft + b.clientWidth - m.offsetWidth - MARGEN);
+    m.style.left = `${Math.max(b.scrollLeft + MARGEN, left)}px`;
+    const below = menu.y + m.offsetHeight <= b.scrollTop + b.clientHeight - MARGEN;
+    m.style.top = `${below ? menu.y : Math.max(b.scrollTop + MARGEN, menu.above - m.offsetHeight)}px`;
+  }, [menu]);
 
   // Clic sobre un subrayado (los rectángulos dejan pasar el ratón para que el texto se pueda seguir seleccionando).
   function onClick(e: React.MouseEvent) {
@@ -195,13 +249,17 @@ export default function PdfView(p: PdfViewProps) {
       onClick={onClick}
       className="absolute inset-0 overflow-auto"
     >
+      {/* suspense={false}: con Suspense (lo que hace react-pdf por defecto) cada página nueva suspendía y el límite
+          de dynamic() ocultaba todo el visor un instante (el parpadeo, y el scroll se cortaba), y un PDF que no carga
+          rompía la ruta en vez de mostrar `error`. */}
       <Document
         file={p.url}
         options={PDF_OPTIONS}
+        suspense={false}
         loading={<p className="p-6 text-muted">Cargando PDF…</p>}
         error={
           <div className="flex flex-col gap-2 p-6">
-            <p role="alert" className="text-focus-ink">No se pudo abrir el PDF.</p>
+            <p role="alert" className="text-focus-ink">No se pudo abrir el PDF. Si el archivo se perdió, súbelo otra vez.</p>
             {p.fallback}
           </div>
         }
@@ -222,7 +280,7 @@ export default function PdfView(p: PdfViewProps) {
             data-page={n}
             aria-label={`Página ${n}`}
             role="region"
-            className="relative bg-white shadow-sm"
+            className={`relative shadow-sm ${PAGE_BG[theme]}`}
             style={{ width, height: width * (ratios[n - 1] ?? 1.3), marginTop: GAP }}
           >
             {near.has(n) && (
@@ -230,7 +288,10 @@ export default function PdfView(p: PdfViewProps) {
                 pageNumber={n}
                 width={width}
                 renderAnnotationLayer={false}
+                suspense={false}
+                pageColors={PAGE_COLORS[theme]}
                 loading=""
+                error={<p className="p-4 text-sm text-muted">No se pudo dibujar esta página.</p>}
                 onLoadSuccess={(pg) => {
                   const r = pg.originalHeight / pg.originalWidth;
                   if (Math.abs(r - (ratios[n - 1] ?? 0)) > 1e-3) setRatios((rs) => rs.map((x, j) => (j === n - 1 ? r : x)));
@@ -245,7 +306,8 @@ export default function PdfView(p: PdfViewProps) {
                     <div
                       key={i}
                       aria-hidden
-                      className={`pointer-events-none absolute mix-blend-multiply ${COLOR_BG[h.color]} ${flash === h.id ? "outline-2 outline-accent" : ""}`}
+                      // Multiply sobre fondo oscuro no se ve: ahí el color va con transparencia.
+                      className={`pointer-events-none absolute ${theme === "dark" ? "opacity-40" : "mix-blend-multiply"} ${COLOR_BG[h.color]} ${flash === h.id ? "outline-2 outline-accent" : ""}`}
                       style={{ left: `${q.x1 * 100}%`, top: `${q.y1 * 100}%`, width: `${(q.x2 - q.x1) * 100}%`, height: `${(q.y2 - q.y1) * 100}%` }}
                     />
                   ))}
@@ -267,7 +329,7 @@ export default function PdfView(p: PdfViewProps) {
           </div>
         ))}
         {menu && (
-          <div className="absolute z-10" style={{ left: menu.x, top: menu.y }} onMouseUp={(e) => e.stopPropagation()}>
+          <div ref={menuBox} className="absolute z-10" style={{ left: menu.x, top: menu.y }} onMouseUp={(e) => e.stopPropagation()}>
             {menu.kind === "selection" ? (
               <ColorMenu
                 label="Subrayar la selección"
