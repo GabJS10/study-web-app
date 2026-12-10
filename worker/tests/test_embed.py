@@ -86,3 +86,16 @@ def test_el_detalle_no_trae_caracteres_de_control(monkeypatch):
         embed._pedir(urllib.request.Request("http://x"), dormir=lambda s: None)
     msg = str(e.value)
     assert "\n" not in msg and "\x1b" not in msg and len(msg) < 250
+
+
+def test_pide_primero_deepinfra_y_parasail_de_respaldo(monkeypatch):
+    enviados = []
+
+    def pedir(req):
+        enviados.append(json.loads(req.data))
+        return {"data": [{"index": 0, "embedding": [0.1] * embed.DIM}], "usage": {}}
+
+    monkeypatch.setattr(embed, "_pedir", pedir)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    embed.openrouter(["hola"])
+    assert enviados[0]["provider"] == {"order": ["deepinfra", "parasail"]}

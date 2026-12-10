@@ -11,6 +11,9 @@ MODEL = "baai/bge-m3"
 DIM = 1024
 LOTE = 32
 REINTENTOS = 4  # por lote, ante 429 o 5xx, con espera creciente (respeta Retry-After)
+# bge-m3 lo sirven DeepInfra y Parasail; Parasail respondía 429 «engine overloaded» (10 dic. 2026): primero DeepInfra,
+# y Parasail queda de respaldo (OpenRouter sigue pudiendo usar otros si estos fallan).
+PROVEEDORES = {"order": ["deepinfra", "parasail"]}
 
 
 class Transitorio(Exception):
@@ -27,7 +30,7 @@ def openrouter(textos: list[str]) -> tuple[list[list[float]], dict]:
             t0 = time.monotonic()
             req = urllib.request.Request(
                 URL,
-                data=json.dumps({"model": MODEL, "input": lote}).encode(),
+                data=json.dumps({"model": MODEL, "input": lote, "provider": PROVEEDORES}).encode(),
                 headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}", "Content-Type": "application/json"},
             )
             data = _pedir(req)
