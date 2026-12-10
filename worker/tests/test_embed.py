@@ -53,3 +53,12 @@ def test_400_no_se_reintenta(monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", urlopen)
     with pytest.raises(RuntimeError, match="400"):
         embed._pedir(urllib.request.Request("http://x"), dormir=lambda s: pytest.fail("no debía esperar"))
+
+
+def test_el_error_del_429_dice_que_respondio_openrouter(monkeypatch):
+    def urlopen(req, timeout):
+        raise urllib.error.HTTPError("u", 429, "x", {}, io.BytesIO(b'{"error":{"message":"Rate limit exceeded: upstream"}}'))
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    with pytest.raises(embed.Transitorio, match="429: .*Rate limit exceeded: upstream"):
+        embed._pedir(urllib.request.Request("http://x"), dormir=lambda s: None)

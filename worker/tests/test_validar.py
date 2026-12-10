@@ -25,3 +25,34 @@ def test_mensaje_valido():
 def test_mensaje_invalido(body):
     with pytest.raises(ValueError):
         validar(body)
+
+
+def test_espera_escalonada_entre_reintentos():
+    from worker import espera_reintento
+
+    assert [espera_reintento(n) for n in (0, 1, 2, 3, 4, 9)] == [30, 30, 120, 300, 300, 300]
+
+
+def test_un_transitorio_vuelve_a_la_cola_con_la_espera_de_su_recepcion():
+    from worker import procesar
+    from worker.embed import Transitorio
+
+    body = json.dumps(OK)
+    visibilidad = []
+
+    class Sqs:
+        def receive_message(self, **kw):
+            assert "ApproximateReceiveCount" in kw["AttributeNames"]
+            return {"Messages": [{"MessageId": "m", "ReceiptHandle": "r", "Body": body, "Attributes": {"ApproximateReceiveCount": "2"}}]}
+
+        def change_message_visibility(self, **kw):
+            visibilidad.append(kw["VisibilityTimeout"])
+
+        def delete_message(self, **kw):
+            raise AssertionError("no debía borrarse")
+
+    def manejar(msg):
+        raise Transitorio("OpenRouter respondió 429")
+
+    assert procesar(Sqs(), "q", manejar) == 0
+    assert visibilidad == [300, 120]  # la de procesar y luego la del segundo intento

@@ -20,3 +20,6 @@ __pycache__/
 
 # Capturas y registros locales de playwright-cli (pueden traer datos de la sesión)
 .playwright-cli/
+
+# Espejo local de S3 en desarrollo (make dev); puede tener PDF con derechos de autor
+/web/.data/

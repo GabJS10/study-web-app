@@ -77,7 +77,7 @@ flowchart LR
 2. El lector pide el archivo del documento.
 3. La API responde con la URL firmada. Si el objeto no está, el lector muestra el aviso «el archivo se perdió» (con `suspense={false}`, sin lanzar).
 4. Al subir un PDF o una imagen, el navegador hace el PUT firmado y luego `complete`.
-5. En desarrollo, `complete` copia el objeto a `web/.data/s3/<key>` antes de confirmar. Si la copia falla, `complete` responde 503, la subida sigue en «subiendo» y el navegador puede volver a confirmarla.
+5. En desarrollo, `complete` copia el objeto a `web/.data/s3/<key>` antes de confirmar. Si la copia falla, `complete` responde 500 (`internal_error`), la subida sigue en «subiendo» y el navegador puede volver a confirmarla.
 6. `make dev` corre el seed: crea el bucket y sube todo lo que haya en el espejo.
 7. La API deja el mensaje del PDF en SQS, como hasta ahora.
 8. El worker pide los vectores a OpenRouter, por lotes.
@@ -141,7 +141,7 @@ Archivos: `web/app/app/d/[id]/pdf-view.tsx`, `reader.tsx` y `menus.tsx`.
 
 1. **Espejo local de S3** (problema 2):
    - **activación:** el `Makefile` define `export S3_LOCAL_MIRROR ?= $(CURDIR)/web/.data/s3` después de `include .env`. Así `make dev`, `make seed` y `make worker` lo tienen sin tocar `.env`, y se puede cambiar o vaciar desde ahí. En producción no hay `Makefile` y la variable no existe, de modo que el espejo queda apagado. También se documenta en `.env.example`;
-   - `web/lib/storage.ts` gana `espejar(key)`: si `S3_LOCAL_MIRROR` existe, hace `GetObject` y escribe el objeto en `<dir>/<key>` (en un archivo temporal que luego se renombra, para no dejar copias a medias). **No se traga los errores:** si falla, lanza `ApiErr(503, "unavailable", …)`;
+   - `web/lib/storage.ts` gana `espejar(key)`: si `S3_LOCAL_MIRROR` existe, hace `GetObject` y escribe el objeto en `<dir>/<key>` (en un archivo temporal que luego se renombra, para no dejar copias a medias). **No se traga los errores:** si falla, lanza `ApiErr(500, "internal_error", …)` (00.2 no tiene un código para esto y no se añade uno solo para desarrollo). Junto a cada archivo guarda su `Content-Type` (`<key>.content-type`), porque las claves de las imágenes no tienen extensión;
    - `complete()` de `web/lib/documents.ts` y `web/lib/images.ts` llama a `espejar` **después de validar lo subido y antes** de cambiar el estado y de encolar. Si el espejo falla, la transacción se deshace y el documento sigue en `uploading`. El navegador puede repetir `complete`: no es una segunda confirmación, porque la primera nunca se hizo. La regla de 409 para un documento ya confirmado no cambia;
    - **recuperación sin confirmar otra vez:** `make espejo` (con `web/scripts/espejo.mts`) baja del bucket todos los objetos que falten en el espejo. Sirve para lo subido antes de activar el espejo, o si se borró algo de `.data/`, siempre que el emulador no se haya reiniciado;
    - `web/scripts/seed.mts`: con la variable definida, después de crear el bucket sube con `PutObject` todo lo que haya en el directorio (es idempotente);
@@ -151,7 +151,9 @@ Archivos: `web/app/app/d/[id]/pdf-view.tsx`, `reader.tsx` y `menus.tsx`.
 2. **429 de OpenRouter** (problema 10):
    - `worker/src/worker/embed.py`: el error lleva los primeros 200 bytes del cuerpo del 429, para saber si el límite es de la cuenta o del proveedor de bge-m3;
    - `worker/src/worker/__init__.py` y `proceso.py`: la vuelta a la cola espera 30 s, 2 min y luego 5 min, en lugar de 30 s fijos;
-   - `MAX_INTENTOS` pasa de 3 a 5, y el `maxReceiveCount` de la DLQ en `seed.mts` toma el mismo valor;
+   - `MAX_INTENTOS` pasa de 3 a 5, y el `maxReceiveCount` de la DLQ en `seed.mts` toma el mismo valor. La política va con `SetQueueAttributes`, porque `CreateQueue` con otros atributos falla en una cola que ya existe;
+   - la espera sale de `ApproximateReceiveCount` del mensaje;
+   - `make test` corre con `S3_LOCAL_MIRROR=` vacío, para no llenar el espejo de desarrollo con archivos de prueba;
    - la espera total de un lote nunca supera los 300 s de visibilidad del mensaje;
    - una prueba en `worker/tests` para la espera escalonada.
 
@@ -173,6 +175,6 @@ Archivos: `web/app/app/d/[id]/pdf-view.tsx`, `reader.tsx` y `menus.tsx`.
   - **C:**
     - subir un PDF con `make dev` y comprobar que aparece en `web/.data/s3/<key>`;
     - hacer `make down` y luego `make dev`: el PDF se sigue abriendo;
-    - con el directorio del espejo sin permisos de escritura, la subida falla con 503 y queda en «subiendo». Al devolver los permisos y confirmar otra vez, se procesa;
+    - con el directorio del espejo sin permisos de escritura, la subida falla con 500 y queda en «subiendo». Al devolver los permisos y confirmar otra vez, se procesa;
     - borrar un archivo del espejo con el emulador en marcha y correr `make espejo`: el archivo vuelve;
     - quitar el archivo del espejo y reiniciar el emulador: el lector muestra el aviso.

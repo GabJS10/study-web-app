@@ -114,3 +114,35 @@ describe("estado, archivo, reintento y papelera", () => {
     expect(await settle(documents.list(b, s.id))).toEqual(apiErr(404));
   });
 });
+
+describe("espejo local de S3 (solo desarrollo)", () => {
+  it("complete copia el PDF al espejo con su tipo; si la copia falla, no confirma y se puede confirmar otra vez", async () => {
+    const { mkdtemp, readFile, writeFile, rm } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const path = await import("node:path");
+    const dir = await mkdtemp(path.join(tmpdir(), "espejo-"));
+    const prev = process.env.S3_LOCAL_MIRROR;
+    try {
+      const u = await usuario();
+      const s = await materia(u);
+      const body = cuerpo(s.id);
+      const up = await documents.createUpload(u, body);
+      expect((await subir(up.upload_url, PDF)).ok).toBe(true);
+
+      // Un archivo donde iría una carpeta: la copia falla.
+      await writeFile(path.join(dir, "pdfs"), "no soy una carpeta");
+      process.env.S3_LOCAL_MIRROR = dir;
+      expect(await settle(documents.complete(u, body.id))).toEqual(apiErr(500, "internal_error"));
+      expect((await documents.get(u, body.id)).status).toBe("uploading"); // la transacción se deshizo
+
+      await rm(path.join(dir, "pdfs"));
+      expect(await documents.complete(u, body.id)).toEqual({ status: "processing" }); // no es un 409: no se había confirmado
+      const key = `pdfs/${u}/${body.id}.pdf`;
+      expect(await readFile(path.join(dir, key))).toEqual(PDF);
+      expect(await readFile(path.join(dir, key + ".content-type"), "utf8")).toBe("application/pdf");
+    } finally {
+      process.env.S3_LOCAL_MIRROR = prev;
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

@@ -56,7 +56,8 @@ def _pedir(req: urllib.request.Request, dormir=time.sleep) -> dict:
         except urllib.error.HTTPError as e:
             if e.code != 429 and e.code < 500:
                 raise RuntimeError(f"OpenRouter respondió {e.code}: {e.read()[:200]!r}") from e
-            error = Transitorio(f"OpenRouter respondió {e.code}")
+            # Parte del cuerpo: dice si el límite es de la cuenta o del proveedor de bge-m3.
+            error = Transitorio(f"OpenRouter respondió {e.code}: {e.read()[:200].decode(errors='replace')}")
             espera = float(e.headers.get("Retry-After") or 2 ** (intento + 1))
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
             error = Transitorio(f"sin conexión con OpenRouter: {e}")

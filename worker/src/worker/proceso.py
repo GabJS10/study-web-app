@@ -13,7 +13,7 @@ from .embed import Transitorio
 from .pdf import PdfSinTexto, fragmentos, idioma, idioma_principal, paginas
 
 log = logging.getLogger("worker")
-MAX_INTENTOS = 3
+MAX_INTENTOS = 5  # igual que maxReceiveCount de la DLQ (web/scripts/seed.mts)
 
 Embedder = Callable[[list[str]], tuple[list[list[float]], dict]]
 

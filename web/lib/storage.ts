@@ -1,5 +1,9 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, rename, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { ApiErr } from "./http";
 
 export const BUCKET = process.env.S3_BUCKET ?? "study-files";
 const EXPIRES = 15 * 60; // 00.2: los enlaces firmados vencen a los 15 minutos
@@ -23,4 +27,33 @@ export function urlSubida(key: string, contentType: string) {
 
 export function urlLectura(key: string) {
   return getSignedUrl(s3, new GetObjectCommand({ Bucket: BUCKET, Key: key }), { expiresIn: EXPIRES });
+}
+
+/** Archivo del espejo local para una clave; nunca fuera del directorio (las claves las arma el servidor, igual se comprueba). */
+export function rutaEspejo(dir: string, key: string) {
+  const base = path.resolve(dir);
+  const dest = path.resolve(base, key);
+  if (!dest.startsWith(base + path.sep)) throw new Error(`clave fuera del espejo: ${key}`);
+  return dest;
+}
+export const TIPO = ".content-type"; // al lado de cada archivo: su Content-Type, para restaurarlo igual
+
+/** Solo en desarrollo (S3_LOCAL_MIRROR, lo define el Makefile): copia el objeto al espejo local, porque el AWS
+ * Emulator guarda S3 solo en memoria. Si falla lanza: quien confirma la subida no la da por buena sin la copia. */
+export async function espejar(key: string) {
+  const dir = process.env.S3_LOCAL_MIRROR;
+  if (!dir) return;
+  try {
+    const obj = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
+    const dest = rutaEspejo(dir, key);
+    await mkdir(path.dirname(dest), { recursive: true });
+    // Primero a un temporal y luego se renombra: nunca queda una copia a medias con el nombre bueno.
+    const tmp = `${dest}.${randomUUID()}.tmp`;
+    await writeFile(tmp, await obj.Body!.transformToByteArray());
+    await rename(tmp, dest);
+    await writeFile(dest + TIPO, obj.ContentType ?? "application/octet-stream");
+  } catch (e) {
+    console.error(`espejo local de S3: no se pudo copiar ${key}`, e);
+    throw new ApiErr(500, "internal_error", "No se pudo guardar la copia local del archivo. Vuelve a intentarlo.");
+  }
 }
