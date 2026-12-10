@@ -15,5 +15,6 @@ Orden de la tabla «Plan por fases» de Notion. Estado al 6 dic. 2026.
 | 6 | Comandos `/` con IA | ✅ Hecha | [plan-fase6.md](plan-fase6.md) |
 | 7 | Memoria y página Hoy | ✅ Hecha | [plan-fase7.md](plan-fase7.md) |
 | 8 | MCP y comparar modelos | ✅ Hecha | [plan-fase8.md](plan-fase8.md) |
+| — | Mejoras del uso diario (lector PDF, barra lateral, espejo local de S3, 429) | 📝 Planeada | [plan-mejoras.md](plan-mejoras.md) |
 
 Deuda técnica conocida: [pendientes.md](pendientes.md).
