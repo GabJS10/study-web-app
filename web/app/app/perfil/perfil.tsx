@@ -2,9 +2,10 @@
 
 // Perfil de estudio (fase 7): lo que la app recuerda de ti (lo escribes tú; la IA solo lo lee) y tu dominio por tema.
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { v7 } from "uuid";
 import { api, ApiRequestError } from "@/lib/api-client";
+import { aplicarTema, leerTema, suscribirTema, type Tema } from "@/lib/tema";
 import type { CreateMemory, Memory, MemoryKind, TopicMastery } from "@/lib/api-types";
 import { hrefFor } from "../references";
 import { Alert, BTN, PRIMARY, type Failure } from "../repaso/repaso";
@@ -260,6 +261,42 @@ export function Perfil() {
           </tbody>
         </table>
       )}
+
+      <Apariencia />
     </section>
+  );
+}
+
+const TEMAS: [Tema, string][] = [
+  ["sistema", "Sistema"],
+  ["light", "Claro"],
+  ["dark", "Oscuro"],
+];
+
+/** Tema de la app: Sistema sigue al sistema operativo; Claro y Oscuro lo fijan y se recuerdan. */
+function Apariencia() {
+  const tema = useSyncExternalStore(suscribirTema, leerTema, () => "sistema" as Tema); // en el servidor no hay localStorage
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="etiqueta mb-2">Apariencia</legend>
+      <div className="flex w-fit rounded-control bg-soft p-0.5">
+        {TEMAS.map(([v, label]) => (
+          <label
+            key={v}
+            className={`cursor-pointer rounded-[5px] px-3 py-1 text-sm has-focus-visible:outline-2 has-focus-visible:outline-accent ${tema === v ? "bg-sheet text-ink shadow-sm" : "text-muted"}`}
+          >
+            <input
+              type="radio"
+              name="tema"
+              value={v}
+              checked={tema === v}
+              onChange={() => aplicarTema(v)}
+              className="sr-only"
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }

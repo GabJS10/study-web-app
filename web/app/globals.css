@@ -1,40 +1,71 @@
 @import "tailwindcss";
 
-/* Diseño combinado (Grafito + Papel + Enfoque). Lienzo: https://claude.ai/artifact/4tucnGYqC2EUs7wwwzaMa8
-   Los colores son variables: los componentes usan bg-app, text-ink, etc. y no necesitan `dark:`.
-   Tema: el del sistema, salvo que <html data-theme="light|dark"> lo fije. */
+/* Diseño «Mesa de estudio» (papel y tinta). Lienzo: https://claude.ai/artifact/5yZrXu5aronoj1TWTA3jAe#page-mesa
+   Plan: docs/plan-diseno.md. Los colores son variables: los componentes usan bg-app, text-ink, etc. y no necesitan `dark:`.
+   Tema: el del sistema, salvo que <html data-theme="light|dark"> lo fije (lo elige Perfil; lo aplica el script de app/layout.tsx). */
 :root {
-  --app: #f4f4f2;
-  --sheet: #ffffff;
-  --line: #e5e5e1;
-  --ink: #18181b;
-  --ink-2: #3f3f46;
-  --muted: #5b5b63;
-  --accent: #4f46e5;
-  --accent-soft: #eef0ff;
-  --accent-ink: #4338ca;
+  --app: #f4f1ea;
+  --sheet: #fbfaf6;
+  --soft: #eeeae0;
+  --line: #e2dccf;
+  --ink: #1c1b18;
+  --ink-2: #46423a;
+  --muted: #6e685c;
+  --accent: #1d3f94;
+  --accent-soft: #e4e9f5;
+  --accent-ink: #1a367d;
   --on-accent: #ffffff;
+  /* Lectura: la hoja y su texto (páginas y modo «Texto» del lector) */
+  --paper: #fffefa;
+  --read-ink: #2a2824;
+  /* Estados (documentos, repaso, errores) */
+  --ok: #2f6b3a;
+  --ok-soft: #e2eedc;
+  --warn: #7a5a0e;
+  --warn-soft: #f5ebcd;
+  --err: #a3341f;
+  --err-soft: #f6e1da;
+  --scrim: rgb(28 27 24 / 0.35);
+  --shadow: 0 6px 18px rgb(60 50 30 / 0.08);
   /* Pomodoro */
-  --focus-bg: #fff4eb;
-  --focus-line: #fcd9bd;
-  --focus-ink: #9a3412;
-  --focus-solid: #c2410c;
+  --focus-bg: #f7e9dc;
+  --focus-line: #ebcdb2;
+  --focus-ink: #8a3a12;
+  --focus-solid: #b4501c;
+
+  /* Movimiento (docs/plan-diseno.md, bloque D). --ease-* reemplaza a las curvas de Tailwind: ease-out y ease-in-out las usan. */
+  --dur-1: 120ms;
+  --dur-2: 180ms;
+  --dur-3: 240ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* Oscuro: se repite para el sistema y para data-theme="dark" (CSS no comparte bloques). */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --app: #0b0b0d;
-    --sheet: #121216;
-    --line: #22232a;
-    --ink: #ececef;
-    --ink-2: #c9cad1;
-    --muted: #9c9ea8;
-    --accent: #8b93ff;
-    --accent-soft: #1e2040;
-    --accent-ink: #a5abff;
-    --on-accent: #0b0b0d;
-    --focus-bg: #2a1a10;
+    --app: #111214;
+    --sheet: #17181b;
+    --soft: #1f2024;
+    --line: #2a2b2f;
+    --ink: #ece7dc;
+    --ink-2: #c6c0b3;
+    --muted: #958f83;
+    --accent: #8ea7e6;
+    --accent-soft: #1e2539;
+    --accent-ink: #bccbf3;
+    --on-accent: #111214;
+    --paper: #1b1c1f;
+    --read-ink: #dcd6c9;
+    --ok: #9bd3a4;
+    --ok-soft: rgb(120 190 130 / 0.13);
+    --warn: #e5c46f;
+    --warn-soft: rgb(226 186 84 / 0.13);
+    --err: #efa493;
+    --err-soft: rgb(220 110 90 / 0.14);
+    --scrim: rgb(0 0 0 / 0.6);
+    --shadow: 0 10px 28px rgb(0 0 0 / 0.45);
+    --focus-bg: #241912;
     --focus-line: #4a2a15;
     --focus-ink: #fdba8c;
     --focus-solid: #f97316;
@@ -42,17 +73,28 @@
 }
 
 :root[data-theme="dark"] {
-  --app: #0b0b0d;
-  --sheet: #121216;
-  --line: #22232a;
-  --ink: #ececef;
-  --ink-2: #c9cad1;
-  --muted: #9c9ea8;
-  --accent: #8b93ff;
-  --accent-soft: #1e2040;
-  --accent-ink: #a5abff;
-  --on-accent: #0b0b0d;
-  --focus-bg: #2a1a10;
+  --app: #111214;
+  --sheet: #17181b;
+  --soft: #1f2024;
+  --line: #2a2b2f;
+  --ink: #ece7dc;
+  --ink-2: #c6c0b3;
+  --muted: #958f83;
+  --accent: #8ea7e6;
+  --accent-soft: #1e2539;
+  --accent-ink: #bccbf3;
+  --on-accent: #111214;
+  --paper: #1b1c1f;
+  --read-ink: #dcd6c9;
+  --ok: #9bd3a4;
+  --ok-soft: rgb(120 190 130 / 0.13);
+  --warn: #e5c46f;
+  --warn-soft: rgb(226 186 84 / 0.13);
+  --err: #efa493;
+  --err-soft: rgb(220 110 90 / 0.14);
+  --scrim: rgb(0 0 0 / 0.6);
+  --shadow: 0 10px 28px rgb(0 0 0 / 0.45);
+  --focus-bg: #241912;
   --focus-line: #4a2a15;
   --focus-ink: #fdba8c;
   --focus-solid: #f97316;
@@ -69,6 +111,17 @@
   --color-accent-soft: var(--accent-soft);
   --color-accent-ink: var(--accent-ink);
   --color-on-accent: var(--on-accent);
+  --color-soft: var(--soft);
+  --color-paper: var(--paper);
+  --color-read-ink: var(--read-ink);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-err: var(--err);
+  --color-err-soft: var(--err-soft);
+  --color-scrim: var(--scrim);
+  --shadow-sheet: var(--shadow);
   --color-focus-bg: var(--focus-bg);
   --color-focus-line: var(--focus-line);
   --color-focus-ink: var(--focus-ink);
@@ -79,15 +132,55 @@
   --color-hl-ejemplo: #bfdbfe;
   --color-hl-duda: #fecaca;
   --color-hl-importante: #e9d5ff;
-  --radius-sheet: 14px;
-  --radius-block: 12px;
-  --radius-control: 8px;
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --radius-sheet: 12px;
+  --radius-block: 10px;
+  --radius-control: 6px;
+  /* Interfaz compacta: text-sm es 13 px */
+  --text-sm: 13px;
+  --text-sm--line-height: 1.5;
+  --font-sans: var(--font-inter);
+  --font-display: var(--font-newsreader);
+  --font-mono: var(--font-plex-mono);
+  --font-read: var(--font-source-serif);
+}
+
+/* Etiqueta de sección y encabezado de tabla: mono, pequeña y en mayúsculas */
+@utility etiqueta {
+  font-family: var(--font-plex-mono), ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Cifras: páginas, atajos, tiempos y porcentajes */
+@utility cifra {
+  font-family: var(--font-plex-mono), ui-monospace, monospace;
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
 }
 
 body {
   background: var(--app);
   color: var(--ink);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--font-inter), system-ui, sans-serif;
+  font-size: 13px;
+}
+
+/* Reducir movimiento: sin desplazamientos ni escalas, como mucho fundidos instantáneos */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
 }

@@ -179,3 +179,30 @@ describe("Perfil de estudio", () => {
     expect((within(prefs).getByLabelText("Editar recuerdo") as HTMLTextAreaElement).value).toBe("AB");
   });
 });
+
+describe("Apariencia", () => {
+  afterEach(() => {
+    localStorage.clear();
+    delete document.documentElement.dataset.theme;
+  });
+
+  it("Oscuro fija el tema y se recuerda; Sistema lo quita y vuelve a seguir al sistema", async () => {
+    render(<Perfil />);
+    const temas = screen.getByRole("group", { name: "Apariencia" });
+    expect((within(temas).getByRole("radio", { name: "Sistema" }) as HTMLInputElement).checked).toBe(true);
+
+    fireEvent.click(within(temas).getByRole("radio", { name: "Oscuro" }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(localStorage.getItem("estudio:tema:app")).toBe("dark");
+
+    fireEvent.click(within(temas).getByRole("radio", { name: "Sistema" }));
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+    expect(localStorage.getItem("estudio:tema:app")).toBeNull();
+  });
+
+  it("al abrir Perfil marca el tema guardado", async () => {
+    localStorage.setItem("estudio:tema:app", "light");
+    render(<Perfil />);
+    await waitFor(() => expect((within(screen.getByRole("group", { name: "Apariencia" })).getByRole("radio", { name: "Claro" }) as HTMLInputElement).checked).toBe(true));
+  });
+});
