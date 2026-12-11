@@ -198,7 +198,7 @@ export function Agenda() {
     <div className="flex min-w-0 flex-1 flex-wrap gap-3 px-3 pb-3">
       <section aria-label="Agenda" className="min-w-0 flex-[999_1_560px] rounded-sheet border border-line bg-sheet p-5">
         <header className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">Agenda</h1>
+          <h1 className="font-display text-3xl font-medium">Agenda</h1>
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2 text-sm text-ink-2">
               Materia
@@ -238,7 +238,7 @@ export function Agenda() {
         </div>
 
         {error && (
-          <p role="alert" className="mt-3 rounded-control border border-focus-line bg-focus-bg px-3 py-2 text-sm text-focus-ink">
+          <p role="alert" className="mt-3 rounded-control bg-err-soft px-3 py-2 text-sm text-err">
             {error}
           </p>
         )}
@@ -379,7 +379,7 @@ function Calendar(props: {
         <button onClick={props.onToday} className="rounded-control border border-line px-2 py-1 text-sm">
           Hoy
         </button>
-        <h2 className="text-lg font-semibold first-letter:uppercase">{title}</h2>
+        <h2 className="font-display text-xl font-medium first-letter:uppercase">{title}</h2>
         {undated > 0 && <span className="text-xs text-muted">{undated} sin fecha (en la tabla y el tablero)</span>}
       </div>
 
@@ -484,7 +484,7 @@ function Board<S extends string>(props: {
 
   return (
     <section aria-label={props.title}>
-      <h2 className="mb-2 text-sm font-semibold text-ink-2">{props.title}</h2>
+      <h2 className="etiqueta mb-2">{props.title}</h2>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {cols.map(([s, label]) => (
           <div key={s} onDragOver={allowDrop} onDrop={(e) => drop(e, s, null)} className="min-h-24 rounded-block border border-line bg-app p-2">

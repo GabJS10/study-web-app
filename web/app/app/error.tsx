@@ -8,7 +8,7 @@ export default function ErrorDeLaApp({ error, retry }: { error: unknown; retry: 
   useEffect(() => console.error(error), [error]);
   return (
     <section role="alert" className="mx-auto flex max-w-md flex-col gap-3 p-8">
-      <h1 className="text-lg font-semibold">Algo salió mal</h1>
+      <h1 className="font-display text-2xl font-medium">Algo salió mal</h1>
       <p className="text-ink-2">No se pudo mostrar esta pantalla. Lo que ya guardaste no se perdió.</p>
       <div className="flex gap-2">
         <button type="button" onClick={retry} className="rounded-control bg-accent px-3 py-1.5 text-sm font-medium text-on-accent focus-visible:outline-2 focus-visible:outline-accent">

@@ -182,7 +182,7 @@ export function PageView({ id }: { id: string }) {
       </header>
 
       {status === "conflict" && (
-        <div role="alert" className="mr-3 mb-2 flex flex-wrap items-center gap-3 rounded-block border border-focus-line bg-focus-bg px-4 py-3 text-focus-ink">
+        <div role="alert" className="mr-3 mb-2 flex flex-wrap items-center gap-3 rounded-block bg-err-soft px-4 py-3 text-err">
           <span className="flex-1">Esta página cambió en otra pestaña o dispositivo desde que la abriste.</span>
           <button onClick={load} className="rounded-control border border-focus-line bg-sheet px-3 py-1.5 text-ink">
             Recargar la versión nueva

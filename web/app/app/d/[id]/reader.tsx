@@ -207,7 +207,7 @@ export function Reader({ id }: { id: Id }) {
   if (error && !doc)
     return (
       <div className="flex flex-col gap-2 p-6">
-        <p role="alert" className="text-focus-ink">{error}</p>
+        <p role="alert" className="text-err">{error}</p>
         {fallback}
       </div>
     );
@@ -272,7 +272,7 @@ export function Reader({ id }: { id: Id }) {
         </button>
       </header>
       {error && (
-        <p role="alert" className="mx-4 mt-2 rounded-control border border-focus-line bg-focus-bg px-3 py-2 text-sm text-focus-ink">
+        <p role="alert" className="mx-4 mt-2 rounded-control bg-err-soft px-3 py-2 text-sm text-err">
           {error}
         </p>
       )}
@@ -305,7 +305,7 @@ export function Reader({ id }: { id: Id }) {
         <aside id="lector-panel" hidden={!panel} aria-label="Panel del lector" className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-sheet p-3">
             <Legend labels={labels} onSave={(l) => run(async () => (setLabels(await api.putHighlightLabels(l)), true))} />
             {notesError && (
-              <p role="alert" className="rounded-control border border-focus-line bg-focus-bg px-3 py-2 text-xs text-focus-ink">
+              <p role="alert" className="rounded-control bg-err-soft px-3 py-2 text-xs text-err">
                 No se pudieron cargar las notas: {notesError}{" "}
                 <button type="button" onClick={reloadNotes} className="underline">
                   Reintentar

@@ -29,7 +29,7 @@ function Snippet({ text }: { text: string }) {
         const [hit, after = ""] = part.split("\u0002");
         return (
           <Fragment key={i}>
-            <mark className="rounded-sm bg-accent-soft text-ink">{hit}</mark>
+            <mark className="bg-transparent font-semibold text-ink">{hit}</mark>
             {after}
           </Fragment>
         );
@@ -95,9 +95,9 @@ export function Buscar() {
   }, [text, subjectId, retry]);
 
   return (
-    <section aria-label="Búsqueda" className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Buscar</h1>
-      <div className="flex flex-wrap items-center gap-3">
+    <section aria-label="Búsqueda" className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-8 py-6">
+      <h1 className="font-display text-3xl font-medium">Buscar</h1>
+      <div className="flex flex-wrap items-center gap-3 rounded-sheet border border-line bg-sheet p-2 shadow-sheet">
         <label className="sr-only" htmlFor="buscar-q">
           Buscar
         </label>
@@ -109,11 +109,11 @@ export function Buscar() {
           maxLength={200}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Páginas, notas, subrayados y PDFs…"
-          className="min-w-0 flex-1 rounded-control border border-line bg-sheet px-3 py-2 text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
+          className="min-w-0 flex-1 rounded-control bg-transparent px-2 py-1.5 text-base text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
         />
         <label className="flex items-center gap-2 text-sm text-ink-2">
           Materia
-          <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="rounded-control border border-line bg-sheet px-2 py-1 text-ink">
+          <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="h-[30px] rounded-control border border-line bg-sheet px-2 text-ink">
             <option value="">Todas</option>
             {subjects.map((s) => (
               <option key={s.id} value={s.id}>
@@ -124,7 +124,7 @@ export function Buscar() {
         </label>
       </div>
 
-      <p aria-live="polite" className="text-sm text-muted">
+      <p aria-live="polite" className="cifra text-xs text-muted">
         {!text
           ? "Escribe para buscar."
           : !results && !error
@@ -137,7 +137,7 @@ export function Buscar() {
       </p>
 
       {error && text && (
-        <p role="alert" className="rounded-control border border-focus-line bg-focus-bg px-3 py-2 text-sm text-focus-ink">
+        <p role="alert" className="rounded-control bg-err-soft px-3 py-2 text-sm text-err">
           {error}{" "}
           <button type="button" onClick={() => (setError(""), setRetry((n) => n + 1))} className="underline">
             Reintentar
@@ -152,20 +152,20 @@ export function Buscar() {
           const items = results.filter((r) => r.type === type);
           if (!items.length) return null;
           return (
-            <section key={type} aria-label={label} className="flex flex-col gap-2">
-              <h2 className="font-mono text-xs text-muted">{label}</h2>
-              <ul className="flex flex-col gap-2">
+            <section key={type} aria-label={label} className="flex flex-col gap-1">
+              <h2 className="etiqueta px-3">{label}</h2>
+              <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-sheet border border-line bg-sheet">
                 {items.map((r) => (
                   <li key={`${r.type}:${r.id}:${r.page_number ?? ""}`}>
                     <Link
                       href={hrefOf(r)}
-                      className="flex flex-col gap-0.5 rounded-block border border-line bg-sheet p-3 hover:bg-app focus-visible:outline-2 focus-visible:outline-accent"
+                      className="flex flex-col gap-0.5 px-4 py-2.5 transition-colors duration-(--dur-1) hover:bg-accent-soft focus-visible:bg-accent-soft focus-visible:outline-none"
                     >
                       <span className="font-medium">
                         {r.title}
-                        {r.type === "document" && r.page_number && <span className="ml-2 font-mono text-xs text-muted">p. {r.page_number}</span>}
+                        {r.type === "document" && r.page_number && <span className="cifra ml-2 text-xs text-accent-ink">pág. {r.page_number}</span>}
                       </span>
-                      <span className="line-clamp-3 text-sm text-ink-2">
+                      <span className="line-clamp-3 font-read text-sm leading-relaxed text-ink-2">
                         <Snippet text={r.snippet} />
                       </span>
                     </Link>

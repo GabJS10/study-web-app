@@ -253,7 +253,7 @@ export function AiPreview(p: {
       )}
 
       {error && (
-        <p role="alert" className="rounded-control border border-focus-line bg-focus-bg px-3 py-2 text-sm text-focus-ink">
+        <p role="alert" className="rounded-control bg-err-soft px-3 py-2 text-sm text-err">
           {error}
         </p>
       )}

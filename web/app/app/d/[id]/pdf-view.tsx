@@ -268,7 +268,7 @@ export default function PdfView(p: PdfViewProps) {
         loading={<p className="p-6 text-muted">Cargando PDF…</p>}
         error={
           <div className="flex flex-col gap-2 p-6">
-            <p role="alert" className="text-focus-ink">No se pudo abrir el PDF. Si el archivo se perdió, súbelo otra vez.</p>
+            <p role="alert" className="text-err">No se pudo abrir el PDF. Si el archivo se perdió, súbelo otra vez.</p>
             {p.fallback}
           </div>
         }

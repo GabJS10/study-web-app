@@ -15,13 +15,18 @@ const DAY = 86_400_000;
 const inDays = (n: number) => (n <= 0 ? "hoy" : n === 1 ? "mañana" : `en ${n} días`);
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const CARD = "flex flex-col gap-3 rounded-sheet border border-line bg-sheet p-4";
+/** «2026-12-11» → «Jueves, 11 de diciembre» (a mediodía, para que ningún huso cambie el día). */
+const fecha = (d: string) => {
+  const s = new Date(`${d}T12:00:00`).toLocaleDateString("es", { weekday: "long", day: "numeric", month: "long" });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
 const EMPTY = "text-sm text-muted";
 
-function Block({ title, children }: { title: string; children: React.ReactNode }) {
+function Block({ title, wide, children }: { title: string; wide?: boolean; children: React.ReactNode }) {
   const id = `hoy-${title.toLowerCase().replace(/\s+/g, "-")}`;
   return (
-    <section aria-labelledby={id} className={CARD}>
-      <h2 id={id} className="text-base font-semibold">
+    <section aria-labelledby={id} className={`${CARD} ${wide ? "lg:col-span-2" : ""}`}>
+      <h2 id={id} className="etiqueta">
         {title}
       </h2>
       {children}
@@ -33,7 +38,7 @@ function TaskRow({ t, date, overdue }: { t: Task; date: string; overdue?: boolea
   const days = t.due_date ? Math.round((Date.parse(t.due_date) - Date.parse(date)) / DAY) : 0;
   const kind = t.kind === "exam" ? "Examen" : "Tarea";
   return (
-    <li className="flex items-baseline gap-2 text-sm">
+    <li className="flex items-baseline gap-2 py-1.5 text-sm">
       <span className="flex-1">{t.title}</span>
       <span className={overdue ? "font-medium text-focus-ink" : "text-muted"}>
         {overdue ? `Vencida · ${kind} del ${t.due_date}` : `${kind} · ${inDays(days)}`}
@@ -78,25 +83,32 @@ export function Hoy() {
 
   if (!today)
     return (
-      <section aria-label="Hoy" className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6">
-        <h1 className="text-2xl font-semibold tracking-tight">Hoy</h1>
+      <section aria-label="Hoy" className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-8 py-6">
+        <h1 className="font-display text-3xl font-medium">Hoy</h1>
         {failure ? <Alert failure={failure} /> : <p className={EMPTY}>Cargando…</p>}
       </section>
     );
 
   const { review, agenda, weak_topics, doubts, streak } = today;
   return (
-    <section aria-label="Hoy" className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Hoy</h1>
+    <section aria-label="Hoy" className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-8 py-6">
+      <header>
+        <p className="etiqueta">Hoy</p>
+        <h1 className="mt-1 font-display text-3xl font-medium">{fecha(today.date)}</h1>
+      </header>
       {failure && <Alert failure={failure} />}
+      <div className="grid gap-4 lg:grid-cols-2">
 
-      <Block title="Repaso">
+      <Block title="Repaso" wide>
         {review.due_total ? (
           <>
-            <p className="text-sm">{plural(review.due_total, "tarjeta", "tarjetas")} por repasar hoy.</p>
-            <ul className="flex flex-col gap-2">
+            <p className="text-sm">
+              <span className="cifra mr-1 font-display text-2xl text-ink">{review.due_total}</span>
+              {plural(review.due_total, "tarjeta", "tarjetas")} por repasar hoy.
+            </p>
+            <ul className="flex flex-col divide-y divide-line">
               {review.by_subject.map((s) => (
-                <li key={s.subject_id ?? ""} className="flex flex-wrap items-center gap-3 text-sm">
+                <li key={s.subject_id ?? ""} className="flex flex-wrap items-center gap-3 py-2 text-sm">
                   <span className="font-medium">{s.name}</span>
                   <span className="text-muted">{plural(s.due, "tarjeta", "tarjetas")}</span>
                   {s.next_exam && (
@@ -122,7 +134,7 @@ export function Hoy() {
 
       <Block title="Agenda">
         {agenda.overdue.length || agenda.upcoming.length ? (
-          <ul className="flex flex-col gap-1.5">
+          <ul className="flex flex-col divide-y divide-line">
             {agenda.overdue.map((t) => (
               <TaskRow key={t.id} t={t} date={today.date} overdue />
             ))}
@@ -133,21 +145,21 @@ export function Hoy() {
         ) : (
           <p className={EMPTY}>Nada pendiente en los próximos días. Agrega tareas y exámenes en la Agenda.</p>
         )}
-        <Link href="/app/agenda" className="self-start text-sm underline">
+        <Link href="/app/agenda" className="self-start text-sm text-accent-ink underline underline-offset-2">
           Ir a la agenda
         </Link>
       </Block>
 
       <Block title="Temas débiles">
         {weak_topics.length ? (
-          <ul className="flex flex-col gap-2">
+          <ul className="flex flex-col divide-y divide-line">
             {weak_topics.map((w) => {
               const open = practice === w.source.id;
               return (
-                <li key={`${w.source.type}:${w.source.id}`} className="flex flex-col gap-2 text-sm">
+                <li key={`${w.source.type}:${w.source.id}`} className="flex flex-col gap-2 py-2 text-sm">
                   <div className="flex flex-wrap items-center gap-3">
                     <span className="flex-1 font-medium">{w.source.title}</span>
-                    <span className="text-muted">
+                    <span className="cifra text-muted">
                       {w.correct} de {w.attempts} aciertos ({Math.round((w.correct / w.attempts) * 100)} %)
                     </span>
                     {w.source.type === "page" ? (
@@ -204,6 +216,7 @@ export function Hoy() {
           </p>
         )}
       </Block>
+      </div>
     </section>
   );
 }

@@ -29,7 +29,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
 
   return (
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-4 p-6">
-      <h1 className="text-2xl font-semibold">{mode === "signup" ? "Crear cuenta" : "Iniciar sesión"}</h1>
+      <h1 className="font-display text-3xl font-medium">{mode === "signup" ? "Crear cuenta" : "Iniciar sesión"}</h1>
       <form onSubmit={onSubmit} className="flex flex-col gap-3">
         {mode === "signup" && (
           <label className="flex flex-col gap-1">

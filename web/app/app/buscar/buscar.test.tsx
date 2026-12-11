@@ -109,7 +109,7 @@ describe("búsqueda", () => {
     expect(within(grupo("Subrayados")).getByRole("link").getAttribute("href")).toBe("/app/go/highlight/h1");
     const pdf = within(grupo("En tus PDFs")).getByRole("link");
     expect(pdf.getAttribute("href")).toBe("/app/d/d1?page=12");
-    expect(pdf.textContent).toContain("p. 12");
+    expect(pdf.textContent).toContain("pág. 12");
     expect([...document.querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["costo", "costo", "costos", "costo"]);
     expect(document.querySelector("script")).toBeNull();
     expect(screen.getByText(/<script>alert\(1\)<\/script>/)).toBeTruthy();
