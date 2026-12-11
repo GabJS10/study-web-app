@@ -14,7 +14,7 @@ export function ColorMenu({ label, labels, current, onPick, extras }: { label: s
   // Foco al primer color sin desplazar la vista (autoFocus desplaza, eso dispara onScroll y el menú se cerraba).
   useEffect(() => first.current?.focus({ preventScroll: true }), []);
   return (
-    <div role="toolbar" aria-label={label} className="flex flex-wrap items-center gap-1.5 rounded-block border border-[#3a3833] bg-[#1c1b18] p-1.5 shadow-lg">
+    <div role="toolbar" aria-label={label} className="aparece flex origin-top-left flex-wrap items-center gap-1.5 rounded-block border border-[#3a3833] bg-[#1c1b18] p-1.5 shadow-lg">
       {COLORS.map((c, i) => (
         <button
           key={c}

@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { Assistant } from "./assistant";
 import { Pomodoro } from "./pomodoro";
 import { Sidebar } from "./sidebar";
+import { TransicionRuta } from "./transicion-ruta";
 
 // cacheComponents está activo: la lectura de la sesión (cookies) va dentro de <Suspense>.
 export default function AppLayout({ children }: LayoutProps<"/app">) {
@@ -19,7 +20,7 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
               <PomodoroDeLaCuenta />
               <Assistant />
             </div>
-            {children}
+            <TransicionRuta>{children}</TransicionRuta>
           </main>
         </div>
       </RequireSession>

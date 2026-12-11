@@ -286,3 +286,54 @@ describe("visor", () => {
     expect(onPage).toHaveBeenLastCalledWith(1);
   });
 });
+
+describe("ancho del visor", () => {
+  it("abrir o cerrar la barra lateral o el panel escala las páginas sin redibujarlas; la ventana redibuja una vez", async () => {
+    let avisar = () => {};
+    const prev = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(cb: () => void) {
+        avisar = cb;
+      }
+      observe() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    let ancho = 600;
+    const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth")!;
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => ancho });
+    const ventana = window.innerWidth;
+    onTestFinished(() => {
+      globalThis.ResizeObserver = prev;
+      Object.defineProperty(HTMLElement.prototype, "clientWidth", desc);
+      window.innerWidth = ventana;
+    });
+    window.innerWidth = 1000;
+    seen.pages.length = 0; // lo que dejaron otras pruebas
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    render(<PdfView {...props()} />);
+    await act(async () => {});
+    const anchos = () => new Set(seen.pages.map((p) => p.width));
+    const pagina = () => document.querySelector<HTMLElement>('[data-page="1"]')!;
+    expect(anchos()).toEqual(new Set([1000 - 32])); // dibujada al ancho de la ventana
+    expect(pagina().style.width).toBe(`${600 - 32}px`); // mostrada al del visor
+    seen.pages.length = 0;
+    for (const w of [580, 520, 450, 400, 344]) // la barra lateral animando su ancho, fotograma a fotograma
+      act(() => {
+        ancho = w;
+        avisar();
+        vi.advanceTimersByTime(16);
+      });
+    act(() => void vi.advanceTimersByTime(300));
+    expect(pagina().style.width).toBe(`${344 - 32}px`);
+    expect([...anchos()].every((w) => w === 1000 - 32)).toBe(true); // nunca se dibujó al ancho del visor
+    seen.pages.length = 0;
+    act(() => {
+      window.innerWidth = 1400;
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(seen.pages).toHaveLength(0); // espera a que la ventana se quede quieta
+    act(() => void vi.advanceTimersByTime(300));
+    expect(anchos()).toEqual(new Set([1400 - 32]));
+  });
+});

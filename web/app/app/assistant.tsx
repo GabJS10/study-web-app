@@ -3,7 +3,7 @@
 // Panel del asistente (fases 3 y 4): pregunta a los documentos de la página o materia y responde en vivo con citas.
 // Diseño aprobado: lienzo, pantalla 2 (panel a la derecha, citas como etiquetas mono, cupo semanal abajo).
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useRef, useState, ViewTransition } from "react";
 import { v7 } from "uuid";
 import { api, ApiRequestError, askStream } from "@/lib/api-client";
 import type { AskScope, Citation, Id, Quota, Subject } from "@/lib/api-types";
@@ -35,6 +35,7 @@ export function notice(e: unknown) {
 
 export function Assistant() {
   const [open, setOpen] = useState(false);
+  const cerrar = () => startTransition(() => setOpen(false));
   const [page, setPage] = useState(openPageContext);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [chosen, setChosen] = useState<Id | "">("");
@@ -123,7 +124,7 @@ export function Assistant() {
   return (
     <>
       <button
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => (open ? cerrar() : setOpen(true))}
         aria-expanded={open}
         className="flex h-[30px] items-center gap-2 rounded-control bg-accent px-3 text-sm font-medium text-on-accent hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
@@ -133,14 +134,16 @@ export function Assistant() {
         Asistente
       </button>
       {open && (
+        // Entra con .entra-derecha; al cerrar sale igual (ViewTransition exit, dentro de una transición).
+        <ViewTransition exit="sale-derecha" default="none">
         <aside
           aria-label="Panel del asistente"
-          className="fixed inset-y-0 right-0 z-30 flex w-full max-w-sm flex-col gap-3 border-l border-line bg-sheet p-4 shadow-sheet"
+          className="entra-derecha fixed inset-y-0 right-0 z-30 flex w-full max-w-sm flex-col gap-3 border-l border-line bg-sheet p-4 shadow-sheet"
         >
           <div className="-mx-4 -mt-4 flex items-center gap-2 border-b border-line px-4 py-3">
             <h2 className="font-display text-lg font-medium">Asistente</h2>
             <span className="etiqueta ml-auto">Solo tus documentos</span>
-            <button onClick={() => setOpen(false)} aria-label="Cerrar el asistente" className="rounded-control px-2 py-1 text-muted hover:bg-soft hover:text-ink">
+            <button onClick={cerrar} aria-label="Cerrar el asistente" className="rounded-control px-2 py-1 text-muted hover:bg-soft hover:text-ink">
               ✕
             </button>
           </div>
@@ -231,6 +234,7 @@ export function Assistant() {
             </div>
           </form>
         </aside>
+        </ViewTransition>
       )}
     </>
   );

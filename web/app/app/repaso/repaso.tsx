@@ -4,7 +4,7 @@
 // cacheComponents: al volver a esta ruta los efectos se repiten y el repaso empieza de nuevo con lo que vence.
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, ViewTransition } from "react";
 import { v7 } from "uuid";
 import { api, notifyFlashcardsChanged } from "@/lib/api-client";
 import type { AttemptResult, Flashcard, FlashcardRating, Id, Quiz, QuizSummary, Subject } from "@/lib/api-types";
@@ -88,11 +88,14 @@ function Cards({ subjectId }: { subjectId: Id }) {
     const a = attempt.current;
     a.at ||= new Date().toISOString();
     const done = () => {
-      setIdx(idx + 1);
-      setReviewed((n) => n + 1);
-      setRevealed(false);
+      // En una transición: la tarjeta calificada sale hacia la izquierda y entra la siguiente (ViewTransition).
+      startTransition(() => {
+        setIdx(idx + 1);
+        setReviewed((n) => n + 1);
+        setRevealed(false);
+        setBusy(false); // en la misma transición: sin un render intermedio con la tarjeta vieja y busy en false
+      });
       attempt.current = { id: v7(), at: "" };
-      setBusy(false);
       focusNext.current = true;
       notifyFlashcardsChanged();
       // Se terminó esta página y hay más: la siguiente.
@@ -146,16 +149,17 @@ function Cards({ subjectId }: { subjectId: Id }) {
       </p>
       {cards && cards.length > 0 && (
         <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-soft">
-          <div className="h-full origin-left rounded-full bg-accent" style={{ transform: `scaleX(${Math.min(idx / cards.length, 1)})` }} />
+          <div className="h-full origin-left rounded-full bg-accent transition-transform duration-(--dur-3) ease-out" style={{ transform: `scaleX(${Math.min(idx / cards.length, 1)})` }} />
         </div>
       )}
       {failure && <Alert failure={failure} />}
       {card && (
+        <ViewTransition key={card.id} enter="tarjeta-entra" exit="tarjeta-sale" default="none">
         <article aria-label="Tarjeta" className="flex min-h-72 flex-col gap-5 rounded-sheet border border-line bg-sheet px-8 py-7 shadow-sheet">
           <p className="whitespace-pre-wrap font-read text-2xl leading-snug">{card.front}</p>
           {revealed ? (
             <>
-              <p className="whitespace-pre-wrap border-t border-dashed border-line pt-5 font-read text-lg leading-relaxed text-ink-2">{card.back}</p>
+              <p className="aparece-baja whitespace-pre-wrap border-t border-dashed border-line pt-5 font-read text-lg leading-relaxed text-ink-2">{card.back}</p>
               <div role="group" aria-label="Calificar" className="mt-auto grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {RATINGS.map(([r, label, tone]) => (
                   <button
@@ -186,6 +190,7 @@ function Cards({ subjectId }: { subjectId: Id }) {
             ) : null}
           </p>
         </article>
+        </ViewTransition>
       )}
     </div>
   );
