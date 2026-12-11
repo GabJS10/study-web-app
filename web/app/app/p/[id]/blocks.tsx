@@ -54,7 +54,7 @@ function BlockFrame(props: { title: string; editing: boolean; onEdit: () => void
 
 function ErrorText({ children }: { children: React.ReactNode }) {
   return (
-    <p role="alert" className="font-mono text-[12px] text-focus-ink">
+    <p role="alert" className="font-mono text-[12px] text-err">
       {children}
     </p>
   );

@@ -12,7 +12,8 @@ const h = vi.hoisted(() => ({
     deleteDocument: vi.fn(async () => undefined),
   },
 }));
-vi.mock("@/lib/api-client", () => ({ api: h.api, uploadDocument: vi.fn() }));
+const upload = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("@/lib/api-client", () => ({ api: h.api, uploadDocument: upload }));
 
 const { Documentos } = await import("./documentos");
 
@@ -48,7 +49,7 @@ describe("documentos", () => {
     render(<Documentos />);
     expect((await screen.findByRole("status")).textContent).toBe("Procesando");
     await act(() => vi.advanceTimersByTimeAsync(3000));
-    const lista = screen.getByRole("list", { name: "PDFs de la materia" });
+    const lista = screen.getByRole("table", { name: "PDFs de la materia" });
     expect(await within(lista).findByText("Listo")).toBeTruthy();
     expect(within(lista).getByText(/30 páginas/)).toBeTruthy();
     const llamadas = h.api.listDocuments.mock.calls.length;
@@ -69,5 +70,17 @@ describe("documentos", () => {
     render(<Documentos />);
     fireEvent.click(await screen.findByRole("button", { name: "Confirmar subida" }));
     await vi.waitFor(() => expect(h.api.completeDocument).toHaveBeenCalledWith("d1"));
+  });
+
+  it("soltar un PDF en la zona lo sube a la materia elegida; otro tipo de archivo se ignora", async () => {
+    h.api.listDocuments.mockResolvedValue({ items: [] });
+    render(<Documentos />);
+    const zona = (await screen.findByText("Arrastra un PDF aquí")).closest("div")!.parentElement!;
+    const txt = new File(["x"], "notas.txt", { type: "text/plain" });
+    fireEvent.drop(zona, { dataTransfer: { files: [txt], types: ["Files"] } });
+    expect(upload).not.toHaveBeenCalled();
+    const pdf = new File(["%PDF"], "cap5.pdf", { type: "application/pdf" });
+    fireEvent.drop(zona, { dataTransfer: { files: [pdf], types: ["Files"] } });
+    await vi.waitFor(() => expect(upload).toHaveBeenCalledWith(pdf, "s1"));
   });
 });

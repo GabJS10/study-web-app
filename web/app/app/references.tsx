@@ -37,7 +37,7 @@ export function References({ targets, empty = "Todavía nada enlaza aquí." }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- key resume los destinos
   }, [key]);
 
-  if (error) return <p role="alert" className="text-sm text-focus-ink">{error}</p>;
+  if (error) return <p role="alert" className="text-sm text-err">{error}</p>;
   if (!items) return <p className="text-sm text-muted">Cargando referencias…</p>;
   if (!items.length) return <p className="text-sm text-muted">{empty}</p>;
   return (

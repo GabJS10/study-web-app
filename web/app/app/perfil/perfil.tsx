@@ -125,7 +125,7 @@ export function Perfil() {
 
   return (
     <section aria-label="Perfil de estudio" className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Perfil de estudio</h1>
+      <h1 className="font-display text-3xl font-medium">Perfil de estudio</h1>
       <p className="text-sm text-ink-2">Lo que la app recuerda de ti. El asistente y los comandos lo leen para responderte a tu manera; nunca cambia sus reglas.</p>
       {failure && <Alert failure={failure} />}
       {!items && !failure && <p className="text-sm text-muted">Cargando…</p>}
@@ -135,7 +135,7 @@ export function Perfil() {
           const list = items.filter((m) => m.kind === k);
           return (
             <section key={k} aria-labelledby={`grupo-${k}`} className="flex flex-col gap-2">
-              <h2 id={`grupo-${k}`} tabIndex={-1} className="text-base font-semibold">
+              <h2 id={`grupo-${k}`} tabIndex={-1} className="etiqueta">
                 {title}
               </h2>
               {list.length ? (
@@ -228,7 +228,7 @@ export function Perfil() {
 
       {mastery && (
         <table className="w-full border-collapse text-left text-sm">
-          <caption className="mb-2 text-left text-base font-semibold">Dominio por tema (últimos 30 días)</caption>
+          <caption className="etiqueta mb-2 text-left">Dominio por tema (últimos 30 días)</caption>
           <thead className="text-xs text-muted">
             <tr>
               <th scope="col" className="py-1 font-normal">Tema</th>

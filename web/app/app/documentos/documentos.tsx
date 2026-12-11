@@ -80,16 +80,23 @@ export function Documentos() {
     load();
   }
 
+  const chip = (st: DocumentStatus) =>
+    st === "ready" ? "bg-ok-soft text-ok" : st === "error" ? "bg-err-soft text-err" : st === "processing" ? "bg-warn-soft text-warn" : "border border-line text-ink-2";
+  const accion = "rounded-control border border-line px-2 py-0.5 text-ink-2 hover:bg-soft";
+
   return (
-    <section aria-label="Documentos" className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Documentos</h1>
+    <section aria-label="Documentos" className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-8 py-6">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-3xl font-medium">Documentos</h1>
+          <p className="mt-1 text-sm text-muted">El asistente solo responde con los PDF que están listos.</p>
+        </div>
         <label className="flex items-center gap-2 text-sm text-ink-2">
           Materia
           <select
             value={subjectId}
             onChange={(e) => setSubjectId(e.target.value)}
-            className="rounded-control border border-line bg-sheet px-2 py-1 text-ink"
+            className="h-[30px] rounded-control border border-line bg-sheet px-2 text-ink"
           >
             {subjects.map((s) => (
               <option key={s.id} value={s.id}>
@@ -103,79 +110,114 @@ export function Documentos() {
       {!subjects.length && <p className="text-muted">Crea una materia para subir sus PDFs.</p>}
 
       {subjectId && (
-        <label className="flex w-fit cursor-pointer items-center gap-2 rounded-control bg-accent px-3 py-1.5 text-sm font-medium text-on-accent focus-within:outline-2 focus-within:outline-accent">
-          {uploading ? "Subiendo…" : "Subir PDF"}
-          <input
-            type="file"
-            accept="application/pdf"
-            disabled={uploading}
-            className="sr-only"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = "";
-              if (f) upload(f);
-            }}
-          />
-        </label>
+        <div
+          onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            const f = [...e.dataTransfer.files].find((x) => x.type === "application/pdf");
+            if (f && !uploading) upload(f);
+          }}
+          className="flex flex-wrap items-center gap-4 rounded-sheet border-[1.5px] border-dashed border-line bg-sheet px-5 py-4"
+        >
+          <span aria-hidden="true" className="flex size-10 items-center justify-center rounded-block bg-accent-soft text-accent-ink">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <path d="M12 16V4M7 9l5-5 5 5M5 20h14" />
+            </svg>
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">Arrastra un PDF aquí</p>
+            <p className="text-sm text-muted">Se prepara para el asistente en unos minutos.</p>
+          </div>
+          <label className="flex cursor-pointer items-center rounded-control bg-accent px-3 py-1 text-sm font-medium text-on-accent hover:opacity-90 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
+            {uploading ? "Subiendo…" : "Subir PDF"}
+            <input
+              type="file"
+              accept="application/pdf"
+              disabled={uploading}
+              className="sr-only"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) upload(f);
+              }}
+            />
+          </label>
+        </div>
       )}
 
       {error && (
-        <p role="alert" className="rounded-control border border-focus-line bg-focus-bg px-3 py-2 text-sm text-focus-ink">
+        <p role="alert" className="rounded-control bg-err-soft px-3 py-2 text-sm text-err">
           {error}
         </p>
       )}
 
-      <ul aria-label="PDFs de la materia" className="flex flex-col gap-2">
-        {docs.map((d) => (
-          <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 rounded-block border border-line bg-sheet p-3">
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <span className="truncate font-medium">{d.title}</span>
-              <span className="font-mono text-xs text-muted">
-                {d.file_name} · {mb(d.bytes)}
-                {d.page_count !== null && ` · ${d.page_count} páginas`}
-              </span>
-              {d.status === "error" && d.error_message && <span className="text-sm text-focus-ink">{d.error_message}</span>}
-            </div>
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span
-                role={d.status === "processing" || d.status === "uploading" ? "status" : undefined}
-                className={`rounded-control px-2 py-0.5 text-xs ${d.status === "ready" ? "bg-accent-soft text-accent-ink" : d.status === "error" ? "bg-focus-bg text-focus-ink" : "bg-app text-ink-2"}`}
-              >
-                {STATUS[d.status]}
-              </span>
-              {d.status === "ready" && (
-                <Link href={`/app/d/${d.id}`} className="rounded-control border border-line px-2 py-1 text-ink-2">
-                  Abrir
-                </Link>
-              )}
-              {(d.status === "processing" || d.status === "error") && (
-                <a href={`/api/v1/documents/${d.id}/file`} target="_blank" rel="noreferrer" className="rounded-control border border-line px-2 py-1 text-ink-2">
-                  Abrir
-                </a>
-              )}
-              {/* Si la confirmación falló después de subir (red, cola o copia local), se confirma desde aquí con el mismo
-                  id, sin elegir el PDF otra vez. Si el archivo no llegó, la API lo dice (409). */}
-              {d.status === "uploading" && !uploading && (
-                <button onClick={() => act(() => api.completeDocument(d.id))} className="rounded-control border border-line px-2 py-1 text-ink-2">
-                  Confirmar subida
-                </button>
-              )}
-              {d.status === "error" && (
-                <button onClick={() => act(() => api.retryDocument(d.id))} className="rounded-control border border-line px-2 py-1 text-ink-2">
-                  Reintentar
-                </button>
-              )}
-              <button
-                onClick={() => act(() => api.deleteDocument(d.id))}
-                aria-label={`Mandar ${d.title} a la papelera`}
-                className="rounded-control border border-line px-2 py-1 text-ink-2"
-              >
-                Papelera
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
+      {docs.length > 0 && (
+        <div className="overflow-x-auto rounded-sheet border border-line bg-sheet">
+          <table aria-label="PDFs de la materia" className="w-full min-w-[640px] border-separate border-spacing-0 text-sm">
+            <thead>
+              <tr>
+                <th scope="col" className="etiqueta w-[46%] border-b border-line px-4 py-2 text-left">Nombre</th>
+                <th scope="col" className="etiqueta w-[12%] border-b border-line px-4 py-2 text-left">Páginas</th>
+                <th scope="col" className="etiqueta w-[18%] border-b border-line px-4 py-2 text-left">Estado</th>
+                <th scope="col" className="etiqueta border-b border-line px-4 py-2 text-left">
+                  <span className="sr-only">Acciones</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="[&>tr:last-child>*]:border-b-0">
+              {docs.map((d) => (
+                <tr key={d.id}>
+                  <th scope="row" className="border-b border-line px-4 py-2.5 text-left font-normal">
+                    <span className="block truncate font-medium">{d.title}</span>
+                    <span className="cifra text-xs text-muted">
+                      {d.file_name} · {mb(d.bytes)}
+                    </span>
+                    {d.status === "error" && d.error_message && <span className="mt-1 block text-xs text-err">{d.error_message}</span>}
+                  </th>
+                  <td className="cifra border-b border-line px-4 py-2.5 text-ink-2">{d.page_count !== null ? `${d.page_count} páginas` : "—"}</td>
+                  <td className="border-b border-line px-4 py-2.5">
+                    <span
+                      role={d.status === "processing" || d.status === "uploading" ? "status" : undefined}
+                      className={`inline-block rounded-full px-2 py-0.5 text-xs ${chip(d.status)}`}
+                    >
+                      {STATUS[d.status]}
+                    </span>
+                  </td>
+                  <td className="border-b border-line px-4 py-2.5">
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      {d.status === "ready" && (
+                        <Link href={`/app/d/${d.id}`} className={accion}>
+                          Abrir
+                        </Link>
+                      )}
+                      {(d.status === "processing" || d.status === "error") && (
+                        <a href={`/api/v1/documents/${d.id}/file`} target="_blank" rel="noreferrer" className={accion}>
+                          Abrir
+                        </a>
+                      )}
+                      {/* Si la confirmación falló después de subir (red, cola o copia local), se confirma desde aquí con el mismo
+                          id, sin elegir el PDF otra vez. Si el archivo no llegó, la API lo dice (409). */}
+                      {d.status === "uploading" && !uploading && (
+                        <button onClick={() => act(() => api.completeDocument(d.id))} className={accion}>
+                          Confirmar subida
+                        </button>
+                      )}
+                      {d.status === "error" && (
+                        <button onClick={() => act(() => api.retryDocument(d.id))} className={accion}>
+                          Reintentar
+                        </button>
+                      )}
+                      <button onClick={() => act(() => api.deleteDocument(d.id))} aria-label={`Mandar ${d.title} a la papelera`} className={accion}>
+                        Papelera
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       {subjectId && !docs.length && <p className="text-muted">Esta materia todavía no tiene PDFs.</p>}
     </section>
   );

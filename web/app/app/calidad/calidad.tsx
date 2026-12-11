@@ -99,7 +99,7 @@ export function Calidad() {
 
   return (
     <section aria-label="Calidad" className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Calidad</h1>
+      <h1 className="font-display text-3xl font-medium">Calidad</h1>
       <p className="text-sm text-ink-2">La última corrida de evals de cada modelo. Solo puedes elegir un modelo que pasó las dos suites.</p>
       {failure && <Alert failure={failure} />}
       {!models && !failure && <p className="text-sm text-muted">Cargando…</p>}
@@ -142,7 +142,7 @@ export function Calidad() {
 
       {models && models.length > 0 && (
         <table className="w-full border-collapse text-left text-sm">
-          <caption className="mb-2 text-left text-base font-semibold">Modelos medidos con las evals</caption>
+          <caption className="etiqueta mb-2 text-left">Modelos medidos con las evals</caption>
           <thead className="text-xs text-muted">
             <tr>
               <th scope="col" className="py-1 font-normal">Modelo</th>

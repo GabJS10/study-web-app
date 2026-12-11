@@ -11,20 +11,20 @@ import type { AttemptResult, Flashcard, FlashcardRating, Id, Quiz, QuizSummary, 
 import { hrefFor } from "../references";
 
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-const RATINGS: [FlashcardRating, string][] = [
-  [1, "Otra vez"],
-  [2, "Difícil"],
-  [3, "Bien"],
-  [4, "Fácil"],
+const RATINGS: [FlashcardRating, string, string][] = [
+  [1, "Otra vez", "text-err"],
+  [2, "Difícil", "text-warn"],
+  [3, "Bien", "text-accent-ink"],
+  [4, "Fácil", "text-ok"],
 ];
-export const BTN = "rounded-control border border-line bg-sheet px-3 py-1.5 text-sm hover:bg-app focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
-export const PRIMARY = "rounded-control bg-accent px-3 py-1.5 text-sm text-on-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
+export const BTN = "rounded-control border border-line bg-sheet px-3 py-1 text-sm hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
+export const PRIMARY = "rounded-control bg-accent px-3 py-1 text-sm font-medium text-on-accent hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50";
 
 export type Failure = { message: string; retry?: () => void }; // sin retry: reintentar no cambiaría nada
 
 export function Alert({ failure }: { failure: Failure }) {
   return (
-    <p role="alert" className="rounded-control border border-focus-line bg-focus-bg px-3 py-2 text-sm text-focus-ink">
+    <p role="alert" className="rounded-control bg-err-soft px-3 py-2 text-sm text-err">
       {failure.message}{" "}
       {failure.retry && (
         <button type="button" onClick={failure.retry} className="underline">
@@ -133,7 +133,7 @@ function Cards({ subjectId }: { subjectId: Id }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <p ref={endMsg} tabIndex={-1} aria-live="polite" className="text-sm text-muted">
+      <p ref={endMsg} tabIndex={-1} aria-live="polite" className="cifra text-sm text-muted">
         {!cards
           ? failure
             ? ""
@@ -144,24 +144,36 @@ function Cards({ subjectId }: { subjectId: Id }) {
               ? "Cargando más tarjetas…"
               : `Nada más por hoy. Repasaste ${reviewed} ${reviewed === 1 ? "tarjeta" : "tarjetas"}.`}
       </p>
+      {cards && cards.length > 0 && (
+        <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-soft">
+          <div className="h-full origin-left rounded-full bg-accent" style={{ transform: `scaleX(${Math.min(idx / cards.length, 1)})` }} />
+        </div>
+      )}
       {failure && <Alert failure={failure} />}
       {card && (
-        <article aria-label="Tarjeta" className="flex flex-col gap-4 rounded-sheet border border-line bg-sheet p-6">
-          <p className="whitespace-pre-wrap text-lg font-medium">{card.front}</p>
+        <article aria-label="Tarjeta" className="flex min-h-72 flex-col gap-5 rounded-sheet border border-line bg-sheet px-8 py-7 shadow-sheet">
+          <p className="whitespace-pre-wrap font-read text-2xl leading-snug">{card.front}</p>
           {revealed ? (
             <>
-              <p className="whitespace-pre-wrap border-t border-line pt-4 text-ink-2">{card.back}</p>
-              <div role="group" aria-label="Calificar" className="flex flex-wrap gap-2">
-                {RATINGS.map(([r, label]) => (
-                  <button key={r} type="button" disabled={busy} onClick={() => rate(r)} aria-keyshortcuts={String(r)} className={BTN}>
-                    {label} ({r})
+              <p className="whitespace-pre-wrap border-t border-dashed border-line pt-5 font-read text-lg leading-relaxed text-ink-2">{card.back}</p>
+              <div role="group" aria-label="Calificar" className="mt-auto grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {RATINGS.map(([r, label, tone]) => (
+                  <button
+                    key={r}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => rate(r)}
+                    aria-keyshortcuts={String(r)}
+                    className={`rounded-block border border-line bg-sheet px-3 py-2 text-sm font-medium hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 ${tone}`}
+                  >
+                    {label} <span className="cifra font-normal text-muted">({r})</span>
                   </button>
                 ))}
               </div>
             </>
           ) : (
             <button ref={showBtn} type="button" onClick={() => setRevealed(true)} aria-keyshortcuts="Space" className={`${PRIMARY} self-start`}>
-              Mostrar respuesta <kbd className="font-mono text-xs">(espacio)</kbd>
+              Mostrar respuesta <kbd className="cifra text-xs">(espacio)</kbd>
             </button>
           )}
           <p className="text-xs text-muted">
@@ -254,16 +266,17 @@ function QuizRun({ quiz, onBack }: { quiz: Quiz; onBack: () => void }) {
 
   return (
     <section aria-label={quiz.title} className="flex flex-col gap-4">
-      <p aria-live="polite" className="text-sm text-muted">
+      <p aria-live="polite" className="cifra text-sm text-muted">
         Pregunta {Math.min(idx + 1, quiz.questions.length)} de {quiz.questions.length}
       </p>
       {failure && <Alert failure={failure} />}
-      <fieldset role="radiogroup" aria-labelledby={`q-${idx}`} className="flex flex-col gap-2 rounded-sheet border border-line bg-sheet p-6">
-        <legend id={`q-${idx}`} className="text-lg font-medium">
+      <fieldset role="radiogroup" aria-labelledby={`q-${idx}`} className="flex flex-col gap-2 rounded-sheet border border-line bg-sheet p-6 shadow-sheet">
+        <legend id={`q-${idx}`} className="font-read text-xl">
           {q.prompt}
         </legend>
         {q.options.map((o, i) => (
-          <label key={i} className="flex items-center gap-2 rounded-control px-2 py-1 hover:bg-app">
+          <label key={i} className="flex items-center gap-2 rounded-control px-2 py-1.5 hover:bg-soft has-checked:bg-accent-soft">
+
             <input type="radio" name={`q-${idx}`} checked={choice === i} onChange={() => setChoice(i)} />
             {o}
           </label>
@@ -322,9 +335,9 @@ function Quizzes({ subjectId }: { subjectId: Id }) {
       <ul className="flex flex-col gap-2">
         {items?.map((q) => (
           <li key={q.id}>
-            <button type="button" onClick={() => start(q.id)} className="flex w-full items-center gap-3 rounded-block border border-line bg-sheet p-3 text-left hover:bg-app focus-visible:outline-2 focus-visible:outline-accent">
+            <button type="button" onClick={() => start(q.id)} className="flex w-full items-center gap-3 rounded-block border border-line bg-sheet px-4 py-2.5 text-left hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent">
               <span className="flex-1 font-medium">{q.title}</span>
-              <span className="font-mono text-xs text-muted">
+              <span className="cifra text-xs text-muted">
                 {q.question_count} preg.{q.last_attempt ? ` · último: ${q.last_attempt.score} / ${q.last_attempt.total}` : ""}
               </span>
             </button>
@@ -357,12 +370,12 @@ export function Repaso() {
   }, []);
 
   return (
-    <section aria-label="Repaso" className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6">
+    <section aria-label="Repaso" className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-8 py-6">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="flex-1 text-2xl font-semibold tracking-tight">Repaso</h1>
+        <h1 className="flex-1 font-display text-3xl font-medium">Repaso</h1>
         <label className="flex items-center gap-2 text-sm text-ink-2">
           Materia
-          <select value={subjectId} onChange={(e) => setPicked(e.target.value)} className="rounded-control border border-line bg-sheet px-2 py-1 text-ink">
+          <select value={subjectId} onChange={(e) => setPicked(e.target.value)} className="h-[30px] rounded-control border border-line bg-sheet px-2 text-ink">
             <option value="">Todas</option>
             {subjects?.map((s) => (
               <option key={s.id} value={s.id}>
@@ -385,7 +398,7 @@ export function Repaso() {
             role="tab"
             aria-selected={tab === k}
             onClick={() => setTab(k)}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === k ? "border-accent font-medium text-ink" : "border-transparent text-muted"}`}
+            className={`-mb-px border-b-2 px-3 py-1.5 text-sm transition-colors duration-(--dur-1) ${tab === k ? "border-accent font-medium text-ink" : "border-transparent text-muted hover:text-ink"}`}
           >
             {label}
           </button>

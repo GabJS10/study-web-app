@@ -171,7 +171,7 @@ export function Sidebar() {
     run(() => api.movePage(draggedId, { subject_id: subjectId, ...to }).then(notifyPagesChanged));
   };
 
-  const btnBarra = "flex size-7 shrink-0 items-center justify-center rounded-control text-muted hover:bg-sheet hover:text-ink focus-visible:outline-2 focus-visible:outline-accent";
+  const btnBarra = "flex size-7 shrink-0 items-center justify-center rounded-control text-muted transition-colors duration-(--dur-1) hover:bg-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-accent";
   const iconoBarra = (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
       <rect x="3" y="4" width="18" height="16" rx="2" />
@@ -199,10 +199,10 @@ export function Sidebar() {
           </button>
         </div>
       )}
-    <nav id="barra-lateral" hidden={!!plegada} aria-label="Materias y páginas" className="box-border flex w-64 shrink-0 flex-col gap-3.5 overflow-y-auto bg-app px-2.5 py-3.5 max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:border-r max-md:border-line max-md:shadow-lg">
+    <nav id="barra-lateral" hidden={!!plegada} aria-label="Materias y páginas" className="box-border flex w-64 shrink-0 flex-col gap-3 overflow-y-auto border-r border-line bg-sheet px-2.5 py-3.5 max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:border-r max-md:border-line max-md:shadow-lg">
       <div className="flex items-center gap-2.5 px-1.5">
-        <div className="flex size-7 items-center justify-center rounded-control bg-ink font-semibold text-app">E</div>
-        <Link href="/app" className="text-[15px] font-semibold">
+        <div className="flex size-6 items-center justify-center rounded-[4px] bg-accent text-[13px] font-semibold text-on-accent" aria-hidden="true">E</div>
+        <Link href="/app" className="font-display text-lg font-medium">
           Estudio
         </Link>
         <button
@@ -223,7 +223,7 @@ export function Sidebar() {
       <Link
         href="/app"
         aria-current={pathname === "/app" ? "page" : undefined}
-        className={`flex h-8 items-center gap-2.5 rounded-control px-2.5 ${pathname === "/app" ? "border border-line bg-sheet font-medium" : "hover:bg-sheet"}`}
+        className={`flex h-[30px] items-center gap-2.5 rounded-control px-2.5 transition-colors duration-(--dur-1) ${pathname === "/app" ? "bg-accent-soft font-medium text-accent-ink" : "text-ink-2 hover:bg-soft hover:text-ink"}`}
       >
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <circle cx="12" cy="12" r="4" />
@@ -235,21 +235,21 @@ export function Sidebar() {
         href="/app/buscar"
         aria-current={pathname === "/app/buscar" ? "page" : undefined}
         aria-keyshortcuts="Control+K Meta+K"
-        className={`flex h-8 items-center gap-2.5 rounded-control px-2.5 ${pathname === "/app/buscar" ? "border border-line bg-sheet font-medium" : "hover:bg-sheet"}`}
+        className={`flex h-[30px] items-center gap-2.5 rounded-control px-2.5 transition-colors duration-(--dur-1) ${pathname === "/app/buscar" ? "bg-accent-soft font-medium text-accent-ink" : "text-ink-2 hover:bg-soft hover:text-ink"}`}
       >
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <circle cx="11" cy="11" r="7" />
           <path d="m20 20-3.5-3.5" />
         </svg>
         Buscar
-        <kbd aria-hidden="true" className="ml-auto font-mono text-[11px] text-muted">
+        <kbd aria-hidden="true" className="cifra ml-auto rounded-[4px] border border-line px-1 text-[11px] text-muted">
           Ctrl K
         </kbd>
       </Link>
       <Link
         href="/app/repaso"
         aria-current={pathname === "/app/repaso" ? "page" : undefined}
-        className={`flex h-8 items-center gap-2.5 rounded-control px-2.5 ${pathname === "/app/repaso" ? "border border-line bg-sheet font-medium" : "hover:bg-sheet"}`}
+        className={`flex h-[30px] items-center gap-2.5 rounded-control px-2.5 transition-colors duration-(--dur-1) ${pathname === "/app/repaso" ? "bg-accent-soft font-medium text-accent-ink" : "text-ink-2 hover:bg-soft hover:text-ink"}`}
       >
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <rect x="3" y="6" width="14" height="14" rx="2" />
@@ -257,7 +257,7 @@ export function Sidebar() {
         </svg>
         Repaso
         {due > 0 && (
-          <span className="ml-auto rounded-full bg-accent-soft px-1.5 font-mono text-[11px] text-accent-ink">
+          <span className="cifra ml-auto rounded-[4px] bg-accent-soft px-1.5 text-[11px] text-accent-ink">
             {due}
             <span className="sr-only"> por repasar hoy</span>
           </span>
@@ -266,7 +266,7 @@ export function Sidebar() {
       <Link
         href="/app/agenda"
         aria-current={pathname === "/app/agenda" ? "page" : undefined}
-        className={`flex h-8 items-center gap-2.5 rounded-control px-2.5 ${pathname === "/app/agenda" ? "border border-line bg-sheet font-medium" : "hover:bg-sheet"}`}
+        className={`flex h-[30px] items-center gap-2.5 rounded-control px-2.5 transition-colors duration-(--dur-1) ${pathname === "/app/agenda" ? "bg-accent-soft font-medium text-accent-ink" : "text-ink-2 hover:bg-soft hover:text-ink"}`}
       >
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <rect x="3" y="4" width="18" height="17" rx="2" />
@@ -277,7 +277,7 @@ export function Sidebar() {
       <Link
         href="/app/documentos"
         aria-current={pathname === "/app/documentos" ? "page" : undefined}
-        className={`flex h-8 items-center gap-2.5 rounded-control px-2.5 ${pathname === "/app/documentos" ? "border border-line bg-sheet font-medium" : "hover:bg-sheet"}`}
+        className={`flex h-[30px] items-center gap-2.5 rounded-control px-2.5 transition-colors duration-(--dur-1) ${pathname === "/app/documentos" ? "bg-accent-soft font-medium text-accent-ink" : "text-ink-2 hover:bg-soft hover:text-ink"}`}
       >
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2Z" />
@@ -288,7 +288,7 @@ export function Sidebar() {
       <Link
         href="/app/perfil"
         aria-current={pathname === "/app/perfil" ? "page" : undefined}
-        className={`flex h-8 items-center gap-2.5 rounded-control px-2.5 ${pathname === "/app/perfil" ? "border border-line bg-sheet font-medium" : "hover:bg-sheet"}`}
+        className={`flex h-[30px] items-center gap-2.5 rounded-control px-2.5 transition-colors duration-(--dur-1) ${pathname === "/app/perfil" ? "bg-accent-soft font-medium text-accent-ink" : "text-ink-2 hover:bg-soft hover:text-ink"}`}
       >
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <circle cx="12" cy="8" r="4" />
@@ -299,7 +299,7 @@ export function Sidebar() {
       <Link
         href="/app/calidad"
         aria-current={pathname === "/app/calidad" ? "page" : undefined}
-        className={`flex h-8 items-center gap-2.5 rounded-control px-2.5 ${pathname === "/app/calidad" ? "border border-line bg-sheet font-medium" : "hover:bg-sheet"}`}
+        className={`flex h-[30px] items-center gap-2.5 rounded-control px-2.5 transition-colors duration-(--dur-1) ${pathname === "/app/calidad" ? "bg-accent-soft font-medium text-accent-ink" : "text-ink-2 hover:bg-soft hover:text-ink"}`}
       >
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
@@ -308,11 +308,11 @@ export function Sidebar() {
       </Link>
 
       <div className="flex items-center justify-between px-2.5 pt-1">
-        <span className="font-mono text-[11px] tracking-[0.06em] text-muted">MATERIAS</span>
+        <h2 className="etiqueta">Materias</h2>
       </div>
 
       {error && (
-        <p role="alert" className="rounded-control border border-focus-line bg-focus-bg px-2.5 py-2 text-[13px] text-focus-ink">
+        <p role="alert" className="rounded-control bg-err-soft px-2.5 py-2 text-[13px] text-err">
           {error}
         </p>
       )}
@@ -325,7 +325,7 @@ export function Sidebar() {
             return (
               <li key={s.id}>
                 <div
-                  className="group flex h-[30px] items-center gap-1.5 rounded-control px-1.5 hover:bg-sheet"
+                  className="group flex h-7 items-center gap-1.5 rounded-control px-1.5 transition-colors duration-(--dur-1) hover:bg-soft"
                   onDragOver={(e) => e.dataTransfer.types.includes(DRAG_TYPE) && e.preventDefault()}
                   onDrop={(e) => {
                     e.preventDefault();
@@ -379,7 +379,7 @@ export function Sidebar() {
       <NewSubject onCreate={createSubject} />
 
       <div className="mt-auto flex items-center justify-between gap-2 border-t border-line px-2.5 pt-2.5">
-        <span className="font-mono text-[11px] text-muted">Alt+↑/↓ reordena</span>
+        <span className="cifra text-[11px] text-muted">Alt+↑/↓ reordena</span>
         <SignOutButton />
       </div>
     </nav>
@@ -427,8 +427,8 @@ function PageList(props: {
                 if (dragged && dragged !== page.id && mark) props.onMove(dragged, page.id, mark);
               }}
               style={{ paddingLeft: 10 + props.depth * 16 }}
-              className={`group flex h-[30px] items-center gap-1.5 rounded-control pr-1.5 ${
-                active ? "border border-line bg-sheet font-medium shadow-[inset_2px_0_0_var(--accent)]" : "hover:bg-sheet"
+              className={`group flex h-7 items-center gap-1.5 rounded-control pr-1.5 transition-colors duration-(--dur-1) ${
+                active ? "bg-accent-soft font-medium text-accent-ink" : "text-ink-2 hover:bg-soft hover:text-ink"
               } ${mark === "before" ? "shadow-[inset_0_2px_0_var(--accent)]" : ""} ${mark === "after" ? "shadow-[inset_0_-2px_0_var(--accent)]" : ""} ${
                 mark === "inside" ? "outline outline-2 outline-accent" : ""
               }`}
@@ -466,7 +466,7 @@ function RowButton({ label, onClick, icon }: { label: string; onClick: () => voi
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="flex size-6 shrink-0 items-center justify-center rounded-control text-muted opacity-0 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
+      className="flex size-6 shrink-0 items-center justify-center rounded-control text-muted opacity-0 transition-opacity duration-(--dur-1) hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
     >
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
         <path d={icon} />
@@ -512,7 +512,7 @@ function NewSubject({ onCreate }: { onCreate: (name: string) => void }) {
         name="materia"
         maxLength={120}
         placeholder="+ Nueva materia"
-        className="h-8 min-w-0 flex-1 rounded-control border border-transparent bg-transparent px-2 placeholder:text-muted focus:border-line focus:bg-sheet"
+        className="h-[30px] min-w-0 flex-1 rounded-control border border-transparent bg-transparent px-2 placeholder:text-muted focus:border-line focus:bg-app"
       />
     </form>
   );

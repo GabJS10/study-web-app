@@ -398,7 +398,7 @@ export function Pomodoro({ userId }: { userId: string }) {
           </div>
 
           {notice && (
-            <p role="alert" className="text-xs text-focus-ink">
+            <p role="alert" className="text-xs text-err">
               {notice}
             </p>
           )}
