@@ -125,7 +125,7 @@ export function Assistant() {
       <button
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex h-8 items-center gap-2 rounded-control bg-accent px-3 text-sm font-medium text-on-accent"
+        className="flex h-[30px] items-center gap-2 rounded-control bg-accent px-3 text-sm font-medium text-on-accent hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" />
@@ -135,22 +135,23 @@ export function Assistant() {
       {open && (
         <aside
           aria-label="Panel del asistente"
-          className="fixed inset-y-0 right-0 z-30 flex w-full max-w-sm flex-col gap-3 border-l border-line bg-sheet p-4 shadow-lg"
+          className="fixed inset-y-0 right-0 z-30 flex w-full max-w-sm flex-col gap-3 border-l border-line bg-sheet p-4 shadow-sheet"
         >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-semibold">Asistente</h2>
-            <button onClick={() => setOpen(false)} aria-label="Cerrar el asistente" className="rounded-control px-2 py-1 text-muted">
+          <div className="-mx-4 -mt-4 flex items-center gap-2 border-b border-line px-4 py-3">
+            <h2 className="font-display text-lg font-medium">Asistente</h2>
+            <span className="etiqueta ml-auto">Solo tus documentos</span>
+            <button onClick={() => setOpen(false)} aria-label="Cerrar el asistente" className="rounded-control px-2 py-1 text-muted hover:bg-soft hover:text-ink">
               ✕
             </button>
           </div>
           {about ? (
-            <p className="font-mono text-xs text-muted">alcance: este documento</p>
+            <p className="cifra text-xs text-muted">alcance: este documento</p>
           ) : page.page_id ? (
-            <p className="font-mono text-xs text-muted">alcance: esta página y su materia</p>
+            <p className="cifra text-xs text-muted">alcance: esta página y su materia</p>
           ) : (
             <label className="flex items-center gap-2 text-sm text-ink-2">
               Materia
-              <select value={subjectId ?? ""} onChange={(e) => setChosen(e.target.value)} className="rounded-control border border-line bg-sheet px-2 py-1 text-ink">
+              <select value={subjectId ?? ""} onChange={(e) => setChosen(e.target.value)} className="h-[30px] rounded-control border border-line bg-sheet px-2 text-ink">
                 {subjects.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -164,10 +165,10 @@ export function Assistant() {
             {turns.length === 0 && <p className="text-sm text-muted">Pregunta algo sobre tus PDF: la respuesta cita la página.</p>}
             {turns.map((t) => (
               <div key={t.id} className="flex flex-col gap-2">
-                <p className="self-end rounded-block bg-accent-soft px-3 py-2 text-sm text-accent-ink">{t.question}</p>
-                {t.stage && <p className="font-mono text-xs text-muted">{t.stage}</p>}
+                <p className="max-w-[88%] self-end rounded-block rounded-br-sm bg-soft px-3 py-2 text-sm text-ink">{t.question}</p>
+                {t.stage && <p className="cifra text-xs text-muted">{t.stage}</p>}
                 {t.found === false && (
-                  <span className="self-start rounded-control border border-focus-line bg-focus-bg px-2 py-0.5 text-xs text-focus-ink">
+                  <span className="self-start rounded-full bg-warn-soft px-2 py-0.5 text-xs text-warn">
                     Sin respuesta en tus documentos
                   </span>
                 )}
@@ -179,9 +180,9 @@ export function Assistant() {
                         <Link
                           href={`/app/d/${c.document_id}?page=${c.page_number}`}
                           title={c.quote}
-                          className="rounded-control border border-line px-2 py-0.5 font-mono text-xs text-accent-ink no-underline"
+                          className="cifra rounded-control border border-line px-2 py-0.5 text-xs text-accent-ink no-underline hover:bg-accent-soft"
                         >
-                          [{c.n}] {titles.get(c.document_id) ?? "Documento"} · p. {c.page_number}
+                          [{c.n}] {titles.get(c.document_id) ?? "Documento"} · pág. {c.page_number}
                         </Link>
                       </li>
                     ))}
@@ -198,8 +199,8 @@ export function Assistant() {
           )}
           <form onSubmit={send} className="flex flex-col gap-2">
             {about && (
-              <figure className="flex items-start gap-2 rounded-control border border-line bg-app px-3 py-2">
-                <blockquote aria-label="Subrayado adjunto" className="line-clamp-4 flex-1 text-xs italic text-ink-2">
+              <figure className="flex items-start gap-2 rounded-control bg-accent-soft px-3 py-2">
+                <blockquote aria-label="Subrayado adjunto" className="line-clamp-4 flex-1 font-read text-xs text-accent-ink">
                   {about.highlight.text}
                 </blockquote>
                 <button type="button" onClick={() => setAbout(null)} aria-label="Quitar el subrayado" className="text-xs text-muted hover:text-ink">
@@ -220,11 +221,11 @@ export function Assistant() {
               rows={3}
               maxLength={4000}
               placeholder="Pregunta a tus apuntes…"
-              className="rounded-control border border-line bg-sheet px-3 py-2 text-sm text-ink"
+              className="rounded-block border border-line bg-app px-3 py-2 text-sm text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
             />
             <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-xs text-muted">{quota ? `${quota.weekly_used} de ${quota.weekly_limit} preguntas esta semana` : ""}</span>
-              <button type="submit" disabled={busy || !scope || !question.trim()} className="rounded-control bg-accent px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50">
+              <span className="cifra text-xs text-muted">{quota ? `${quota.weekly_used} de ${quota.weekly_limit} preguntas esta semana` : ""}</span>
+              <button type="submit" disabled={busy || !scope || !question.trim()} className="rounded-control bg-accent px-3 py-1 text-sm font-medium text-on-accent hover:opacity-90 disabled:opacity-50">
                 Enviar
               </button>
             </div>

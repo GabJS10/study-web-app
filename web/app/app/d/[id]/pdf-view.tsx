@@ -29,9 +29,10 @@ export type Theme = "light" | "sepia" | "dark";
 const PAGE_COLORS: Record<Theme, { background: string; foreground: string } | undefined> = {
   light: undefined,
   sepia: { background: "#f4ecd8", foreground: "#5b4636" },
-  dark: { background: "#1f1f1f", foreground: "#d6d6d6" },
+  dark: { background: "#1b1c1f", foreground: "#dcd6c9" },
 };
-const PAGE_BG: Record<Theme, string> = { light: "bg-white", sepia: "bg-[#f4ecd8]", dark: "bg-[#1f1f1f]" };
+// Mismos tonos que --paper y --read-ink del tema oscuro (app/globals.css).
+const PAGE_BG: Record<Theme, string> = { light: "bg-white", sepia: "bg-[#f4ecd8]", dark: "bg-[#1b1c1f]" };
 
 export type PdfViewProps = {
   url: string;

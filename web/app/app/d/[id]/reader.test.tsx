@@ -250,12 +250,24 @@ describe("mejoras del uso diario", () => {
     const { unmount } = render(<Reader id={DOC.id} />);
     await screen.findByTestId("visor");
     expect(h.view!.theme).toBe("light");
-    fireEvent.change(screen.getByRole("combobox", { name: "Tema del lector" }), { target: { value: "dark" } });
-    expect(h.view!.theme).toBe("dark");
+    fireEvent.change(screen.getByRole("combobox", { name: "Tema del lector" }), { target: { value: "sepia" } });
+    expect(h.view!.theme).toBe("sepia");
     unmount();
     render(<Reader id={DOC.id} />);
     await screen.findByTestId("visor");
+    await waitFor(() => expect(h.view!.theme).toBe("sepia"));
+    localStorage.clear();
+  });
+
+  it("la hoja «Auto» sigue al tema de la app, y el antiguo «Oscuro» guardado pasa a «Auto»", async () => {
+    localStorage.setItem("estudio:lector:tema", JSON.stringify("dark"));
+    render(<Reader id={DOC.id} />);
+    await screen.findByTestId("visor");
+    await waitFor(() => expect((screen.getByRole("combobox", { name: "Tema del lector" }) as HTMLSelectElement).value).toBe("auto"));
+    expect(h.view!.theme).toBe("light"); // la app está en claro (jsdom no tiene tema oscuro)
+    act(() => document.documentElement.setAttribute("data-theme", "dark"));
     await waitFor(() => expect(h.view!.theme).toBe("dark"));
+    document.documentElement.removeAttribute("data-theme");
     localStorage.clear();
   });
 });
