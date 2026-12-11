@@ -13,6 +13,9 @@
   --muted: #6e685c;
   --accent: #1d3f94;
   --accent-soft: #e4e9f5;
+  --cover: #1d3f94; /* portada de entrar y registrarse */
+  --cover-ink: #fffefa;
+  --cover-muted: #c9d3ee;
   --accent-ink: #1a367d;
   --on-accent: #ffffff;
   /* Lectura: la hoja y su texto (páginas y modo «Texto» del lector) */
@@ -53,6 +56,9 @@
     --muted: #958f83;
     --accent: #8ea7e6;
     --accent-soft: #1e2539;
+    --cover: #1e2539;
+    --cover-ink: #ece7dc;
+    --cover-muted: #a9b6d8;
     --accent-ink: #bccbf3;
     --on-accent: #111214;
     --paper: #1b1c1f;
@@ -82,6 +88,9 @@
   --muted: #958f83;
   --accent: #8ea7e6;
   --accent-soft: #1e2539;
+  --cover: #1e2539;
+  --cover-ink: #ece7dc;
+  --cover-muted: #a9b6d8;
   --accent-ink: #bccbf3;
   --on-accent: #111214;
   --paper: #1b1c1f;
@@ -109,6 +118,9 @@
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
+  --color-cover: var(--cover);
+  --color-cover-ink: var(--cover-ink);
+  --color-cover-muted: var(--cover-muted);
   --color-accent-ink: var(--accent-ink);
   --color-on-accent: var(--on-accent);
   --color-soft: var(--soft);
