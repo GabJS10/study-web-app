@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, ViewTransition } from "react";
 import { auth } from "@/lib/auth";
 import { Assistant } from "./assistant";
 import { Pomodoro } from "./pomodoro";
@@ -19,7 +19,8 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
               <PomodoroDeLaCuenta />
               <Assistant />
             </div>
-            {children}
+            {/* Al cambiar de página de la app, el contenido se funde con el nuevo (--dur-2, app/globals.css). */}
+            <ViewTransition>{children}</ViewTransition>
           </main>
         </div>
       </RequireSession>

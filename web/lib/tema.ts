@@ -23,9 +23,14 @@ export function aplicarTema(t: Tema) {
   } catch {
     // sin localStorage el tema vale solo para esta visita
   }
-  if (t === "sistema") delete html.dataset.theme;
-  else html.dataset.theme = t;
-  window.dispatchEvent(new Event(CAMBIO));
+  const cambiar = () => {
+    if (t === "sistema") delete html.dataset.theme;
+    else html.dataset.theme = t;
+    window.dispatchEvent(new Event(CAMBIO));
+  };
+  // Fundido de toda la pantalla donde el navegador lo soporta (y sin «reducir movimiento», ver app/globals.css).
+  if (document.startViewTransition) document.startViewTransition(cambiar);
+  else cambiar();
 }
 
 const CAMBIO = "estudio:tema";

@@ -318,7 +318,7 @@ export function Reader({ id }: { id: Id }) {
           )}
         </div>
         {/* Oculto, no desmontado: la vista previa de la IA no vuelve a pedir ni pierde lo generado. */}
-        <aside id="lector-panel" hidden={!panel} aria-label="Panel del lector" className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-sheet p-3">
+        <aside id="lector-panel" hidden={!panel} aria-label="Panel del lector" className="entra-derecha flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-sheet p-3">
             <Legend labels={labels} onSave={(l) => run(async () => (setLabels(await api.putHighlightLabels(l)), true))} />
             {notesError && (
               <p role="alert" className="rounded-control bg-err-soft px-3 py-2 text-xs text-err">

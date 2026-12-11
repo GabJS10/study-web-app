@@ -178,7 +178,7 @@ export function Documentos() {
                   <td className="border-b border-line px-4 py-2.5">
                     <span
                       role={d.status === "processing" || d.status === "uploading" ? "status" : undefined}
-                      className={`inline-block rounded-full px-2 py-0.5 text-xs ${chip(d.status)}`}
+                      className={`inline-block rounded-full px-2 py-0.5 text-xs transition-colors duration-(--dur-2) ${chip(d.status)}`}
                     >
                       {STATUS[d.status]}
                     </span>

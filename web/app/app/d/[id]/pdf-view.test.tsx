@@ -286,3 +286,40 @@ describe("visor", () => {
     expect(onPage).toHaveBeenLastCalledWith(1);
   });
 });
+
+describe("ancho del visor", () => {
+  it("varios cambios seguidos (la barra lateral animando su ancho) redibujan una sola vez, con el ancho final", async () => {
+    let avisar = () => {};
+    const prev = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(cb: () => void) {
+        avisar = cb;
+      }
+      observe() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    let ancho = 600;
+    const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth")!;
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => ancho });
+    onTestFinished(() => {
+      globalThis.ResizeObserver = prev;
+      Object.defineProperty(HTMLElement.prototype, "clientWidth", desc);
+    });
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    render(<PdfView {...props()} />);
+    await act(async () => {});
+    const anchos = () => new Set(seen.pages.map((p) => p.width));
+    expect(anchos()).toEqual(new Set([600 - 32]));
+    seen.pages.length = 0;
+    for (const w of [580, 520, 450, 400, 344])
+      act(() => {
+        ancho = w;
+        avisar();
+        vi.advanceTimersByTime(16); // un fotograma
+      });
+    expect(seen.pages).toHaveLength(0);
+    act(() => void vi.advanceTimersByTime(300));
+    expect(anchos()).toEqual(new Set([344 - 32]));
+  });
+});

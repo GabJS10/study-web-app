@@ -58,6 +58,7 @@ const NEAR = "150% 0px"; // se dibujan las páginas a menos de 1,5 pantallas de 
 const FAR = "400% 0px"; // y se desmontan solo a más de 4: ir y volver no las dibuja otra vez
 const ALTAS_MS = 150; // las páginas que entran se montan como mucho cada tanto: al volar por el scroll no se dibujan
 const MARGEN = 8; // px entre el menú y el borde del visor
+const ANCHO_MS = 260; // algo más que --dur-3 (240 ms, app/globals.css): la animación de la barra lateral ya terminó
 // above: dónde terminaría el menú si se abre encima (si no cabe debajo).
 type Menu = { x: number; y: number; above: number } & ({ kind: "selection"; position: HighlightPosition; text: string } | { kind: "highlight"; h: Highlight });
 
@@ -83,12 +84,19 @@ export default function PdfView(p: PdfViewProps) {
   const pageEl = (n: number) => box.current?.querySelector<HTMLElement>(`[data-page="${n}"]`) ?? null;
 
   // Ancho disponible: al cambiar el tamaño de la ventana o del panel lateral. Un cambio de menos de 1 px no cuenta:
-  // un ancho nuevo redibuja todas las páginas.
+  // un ancho nuevo redibuja todas las páginas. Solo se aplica el ancho final: mientras la barra lateral anima su
+  // ancho (--dur-3), cada fotograma cambiaría el del visor. La primera medida va sin esperar.
   useEffect(() => {
     const el = box.current!;
-    const ro = new ResizeObserver(() => setBoxWidth((w) => (Math.abs(w - el.clientWidth) < 1 ? w : el.clientWidth)));
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const aplicar = () => setBoxWidth((w) => (Math.abs(w - el.clientWidth) < 1 ? w : el.clientWidth));
+    const ro = new ResizeObserver(() => {
+      clearTimeout(t);
+      t = setTimeout(aplicar, ANCHO_MS);
+    });
+    aplicar();
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => (clearTimeout(t), ro.disconnect());
   }, []);
 
   // Qué páginas se dibujan, con histéresis: entran a menos de NEAR y salen a más de FAR. Las altas se juntan y se

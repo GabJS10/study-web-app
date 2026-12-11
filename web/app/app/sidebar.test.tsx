@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Barra lateral plegable (mejoras del uso diario): botón, Ctrl+\ y estado recordado en localStorage. La API va simulada.
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
@@ -39,6 +39,15 @@ describe("barra lateral plegable", () => {
     fireEvent.click(mostrar);
     expect(nav().hidden).toBe(false);
     expect(localStorage.getItem(KEY)).toBe("false");
+  });
+
+  it("el ancho solo se anima cuando el usuario la pliega o despliega, no al cargar lo guardado", async () => {
+    localStorage.setItem(KEY, "true");
+    render(<Sidebar />);
+    await waitFor(() => expect(nav().hidden).toBe(true));
+    expect(nav().dataset.anima).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar barra lateral" }));
+    expect(nav().dataset.anima).toBe("true");
   });
 
   it("Ctrl+\\ la alterna, salvo escribiendo en un campo", async () => {
