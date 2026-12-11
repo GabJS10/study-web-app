@@ -14,6 +14,7 @@ import { askAbout } from "../../assistant";
 import { notifyPageOpen } from "../../pomodoro";
 import { References } from "../../references";
 import Link from "next/link";
+import { useTemaEfectivo } from "@/lib/use-tema";
 import type { Jump, Theme } from "./pdf-view";
 import { LinkPanel, type LinkSource, NotePanel } from "./side";
 
@@ -21,16 +22,19 @@ const PdfView = dynamic(() => import("./pdf-view"), { ssr: false, loading: () =>
 
 const ZOOM_STEP = 1.25;
 const THEME_KEY = "estudio:lector:tema";
-const THEMES: [Theme, string][] = [
+// «Auto» sigue al tema de la app: hoja oscura con la app oscura. Sustituye al antiguo «Oscuro» (docs/plan-diseno.md).
+type SheetTheme = "light" | "sepia" | "auto";
+const THEMES: [SheetTheme, string][] = [
   ["light", "Claro"],
   ["sepia", "Sepia"],
-  ["dark", "Oscuro"],
+  ["auto", "Auto"],
 ];
 const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
-function readTheme(): Theme {
+function readTheme(): SheetTheme {
   try {
     const v = JSON.parse(localStorage.getItem(THEME_KEY) ?? "null");
+    if (v === "dark") return "auto"; // lo guardado antes de «Auto»
     return THEMES.some(([k]) => k === v) ? v : "light";
   } catch {
     return "light";
@@ -46,7 +50,9 @@ export function Reader({ id }: { id: Id }) {
   const [pages, setPages] = useState(0);
   const [page, setPage] = useState(1);
   const [scale, setScale] = useState("page-width");
-  const [theme, setTheme] = useState<Theme>("light");
+  const [theme, setTheme] = useState<SheetTheme>("light");
+  const app = useTemaEfectivo();
+  const sheet: Theme = theme === "auto" ? app : theme;
   const [pageDraft, setPageDraft] = useState<string | null>(null); // lo escrito en «Página», hasta Enter
   const [panel, setPanel] = useState(true);
   const [tab, setTab] = useState<"highlights" | "refs">("highlights");
@@ -106,7 +112,7 @@ export function Reader({ id }: { id: Id }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage solo existe en el cliente
     setTheme(readTheme());
   }, []);
-  const chooseTheme = (t: Theme) => {
+  const chooseTheme = (t: SheetTheme) => {
     setTheme(t);
     try {
       localStorage.setItem(THEME_KEY, JSON.stringify(t));
@@ -213,53 +219,26 @@ export function Reader({ id }: { id: Id }) {
     );
   if (!doc) return <p className="p-6 text-muted">Cargando…</p>;
 
-  const btn = "rounded-control border border-line px-2 py-1 text-sm text-ink-2 hover:bg-app focus-visible:outline-2 focus-visible:outline-accent";
+  const btn = "rounded-control px-2 py-0.5 text-sm text-ink-2 hover:bg-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40";
+  const grupo = "flex items-center gap-0.5 rounded-control bg-soft p-0.5";
   return (
     <section aria-label={`Lector: ${doc.title}`} className="flex min-h-0 flex-1 flex-col">
-      <header className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
-        <h1 className="mr-auto min-w-0 font-semibold break-words">{doc.title}</h1>
-        {pages > 0 && (
-          <div className="flex items-center gap-1">
-            <button type="button" className={btn} aria-label="Página anterior" aria-keyshortcuts="ArrowLeft" disabled={page <= 1} onClick={() => goPage(page - 1)}>
-              ‹
-            </button>
-            <label className="flex items-center gap-1 font-mono text-xs text-muted">
-              Página
-              <input
-                type="number"
-                min={1}
-                max={pages}
-                value={pageDraft ?? page}
-                onChange={(e) => setPageDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && pageDraft !== null && pageDraft.trim()) {
-                    goPage(Number(pageDraft));
-                    setPageDraft(null);
-                  } else if (e.key === "Escape") setPageDraft(null);
-                }}
-                onBlur={() => setPageDraft(null)}
-                className="w-14 rounded-control border border-line bg-sheet px-1 py-0.5 text-right text-ink"
-              />
-              <span aria-hidden>/ {pages}</span>
-              <span className="sr-only">de {pages}</span>
-            </label>
-            <button type="button" className={btn} aria-label="Página siguiente" aria-keyshortcuts="ArrowRight" disabled={page >= pages} onClick={() => goPage(page + 1)}>
-              ›
-            </button>
-          </div>
-        )}
-        <button type="button" className={btn} aria-label="Alejar" onClick={() => zoom(1 / ZOOM_STEP)}>
-          −
-        </button>
-        <button type="button" className={btn} aria-label="Acercar" onClick={() => zoom(ZOOM_STEP)}>
-          +
-        </button>
-        <button type="button" className={btn} onClick={() => setScale("page-width")}>
-          Ajustar al ancho
-        </button>
+      <header className="flex flex-wrap items-center gap-2 border-b border-line bg-sheet px-4 py-2">
+        <h1 className="mr-auto min-w-0 font-display text-lg font-medium break-words">{doc.title}</h1>
+        <div className={grupo}>
+          <button type="button" className={btn} aria-label="Alejar" onClick={() => zoom(1 / ZOOM_STEP)}>
+            −
+          </button>
+          <button type="button" className={btn} onClick={() => setScale("page-width")}>
+            Ajustar al ancho
+          </button>
+          <button type="button" className={btn} aria-label="Acercar" onClick={() => zoom(ZOOM_STEP)}>
+            +
+          </button>
+        </div>
         <label className="flex items-center gap-1 text-sm text-ink-2">
-          <span className="sr-only">Tema del lector</span>
-          <select value={theme} onChange={(e) => chooseTheme(e.target.value as Theme)} className="rounded-control border border-line bg-sheet px-1 py-1 text-sm">
+          <span className="etiqueta" aria-hidden>Hoja</span>
+          <select aria-label="Tema del lector" value={theme} onChange={(e) => chooseTheme(e.target.value as SheetTheme)} className="h-[30px] rounded-control border border-line bg-sheet px-1.5 text-sm">
             {THEMES.map(([k, label]) => (
               <option key={k} value={k}>
                 {label}
@@ -267,7 +246,13 @@ export function Reader({ id }: { id: Id }) {
             ))}
           </select>
         </label>
-        <button type="button" className={btn} aria-expanded={panel} aria-controls="lector-panel" onClick={() => setPanel((x) => !x)}>
+        <button
+          type="button"
+          className={`${btn} border border-line ${panel ? "bg-accent-soft text-accent-ink" : ""}`}
+          aria-expanded={panel}
+          aria-controls="lector-panel"
+          onClick={() => setPanel((x) => !x)}
+        >
           Subrayados
         </button>
       </header>
@@ -279,13 +264,44 @@ export function Reader({ id }: { id: Id }) {
       {/* min-h-80: un título largo en una ventana baja no deja el visor en cero; si no cabe, scrollea el contenido. */}
       <div className="flex min-h-80 flex-1">
         <div className="relative min-w-0 flex-1 bg-app">
+          {/* z-20: por debajo del menú de selección del visor (z-30 en pdf-view.tsx). */}
+          {pages > 0 && (
+            <div className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-block border border-line bg-sheet p-1 shadow-sheet">
+              <button type="button" className={btn} aria-label="Página anterior" aria-keyshortcuts="ArrowLeft" disabled={page <= 1} onClick={() => goPage(page - 1)}>
+                ‹
+              </button>
+              <label className="flex items-center gap-1.5 text-xs text-muted">
+                Página
+                <input
+                  type="number"
+                  min={1}
+                  max={pages}
+                  value={pageDraft ?? page}
+                  onChange={(e) => setPageDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && pageDraft !== null && pageDraft.trim()) {
+                      goPage(Number(pageDraft));
+                      setPageDraft(null);
+                    } else if (e.key === "Escape") setPageDraft(null);
+                  }}
+                  onBlur={() => setPageDraft(null)}
+                  className="cifra w-14 rounded-control border border-line bg-app px-1 py-0.5 text-center text-ink"
+                />
+                <span aria-hidden className="cifra">/ {pages}</span>
+                <span className="sr-only">de {pages}</span>
+              </label>
+              <button type="button" className={btn} aria-label="Página siguiente" aria-keyshortcuts="ArrowRight" disabled={page >= pages} onClick={() => goPage(page + 1)}>
+                ›
+              </button>
+            </div>
+          )}
           {doc.status === "ready" ? (
             <PdfView
               url={`/api/v1/documents/${id}/file`}
               highlights={highlights}
               labels={labels}
               scale={scale}
-              theme={theme}
+              theme={sheet}
               jump={jump}
               onReady={setPages}
               onPage={setPage}
@@ -367,14 +383,14 @@ export function Reader({ id }: { id: Id }) {
               ) : byPage.length ? (
                 byPage.map(([n, hs]) => (
                   <section key={n} aria-label={`Página ${n}`} className="mb-3">
-                    <h2 className="mb-1 font-mono text-xs text-muted">Página {n}</h2>
+                    <h2 className="etiqueta mb-1">Página {n}</h2>
                     <ul className="flex flex-col gap-1">
                       {hs.map((h) => (
                         <li key={h.id}>
                           <button
                             type="button"
                             onClick={() => go({ highlightId: h.id })}
-                            className="flex w-full items-start gap-2 rounded-control p-1.5 text-left text-sm hover:bg-app focus-visible:outline-2 focus-visible:outline-accent"
+                            className="flex w-full items-start gap-2 rounded-control p-1.5 text-left text-sm hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent"
                           >
                             <span aria-hidden className={`mt-1 size-3 shrink-0 rounded-full ${COLOR_BG[h.color]}`} />
                             <span className="line-clamp-3 text-ink-2">
@@ -387,7 +403,7 @@ export function Reader({ id }: { id: Id }) {
                               key={n.id}
                               type="button"
                               onClick={() => (onNote(h), go({ highlightId: h.id }))}
-                              className="ml-5 block w-[calc(100%-1.25rem)] rounded-control border-l-2 border-line px-2 py-1 text-left text-xs whitespace-pre-line text-ink-2 hover:bg-app focus-visible:outline-2 focus-visible:outline-accent"
+                              className="ml-5 block w-[calc(100%-1.25rem)] rounded-control border-l-2 border-line px-2 py-1 text-left text-xs whitespace-pre-line text-ink-2 hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent"
                             >
                               <span className="sr-only">Nota: </span>
                               {n.body}

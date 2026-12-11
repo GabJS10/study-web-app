@@ -177,24 +177,24 @@ export function PageView({ id }: { id: string }) {
   return (
     <>
       <header className="flex min-h-[54px] flex-wrap items-center justify-between gap-2.5 py-1 pr-3.5 pl-2">
-        <span className="truncate text-[13px] text-muted">{page.title || "Sin título"}</span>
+        <span className="truncate text-sm text-muted">{page.title || "Sin título"}</span>
         <SaveStatus status={status} message={message} />
       </header>
 
       {status === "conflict" && (
         <div role="alert" className="mr-3 mb-2 flex flex-wrap items-center gap-3 rounded-block bg-err-soft px-4 py-3 text-err">
           <span className="flex-1">Esta página cambió en otra pestaña o dispositivo desde que la abriste.</span>
-          <button onClick={load} className="rounded-control border border-focus-line bg-sheet px-3 py-1.5 text-ink">
+          <button onClick={load} className="rounded-control border border-line bg-sheet px-3 py-1 text-ink hover:bg-soft">
             Recargar la versión nueva
           </button>
-          <button onClick={() => flush(conflictVersion.current ?? undefined)} className="rounded-control bg-focus-solid px-3 py-1.5 font-medium text-on-accent">
+          <button onClick={() => flush(conflictVersion.current ?? undefined)} className="rounded-control bg-err px-3 py-1 font-medium text-on-accent hover:opacity-90">
             Guardar la mía encima
           </button>
         </div>
       )}
 
       <div className="flex flex-1 pr-3 pb-3">
-        <div className="min-w-0 flex-1 rounded-sheet border border-line bg-sheet shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+        <div className="min-w-0 flex-1 rounded-sheet border border-line bg-paper shadow-sheet">
           <article className="mx-auto box-border flex w-full max-w-[760px] flex-col gap-4 px-8 pt-14 pb-16">
             <label className="sr-only" htmlFor="icono">
               Icono de la página
@@ -227,7 +227,7 @@ export function PageView({ id }: { id: string }) {
                 crecer(el);
                 change({ title: el.value });
               }}
-              className="field-sizing-content w-full resize-none overflow-hidden bg-transparent text-[40px] leading-tight font-semibold tracking-[-0.025em] placeholder:text-muted focus:outline-none"
+              className="field-sizing-content w-full resize-none overflow-hidden bg-transparent font-display text-[40px] leading-tight font-medium placeholder:text-muted focus:outline-none"
             />
             <Editor key={editorKey} pageId={page.id} initialContent={page.content} broken={broken} onChange={(content: PageContent) => change({ content })}
               onCommand={(c: AiCommand) => setCmd({ ...c, key: v7() })}
@@ -246,7 +246,7 @@ export function PageView({ id }: { id: string }) {
               </div>
             )}
             <section aria-labelledby="referencias" className="mt-8 border-t border-line pt-4">
-              <h2 id="referencias" className="mb-2 font-mono text-xs text-muted">
+              <h2 id="referencias" className="etiqueta mb-2">
                 Referencias
               </h2>
               <References targets={[{ type: "page", id: page.id }]} empty="Todavía nada enlaza a esta página." />
@@ -260,9 +260,9 @@ export function PageView({ id }: { id: string }) {
 
 function SaveStatus({ status, message }: { status: Status; message: string }) {
   const label = { saved: "Guardado", saving: "Guardando…", offline: "Sin conexión · se guardará al volver", conflict: "Conflicto de versiones", error: message || "No se pudo guardar" }[status];
-  const dot = status === "saved" ? "bg-[#10b981]" : status === "saving" ? "bg-muted" : "bg-focus-solid";
+  const dot = status === "saved" ? "bg-ok" : status === "saving" ? "bg-muted" : status === "offline" ? "bg-warn" : "bg-err";
   return (
-    <span role="status" className="flex items-center gap-1.5 font-mono text-[11px] text-muted">
+    <span role="status" className="cifra flex items-center gap-1.5 text-[11px] text-muted">
       <span className={`size-1.5 rounded-full ${dot}`} aria-hidden="true" />
       {label}
     </span>

@@ -38,3 +38,4 @@ export function suscribirTema(cb: () => void) {
     window.removeEventListener("storage", cb);
   };
 }
+

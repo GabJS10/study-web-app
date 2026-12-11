@@ -1,21 +1,29 @@
-/* BlockNote toma los colores del diseño (web/app/globals.css): fondo de la hoja y tipografía Geist. */
+/* BlockNote toma los colores y tipos del diseño «Mesa de estudio» (web/app/globals.css, docs/plan-diseno.md):
+   menús en Inter; el texto de la página en Source Serif 4 y los títulos en Newsreader. */
 .estudio-editor.bn-container[data-color-scheme] {
   --bn-colors-editor-background: transparent;
-  --bn-colors-editor-text: var(--ink);
+  --bn-colors-editor-text: var(--read-ink);
   --bn-colors-menu-background: var(--sheet);
   --bn-colors-menu-text: var(--ink);
   --bn-colors-border: var(--line);
-  --bn-colors-hovered-background: var(--app);
+  --bn-colors-hovered-background: var(--soft);
   --bn-colors-hovered-text: var(--ink);
   --bn-colors-selected-background: var(--accent-soft);
   --bn-colors-selected-text: var(--accent-ink);
   --bn-colors-side-menu: var(--muted);
-  --bn-font-family: var(--font-geist-sans), system-ui, sans-serif;
-  --bn-border-radius: 8px;
+  --bn-colors-shadow: var(--line);
+  --bn-font-family: var(--font-inter), system-ui, sans-serif;
+  --bn-border-radius: 6px;
 }
 
 .estudio-editor .bn-editor {
   padding-inline: 0;
-  font-size: 16px;
+  font-family: var(--font-source-serif), Georgia, serif;
+  font-size: 17px;
   line-height: 1.75;
+}
+
+.estudio-editor .bn-block-content[data-content-type="heading"] {
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-weight: 500;
 }

@@ -15,7 +15,8 @@ import { codeBlockOptions, syntaxHighlighter } from "@blocknote/code-block";
 import "@blocknote/ariakit/style.css";
 import "katex/dist/katex.min.css";
 import "./editor.css";
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo } from "react";
+import { useTemaEfectivo } from "@/lib/use-tema";
 import { api, uploadImage } from "@/lib/api-client";
 import type { CommandName, CommandSource, PageContent } from "@/lib/api-types";
 import type { AnyEditor } from "./ai-insert";
@@ -34,29 +35,6 @@ const schema = BlockNoteSchema.create({
   inlineContentSpecs: { ...defaultInlineContentSpecs, mention: Mention },
 });
 
-function subscribeTheme(cb: () => void) {
-  const mq = matchMedia("(prefers-color-scheme: dark)");
-  mq.addEventListener("change", cb);
-  const obs = new MutationObserver(cb);
-  obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  return () => {
-    mq.removeEventListener("change", cb);
-    obs.disconnect();
-  };
-}
-
-/** Tema efectivo: el que fija <html data-theme>, o el del sistema. */
-function useTheme(): "light" | "dark" {
-  return useSyncExternalStore(
-    subscribeTheme,
-    () => {
-      const t = document.documentElement.dataset.theme;
-      return t === "dark" || t === "light" ? t : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-    },
-    () => "light",
-  );
-}
-
 const NONE: ReadonlySet<string> = new Set();
 
 /** Comando pedido desde el menú «/»; `anchor` es el bloque bajo el que se inserta lo aceptado. */
@@ -73,7 +51,7 @@ export default function Editor(props: {
   /** El editor montado, para insertar lo aceptado. */
   onReady?: (editor: AnyEditor) => void;
 }) {
-  const theme = useTheme();
+  const theme = useTemaEfectivo();
   const editor = useCreateBlockNote({
     schema,
     dictionary: es,

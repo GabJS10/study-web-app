@@ -29,9 +29,10 @@ export type Theme = "light" | "sepia" | "dark";
 const PAGE_COLORS: Record<Theme, { background: string; foreground: string } | undefined> = {
   light: undefined,
   sepia: { background: "#f4ecd8", foreground: "#5b4636" },
-  dark: { background: "#1f1f1f", foreground: "#d6d6d6" },
+  dark: { background: "#1b1c1f", foreground: "#dcd6c9" },
 };
-const PAGE_BG: Record<Theme, string> = { light: "bg-white", sepia: "bg-[#f4ecd8]", dark: "bg-[#1f1f1f]" };
+// Mismos tonos que --paper y --read-ink del tema oscuro (app/globals.css).
+const PAGE_BG: Record<Theme, string> = { light: "bg-white", sepia: "bg-[#f4ecd8]", dark: "bg-[#1b1c1f]" };
 
 export type PdfViewProps = {
   url: string;
@@ -282,7 +283,8 @@ export default function PdfView(p: PdfViewProps) {
           setLoads((n) => n + 1);
           p.onReady(doc.numPages);
         }}
-        className="relative flex flex-col items-center-safe"
+        // pb-20: la última franja de la página sube por encima de la barra flotante de página (reader.tsx).
+        className="relative flex flex-col items-center-safe pb-20"
       >
         {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
           <div
@@ -339,7 +341,7 @@ export default function PdfView(p: PdfViewProps) {
           </div>
         ))}
         {menu && (
-          <div ref={menuBox} className="absolute z-10" style={{ left: menu.x, top: menu.y }} onMouseUp={(e) => e.stopPropagation()}>
+          <div ref={menuBox} className="absolute z-30" style={{ left: menu.x, top: menu.y }} onMouseUp={(e) => e.stopPropagation()}>
             {menu.kind === "selection" ? (
               <ColorMenu
                 label="Subrayar la selección"
