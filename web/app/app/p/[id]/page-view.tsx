@@ -176,13 +176,13 @@ export function PageView({ id }: { id: string }) {
 
   return (
     <>
-      <header className="flex min-h-[54px] flex-wrap items-center justify-between gap-2.5 py-1 pr-3.5 pl-2">
+      <header className="flex min-h-[54px] flex-wrap items-center justify-between gap-2.5 px-5 py-1">
         <span className="truncate text-sm text-muted">{page.title || "Sin título"}</span>
         <SaveStatus status={status} message={message} />
       </header>
 
       {status === "conflict" && (
-        <div role="alert" className="mr-3 mb-2 flex flex-wrap items-center gap-3 rounded-block bg-err-soft px-4 py-3 text-err">
+        <div role="alert" className="mx-4 mb-2 flex flex-wrap items-center gap-3 rounded-block bg-err-soft px-4 py-3 text-err">
           <span className="flex-1">Esta página cambió en otra pestaña o dispositivo desde que la abriste.</span>
           <button onClick={load} className="rounded-control border border-line bg-sheet px-3 py-1 text-ink hover:bg-soft">
             Recargar la versión nueva
@@ -193,7 +193,7 @@ export function PageView({ id }: { id: string }) {
         </div>
       )}
 
-      <div className="flex flex-1 pr-3 pb-3">
+      <div className="flex flex-1 px-4 pb-4">
         <div className="min-w-0 flex-1 rounded-sheet border border-line bg-paper shadow-sheet">
           <article className="mx-auto box-border flex w-full max-w-[760px] flex-col gap-4 px-8 pt-14 pb-16">
             <label className="sr-only" htmlFor="icono">

@@ -58,7 +58,7 @@ const NEAR = "150% 0px"; // se dibujan las páginas a menos de 1,5 pantallas de 
 const FAR = "400% 0px"; // y se desmontan solo a más de 4: ir y volver no las dibuja otra vez
 const ALTAS_MS = 150; // las páginas que entran se montan como mucho cada tanto: al volar por el scroll no se dibujan
 const MARGEN = 8; // px entre el menú y el borde del visor
-const ANCHO_MS = 260; // algo más que --dur-3 (240 ms, app/globals.css): la animación de la barra lateral ya terminó
+const ANCHO_MS = 260; // la ventana se da por quieta tras esto sin cambios de tamaño
 // above: dónde terminaría el menú si se abre encima (si no cabe debajo).
 type Menu = { x: number; y: number; above: number } & ({ kind: "selection"; position: HighlightPosition; text: string } | { kind: "highlight"; h: Highlight });
 
@@ -67,6 +67,7 @@ export default function PdfView(p: PdfViewProps) {
   const [pages, setPages] = useState(0);
   const [ratios, setRatios] = useState<number[]>([]); // alto / ancho de cada página
   const [boxWidth, setBoxWidth] = useState(0);
+  const [ventana, setVentana] = useState(() => window.innerWidth); // ver «Dos anchos», abajo
   const [near, setNear] = useState<Set<number>>(() => new Set([1]));
   const [menu, setMenu] = useState<Menu | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -81,22 +82,26 @@ export default function PdfView(p: PdfViewProps) {
 
   const theme = p.theme ?? "light";
   const width = Math.max(200, (boxWidth - 2 * GAP) * (Number(p.scale) || 1));
+  const dibujo = Math.max(width, (ventana - 2 * GAP) * (Number(p.scale) || 1)); // ancho al que se dibujan
   const pageEl = (n: number) => box.current?.querySelector<HTMLElement>(`[data-page="${n}"]`) ?? null;
 
-  // Ancho disponible: al cambiar el tamaño de la ventana o del panel lateral. Un cambio de menos de 1 px no cuenta:
-  // un ancho nuevo redibuja todas las páginas. Solo se aplica el ancho final: mientras la barra lateral anima su
-  // ancho (--dur-3), cada fotograma cambiaría el del visor. La primera medida va sin esperar.
+  // Dos anchos. El del visor (boxWidth) cambia al abrir o cerrar la barra lateral o el panel: las páginas solo se
+  // escalan con CSS, al momento y sin redibujar. Las páginas se dibujan al ancho de la ventana (lo más ancho que
+  // puede quedar el visor): react-pdf oculta cada página mientras la redibuja, y eso era un parpadeo. La ventana
+  // solo cuenta su tamaño final (ANCHO_MS sin cambios), y un cambio de menos de 1 px no cuenta.
   useEffect(() => {
     const el = box.current!;
     let t: ReturnType<typeof setTimeout> | undefined;
-    const aplicar = () => setBoxWidth((w) => (Math.abs(w - el.clientWidth) < 1 ? w : el.clientWidth));
-    const ro = new ResizeObserver(() => {
+    const medir = () => {
+      setBoxWidth((w) => (Math.abs(w - el.clientWidth) < 1 ? w : el.clientWidth));
       clearTimeout(t);
-      t = setTimeout(aplicar, ANCHO_MS);
-    });
-    aplicar();
+      t = setTimeout(() => setVentana((w) => (Math.abs(w - window.innerWidth) < 1 ? w : window.innerWidth)), ANCHO_MS);
+    };
+    const ro = new ResizeObserver(medir);
+    medir();
     ro.observe(el);
-    return () => (clearTimeout(t), ro.disconnect());
+    window.addEventListener("resize", medir);
+    return () => (clearTimeout(t), ro.disconnect(), window.removeEventListener("resize", medir));
   }, []);
 
   // Qué páginas se dibujan, con histéresis: entran a menos de NEAR y salen a más de FAR. Las altas se juntan y se
@@ -304,9 +309,10 @@ export default function PdfView(p: PdfViewProps) {
             style={{ width, height: width * (ratios[n - 1] ?? 1.3), marginTop: GAP }}
           >
             {near.has(n) && (
+              <div className="origin-top-left" style={{ width: dibujo, transform: `scale(${width / dibujo})` }}>
               <Page
                 pageNumber={n}
-                width={width}
+                width={dibujo}
                 renderAnnotationLayer={false}
                 suspense={false}
                 pageColors={PAGE_COLORS[theme]}
@@ -317,6 +323,7 @@ export default function PdfView(p: PdfViewProps) {
                   if (Math.abs(r - (ratios[n - 1] ?? 0)) > 1e-3) setRatios((rs) => rs.map((x, j) => (j === n - 1 ? r : x)));
                 }}
               />
+              </div>
             )}
             {p.highlights
               .filter((h) => h.page_number === n)
