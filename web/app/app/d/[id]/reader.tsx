@@ -14,7 +14,7 @@ import { askAbout } from "../../assistant";
 import { notifyPageOpen } from "../../pomodoro";
 import { References } from "../../references";
 import Link from "next/link";
-import { useTemaEfectivo } from "@/lib/tema";
+import { useTemaEfectivo } from "@/lib/use-tema";
 import type { Jump, Theme } from "./pdf-view";
 import { LinkPanel, type LinkSource, NotePanel } from "./side";
 

@@ -1,7 +1,5 @@
 // Tema de la app (docs/plan-diseno.md, bloque A): lo elige Perfil y se guarda en localStorage.
 // «Sistema» no guarda nada: manda prefers-color-scheme (ver app/globals.css).
-import { useSyncExternalStore } from "react";
-
 export type Tema = "sistema" | "light" | "dark";
 export const TEMA_KEY = "estudio:tema:app";
 
@@ -41,25 +39,3 @@ export function suscribirTema(cb: () => void) {
   };
 }
 
-function suscribirEfectivo(cb: () => void) {
-  const mq = window.matchMedia?.("(prefers-color-scheme: dark)"); // jsdom no lo tiene
-  mq?.addEventListener("change", cb);
-  const obs = new MutationObserver(cb);
-  obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  return () => {
-    mq?.removeEventListener("change", cb);
-    obs.disconnect();
-  };
-}
-
-/** Tema efectivo de la app: el que fija <html data-theme>, o el del sistema. */
-export function useTemaEfectivo(): "light" | "dark" {
-  return useSyncExternalStore(
-    suscribirEfectivo,
-    () => {
-      const t = document.documentElement.dataset.theme;
-      return t === "dark" || t === "light" ? t : window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-    },
-    () => "light",
-  );
-}

@@ -16,7 +16,7 @@ import "@blocknote/ariakit/style.css";
 import "katex/dist/katex.min.css";
 import "./editor.css";
 import { useEffect, useMemo } from "react";
-import { useTemaEfectivo } from "@/lib/tema";
+import { useTemaEfectivo } from "@/lib/use-tema";
 import { api, uploadImage } from "@/lib/api-client";
 import type { CommandName, CommandSource, PageContent } from "@/lib/api-types";
 import type { AnyEditor } from "./ai-insert";
