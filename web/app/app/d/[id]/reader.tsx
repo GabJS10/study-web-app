@@ -264,6 +264,7 @@ export function Reader({ id }: { id: Id }) {
       {/* min-h-80: un título largo en una ventana baja no deja el visor en cero; si no cabe, scrollea el contenido. */}
       <div className="flex min-h-80 flex-1">
         <div className="relative min-w-0 flex-1 bg-app">
+          {/* z-20: por debajo del menú de selección del visor (z-30 en pdf-view.tsx). */}
           {pages > 0 && (
             <div className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-block border border-line bg-sheet p-1 shadow-sheet">
               <button type="button" className={btn} aria-label="Página anterior" aria-keyshortcuts="ArrowLeft" disabled={page <= 1} onClick={() => goPage(page - 1)}>
