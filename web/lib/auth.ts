@@ -113,7 +113,10 @@ export const auth = betterAuth({
     before: createAuthMiddleware(async (ctx) => {
       // El registro con contraseña queda solo para el servidor (pruebas y scripts): por HTTP, nunca (F1).
       if (ctx.path === "/sign-up/email" && ctx.request) throw new APIError("NOT_FOUND");
-      const email = correoDe(ctx.body);
+      // El correo se verifica solo al elegir la contraseña: un enlace de verificación del flujo anterior no lo hace (F1).
+      if (ctx.path === "/verify-email") throw new APIError("NOT_FOUND");
+      // Los cupos son para lo que llega por HTTP: /registro llama a requestPasswordReset por dentro y no cobra dos veces.
+      const email = ctx.request ? correoDe(ctx.body) : "";
       if (!email) return;
       if (ctx.path === "/sign-in/email") await cupo(`entrar:${email}`, INTENTOS_DE_ENTRAR);
       if (ctx.path === "/request-password-reset" || ctx.path === "/registro") await cupo(`correo:${email}`, ENVIO_DE_CORREO);

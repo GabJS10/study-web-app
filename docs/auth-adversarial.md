@@ -18,6 +18,9 @@ Dos revisores, A y B, cada uno en un contexto nuevo, buscaron fallos en la cuent
   - El 429 no delata nada, porque cuenta igual exista o no la cuenta.
   - Quien recibe el 429 sabe que tiene que esperar: no le decimos «te enviamos un enlace» si no se envió.
   - **El test cambió de lo que pedía:** el test rojo pedía que la víctima recibiera su enlace aunque otro hubiera gastado el cupo. No se puede pedir eso sin quitar el tope que protege de los envíos masivos. Ahora pide un 429 honesto.
+- **Revisión del PR #40:**
+  - Los cupos solo cobran lo que llega por HTTP. Antes, `/registro` cobraba dos veces, porque llama a `requestPasswordReset` por dentro. Ahora el alta y dos reenvíos salen, y el cuarto recibe 429.
+  - `/verify-email` responde 404: el correo solo se verifica al elegir la contraseña.
 - **F4:** el nombre va de 1 a 80 caracteres, y el correo se valida en `/registro`.
 - **F5:** pruebas nuevas:
   - el límite por HTTP;

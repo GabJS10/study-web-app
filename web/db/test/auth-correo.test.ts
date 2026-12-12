@@ -121,18 +121,31 @@ describe("recuperar la contraseña", () => {
 describe("cupos que no dependen de la IP", () => {
   it("correos: como mucho 3 cada 10 minutos a una dirección; el cuarto pedido recibe 429 (no un «te enviamos» falso)", async () => {
     const email = correo();
-    for (let i = 0; i < 3; i++) await auth.api.requestPasswordReset({ body: { email, redirectTo: "/restablecer" } });
-    const cuarto = await auth.api.requestPasswordReset({ body: { email, redirectTo: "/restablecer" } }).catch((e) => e);
-    expect(status(cuarto)).toBe(429);
+    for (let i = 0; i < 3; i++) expect((await http("/request-password-reset", { email, redirectTo: "/restablecer" })).status).toBe(200);
+    expect((await http("/request-password-reset", { email, redirectTo: "/restablecer" })).status).toBe(429);
     // Cuenta igual exista o no la cuenta: el 429 no delata nada. Y lo comparten recuperar y crear la cuenta.
     expect((await http("/registro", { email, name: "Otro" })).status).toBe(429);
   });
 
-  it("entrar: como mucho 5 intentos cada 10 minutos por cuenta, aunque cambie la IP", async () => {
-    const { user } = await crearSesion(); // 1 intento (crearSesion entra)
+  it("crear la cuenta cobra una sola vez: el alta y dos reenvíos salen; el cuarto, 429", async () => {
+    const email = correo();
     const codigos = [];
-    for (let i = 0; i < 5; i++) codigos.push((await http("/sign-in/email", { email: user.email, password: "no-es" })).status);
-    expect(codigos).toEqual([401, 401, 401, 401, 429]);
+    for (let i = 0; i < 4; i++) codigos.push((await http("/registro", { email, name: "Ana" })).status);
+    expect(codigos).toEqual([200, 200, 200, 429]);
+    await correosEnviados();
+    expect(deA(email)).toHaveLength(3);
+  });
+
+  it("los enlaces de verificación del flujo anterior ya no verifican nada", async () => {
+    const res = await auth.handler(new Request(`${BASE}/api/auth/verify-email?token=cualquiera&callbackURL=%2Fapp`));
+    expect(res.status).toBe(404);
+  });
+
+  it("entrar: como mucho 5 intentos cada 10 minutos por cuenta, aunque cambie la IP", async () => {
+    const { user } = await crearSesion(); // entra por auth.api: no cuenta, los cupos son para lo que llega por HTTP
+    const codigos = [];
+    for (let i = 0; i < 6; i++) codigos.push((await http("/sign-in/email", { email: user.email, password: "no-es" })).status);
+    expect(codigos).toEqual([401, 401, 401, 401, 401, 429]);
   });
 });
 
