@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Barra lateral plegable (mejoras del uso diario): botón, Ctrl+\ y estado recordado en localStorage. La API va simulada.
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
@@ -95,7 +95,7 @@ describe("color de la materia", () => {
   };
   beforeEach(() => {
     h.api.updateSubject.mockReset();
-    h.api.listPages.mockResolvedValue({ items: [] });
+    h.api.listPages.mockReset().mockResolvedValue({ items: [] });
     h.api.listSubjects.mockResolvedValue(materia(null));
   });
 
@@ -133,6 +133,21 @@ describe("color de la materia", () => {
     await waitFor(() => expect(h.api.listSubjects).toHaveBeenCalledTimes(2));
     fallar(new Error("Sin conexión"));
     expect((await screen.findByRole("alert")).textContent).toBe("Sin conexión");
+    expect(el.value).toBe("#778899");
+  });
+
+  it("una recarga vieja que termina tarde no trae de vuelta el color anterior", async () => {
+    render(<Sidebar />);
+    const el = await selector();
+    let vieja!: (x: { items: [] }) => void;
+    h.api.listSubjects.mockResolvedValue(materia("#445566"));
+    h.api.listPages.mockReturnValueOnce(new Promise((r) => (vieja = r)));
+    window.dispatchEvent(new Event("estudio:pages-changed"));
+    await waitFor(() => expect(h.api.listPages).toHaveBeenCalledTimes(2));
+    h.api.listSubjects.mockResolvedValue(materia("#778899"));
+    window.dispatchEvent(new Event("estudio:pages-changed"));
+    await waitFor(() => expect(el.value).toBe("#778899"));
+    await act(async () => vieja({ items: [] }));
     expect(el.value).toBe("#778899");
   });
 

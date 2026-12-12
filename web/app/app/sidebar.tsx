@@ -66,15 +66,18 @@ export function Sidebar() {
     setPlegada((p) => !p);
   }, []);
 
+  const loadSeq = useRef(0); // solo vale la recarga más nueva: una vieja que termina tarde traería datos de antes
   const load = useCallback(async () => {
+    const n = ++loadSeq.current;
     try {
       const { items } = await api.listSubjects();
       const lists = await Promise.all(items.map((s) => api.listPages(s.id)));
+      if (n !== loadSeq.current) return;
       setSubjects(items);
       setPages(Object.fromEntries(items.map((s, i) => [s.id, lists[i].items])));
       setError("");
     } catch (e) {
-      setError((e as Error).message);
+      if (n === loadSeq.current) setError((e as Error).message);
     }
   }, []);
 
