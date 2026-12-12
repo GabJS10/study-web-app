@@ -164,7 +164,8 @@ async function pedirVectores(userId: string, cual?: SQL) {
         tx
           .update(documents)
           .set({ vectors: "error", errorMessage: "No se pudo empezar a preparar para el asistente. Inténtalo otra vez." })
-          .where(and(eq(documents.id, doc.id), eq(documents.vectors, "pending"))),
+          // Con attempts > 0 ya lo tomó un worker, por un mensaje anterior que seguía en la cola: no se le corta.
+          .where(and(eq(documents.id, doc.id), eq(documents.vectors, "pending"), eq(documents.attempts, 0))),
       );
     });
   return docs.length;

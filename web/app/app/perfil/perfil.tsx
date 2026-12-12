@@ -278,8 +278,16 @@ function Clave({ listo }: { listo: boolean }) {
   const [error, setError] = useState("");
   const seccion = useRef<HTMLElement>(null);
 
-  const cargar = () => api.aiKey().then((k) => (setActual(k), setError("")), (e: Error) => setError(e.message));
-  useEffect(() => void cargar(), []);
+  const cargando = useRef(false); // de a una: una respuesta atrasada no pisa la clave recién guardada
+  const cargar = () => {
+    if (cargando.current) return;
+    cargando.current = true;
+    api
+      .aiKey()
+      .then((k) => (setActual(k), setError("")), (e: Error) => setError(e.message))
+      .finally(() => (cargando.current = false));
+  };
+  useEffect(cargar, []);
   // Los avisos del asistente y de Documentos llevan a #clave. El navegador salta antes de que cargue lo de arriba, que
   // luego la empuja fuera de la vista: se salta otra vez al terminar.
   const cargada = listo && !!actual;

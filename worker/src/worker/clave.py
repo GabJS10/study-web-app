@@ -25,7 +25,8 @@ def descifrar(user_id: str, datos: bytes) -> str:
         raise ClaveRechazada("Tu clave de OpenRouter guardada ya no se puede leer. Vuelve a ponerla en tu Perfil de estudio.") from None
 
 
-def clave_de(conn: psycopg.Connection, user_id: str) -> str | None:
-    """La clave vigente, o None si no tiene. Dentro de una transacción con app.user_id puesto (RLS)."""
+def clave_cifrada(conn: psycopg.Connection, user_id: str) -> bytes | None:
+    """La clave vigente, sin descifrar, o None si no tiene. Cambia en cada guardado, aunque la clave sea la misma.
+    Dentro de una transacción con app.user_id puesto (RLS)."""
     fila = conn.execute("select encrypted from ai_keys where user_id = %s", (user_id,)).fetchone()
-    return descifrar(user_id, fila[0]) if fila else None
+    return fila[0] if fila else None

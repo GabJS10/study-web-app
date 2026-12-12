@@ -10,7 +10,7 @@ from collections.abc import Callable
 
 import psycopg
 
-from .clave import clave_de
+from .clave import clave_cifrada, descifrar
 from .embed import LOTE, ClaveRechazada, Transitorio
 from .pdf import PdfSinTexto, fragmentos, idioma, idioma_principal, paginas
 
@@ -139,19 +139,16 @@ def _bloquear_clave(conn: psycopg.Connection, msg: dict) -> None:
     conn.execute("select pg_advisory_xact_lock(hashtext(%s))", (f"ai-key:{msg['user_id']}",))
 
 
-def _cambio_la_clave(conn: psycopg.Connection, msg: dict, usada: str | None) -> bool:
-    """Si la clave vigente ya no es la que se rechazó (`usada` es None si no se pudo descifrar)."""
+def _cambio_la_clave(conn: psycopg.Connection, msg: dict, usada: bytes | None) -> bool:
+    """Si se guardó o borró la clave desde que se leyó `usada`. Guardar la misma cuenta: pudo recargar saldo."""
     _bloquear_clave(conn, msg)
-    try:
-        return clave_de(conn, msg["user_id"]) != usada
-    except ClaveRechazada:
-        return usada is not None
+    return clave_cifrada(conn, msg["user_id"]) != usada
 
 
 def _lotes(conn: psycopg.Connection, msg: dict, intentos: int, embed: Embedder) -> str:
     """Segundo paso: pide los vectores que falten y guarda cada lote con su costo. Un reintento sigue donde quedó."""
     while True:
-        clave = None
+        cifrada = None
         try:
             with conn.transaction():
                 _como(conn, msg["user_id"])
@@ -168,9 +165,10 @@ def _lotes(conn: psycopg.Connection, msg: dict, intentos: int, embed: Embedder) 
                 ).fetchall()
                 if not lote:
                     return _cerrar(conn, msg, "ready")
-                clave = clave_de(conn, msg["user_id"])  # en cada lote: la vigente, o ninguna si la borró
-                if clave is None:
+                cifrada = clave_cifrada(conn, msg["user_id"])  # en cada lote: la vigente, o ninguna si la borró
+                if cifrada is None:
                     return _cerrar(conn, msg, "no_key")
+                clave = descifrar(msg["user_id"], cifrada)
             vectores, uso = embed([texto for _, texto in lote], clave)
             with conn.transaction():  # aparte: el lote ya se cobró, aunque no se puedan guardar sus vectores
                 _como(conn, msg["user_id"])
@@ -199,8 +197,8 @@ def _lotes(conn: psycopg.Connection, msg: dict, intentos: int, embed: Embedder) 
                 uso = getattr(e, "uso", None)
                 if uso and uso["cost_usd"] > 0:  # el lote se cobró aunque no sirva
                     _costo(conn, msg, uso, str(e)[:500])
-                if isinstance(e, ClaveRechazada) and _cambio_la_clave(conn, msg, clave):
-                    continue  # puso otra mientras se esperaba la respuesta: se sigue con ella
+                if isinstance(e, ClaveRechazada) and _cambio_la_clave(conn, msg, cifrada):
+                    continue  # la volvió a guardar mientras se esperaba la respuesta: se sigue con ella
                 if definitivo:
                     return _cerrar(conn, msg, "error", motivo)
             raise

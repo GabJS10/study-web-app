@@ -11,7 +11,7 @@ import pytest
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from worker.clave import clave_de, descifrar, secreto
+from worker.clave import clave_cifrada, descifrar, secreto
 from worker.embed import LOTE, ClaveRechazada, Transitorio
 from worker.proceso import MAX_INTENTOS, procesar_documento
 
@@ -166,7 +166,7 @@ def test_rls_un_usuario_no_lee_la_clave_de_otro(owner, app):
     a, b = documento(owner)["user_id"], documento(owner, clave=False)["user_id"]
     with app.transaction():
         app.execute("select set_config('app.user_id', %s, true)", (b,))
-        assert clave_de(app, a) is None
+        assert clave_cifrada(app, a) is None
 
 
 def test_sin_clave_queda_listo_para_leer_y_al_ponerla_se_completan_los_mismos_fragmentos(owner, app, monkeypatch):
@@ -259,19 +259,20 @@ def test_fallo_transitorio_reintenta_y_al_ultimo_queda_listo_sin_asistente(owner
     assert (status, vec, intentos) == ("ready", "error", MAX_INTENTOS) and "503" in error
 
 
-def test_si_cambia_la_clave_mientras_se_rechaza_la_anterior_sigue_con_la_nueva(owner, app):
+@pytest.mark.parametrize("nueva", ["sk-or-v1-la-nueva", CLAVE])  # otra, o la misma tras recargar saldo
+def test_si_guarda_la_clave_mientras_se_rechaza_la_anterior_sigue_con_ella(owner, app, nueva):
     msg = con_fragmentos(owner, 1)
     claves = []
 
     def embed(textos, clave):
         claves.append(clave)
-        if clave == CLAVE:
-            poner_clave(owner, msg["user_id"], "sk-or-v1-la-nueva")
+        if len(claves) == 1:
+            poner_clave(owner, msg["user_id"], nueva)
             raise ClaveRechazada("OpenRouter no acepta tu clave")
         return falso(textos, clave)
 
     assert procesar_documento(app, msg, None, embed) == "ready"
-    assert claves == [CLAVE, "sk-or-v1-la-nueva"]
+    assert claves == [CLAVE, nueva]
     assert vectores(owner, msg["document_id"])[:3] == ("ready", "ready", None)
 
 

@@ -18,6 +18,6 @@ Orden de la tabla «Plan por fases» de Notion. Estado al 12 dic. 2026.
 | — | Mejoras del uso diario (lector PDF, barra lateral, espejo local de S3, 429) | ✅ Hecha (PR #25, #26 y #27) | [plan-mejoras.md](plan-mejoras.md) |
 | — | Diseño «Mesa de estudio»: papel y tinta, tema oscuro y movimiento | ✅ Hecha | [plan-diseno.md](plan-diseno.md) |
 | — | Cuenta: diseño Portada, verificar el correo, recuperar la contraseña (SES) y entrar con Google | ✅ Hecha | [plan-auth.md](plan-auth.md) |
-| — | Mejoras 2: progreso al subir, Buscar como ventana y clave propia de OpenRouter | 🚧 En curso (A, PR #44, y B, PR #45, hechos; C en revisión) | [plan-mejoras-2.md](plan-mejoras-2.md) |
+| — | Mejoras 2: progreso al subir, Buscar como ventana y clave propia de OpenRouter | ✅ Hecha (A, PR #44; B, PR #45; C, PR #46) | [plan-mejoras-2.md](plan-mejoras-2.md) |
 
 Deuda técnica conocida: [pendientes.md](pendientes.md).
