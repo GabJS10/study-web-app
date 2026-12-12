@@ -11,6 +11,11 @@ export const REMITENTE_LOCAL = "no-reply@estudio.local";
 /** SES_FROM; fuera de producción, si falta, el remitente que `make seed` da de alta en el emulador. */
 export const remitente = () => process.env.SES_FROM || (process.env.NODE_ENV === "production" ? "" : REMITENTE_LOCAL);
 
+// En producción sin remitente nadie podría crear su cuenta, y el error quedaría en el registro (los correos salen en
+// segundo plano): mejor no arrancar (docs/auth-adversarial.md, F7). Durante `next build` todavía no hace falta.
+if (process.env.NODE_ENV === "production" && process.env.NEXT_PHASE !== "phase-production-build" && !process.env.SES_FROM)
+  throw new Error("Falta SES_FROM: el remitente de los correos de la cuenta (.env).");
+
 export async function enviarCorreo(c: Correo) {
   const from = remitente();
   if (!from) throw new Error("Falta SES_FROM: el remitente de los correos de la cuenta (.env).");
@@ -51,10 +56,16 @@ function plantilla(nombre: string, parrafo: string, boton: string, url: string, 
   };
 }
 
-export function correoVerificacion(nombre: string, url: string) {
+export function correoBienvenida(nombre: string, url: string) {
   return {
-    asunto: "Confirma tu correo",
-    ...plantilla(nombre, "Confirma tu correo para abrir tu mesa de estudio.", "Confirmar mi correo", url, "Si no creaste una cuenta en Estudio, puedes ignorar este correo."),
+    asunto: "Elige tu contraseña",
+    ...plantilla(
+      nombre,
+      "Para terminar de crear tu cuenta, elige tu contraseña. El enlace vale durante una hora y sirve una sola vez.",
+      "Elegir mi contraseña",
+      url,
+      "Si no pediste una cuenta en Estudio, puedes ignorar este correo: sin contraseña nadie puede entrar.",
+    ),
   };
 }
 

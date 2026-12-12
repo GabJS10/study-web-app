@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
-import { ALERTA, AVISO, BOTON, CAMPO, ENLACE, ETIQUETA, llamar, mensajeDeError, Portada } from "../auth-form";
+import { ALERTA, AVISO, BOTON, CAMPO, ETIQUETA, llamar, mensajeDeError, Portada } from "../auth-form";
 
 export function Restablecer({ token }: { token: string | null }) {
   const [pending, setPending] = useState(false);
@@ -14,7 +14,7 @@ export function Restablecer({ token }: { token: string | null }) {
 
   if (!token)
     return (
-      <Portada titulo="El enlace ya no vale" bajada="Venció o ya se usó. Los enlaces para cambiar la contraseña valen una hora y una sola vez.">
+      <Portada titulo="El enlace ya no vale" bajada="Venció o ya se usó. Los enlaces para elegir la contraseña valen una hora y una sola vez.">
         <Link href="/recuperar" className={BOTON}>
           Pedir otro enlace
         </Link>
@@ -23,7 +23,7 @@ export function Restablecer({ token }: { token: string | null }) {
 
   if (hecho)
     return (
-      <Portada titulo="Contraseña cambiada" bajada="Cerramos las sesiones abiertas en otros dispositivos.">
+      <Portada titulo="Contraseña guardada" bajada="Tu correo quedó confirmado y cerramos las sesiones abiertas en otros dispositivos.">
         <p role="status" className={AVISO}>
           Ya puedes entrar con la contraseña nueva.
         </p>
@@ -47,7 +47,7 @@ export function Restablecer({ token }: { token: string | null }) {
   }
 
   return (
-    <Portada titulo="Nueva contraseña" bajada="Escríbela dos veces. Al guardarla se cierran las sesiones abiertas.">
+    <Portada titulo="Elige tu contraseña" bajada="Escríbela dos veces. Al guardarla se cierran las sesiones abiertas.">
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
         <label className={ETIQUETA}>
           Contraseña nueva · mín. 8

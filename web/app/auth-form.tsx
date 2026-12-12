@@ -19,7 +19,7 @@ export const AVISO = "rounded-control bg-accent-soft px-3 py-2 text-accent-ink";
 /** Mensaje para el error de Better Auth: el límite de solicitudes y el correo sin verificar tienen el suyo. */
 export function mensajeDeError(e: { status?: number; code?: string; message?: string }) {
   if (e.status === 429) return "Demasiados intentos. Prueba otra vez en unos minutos.";
-  if (e.code === "EMAIL_NOT_VERIFIED") return "Confirma tu correo antes de entrar: te enviamos el enlace otra vez.";
+  if (e.code === "EMAIL_NOT_VERIFIED") return "Esta cuenta todavía no confirmó su correo. Elige tu contraseña con «¿Olvidaste tu contraseña?».";
   return e.message || "No se pudo continuar.";
 }
 
@@ -32,6 +32,9 @@ export async function llamar(p: () => Promise<Resultado>): Promise<Resultado> {
     return { error: { message: "No hay conexión con el servidor. Prueba otra vez." } };
   }
 }
+
+/** Crear cuenta (endpoint /registro de lib/auth.ts): siempre responde lo mismo, exista o no la cuenta. */
+const pedirCuenta = (email: string, name: string) => authClient.$fetch("/registro", { method: "POST", body: { email, name } });
 
 export function Portada({ titulo, bajada, children }: { titulo: string; bajada: string; children: React.ReactNode }) {
   return (
@@ -70,48 +73,46 @@ export function Portada({ titulo, bajada, children }: { titulo: string; bajada: 
   );
 }
 
-/** El aviso para el `?error=` con que Better Auth vuelve de Google a /login. */
-export function errorDeGoogle(codigo: string | undefined) {
+/** El aviso para el `?error=` con que se vuelve a /login: de Google (en minúsculas) o de un enlace del correo vencido
+ *  o ya usado (en mayúsculas, como INVALID_TOKEN; docs/auth-adversarial.md, F6). */
+export function errorDeEntrada(codigo: string | undefined) {
   if (!codigo) return "";
   if (codigo === "account_not_linked")
-    return "Ya hay una cuenta con ese correo, todavía sin confirmar. Entra con tu contraseña (te reenviamos el enlace) o abre el que ya te enviamos.";
+    return "Ya pediste una cuenta con ese correo y todavía no elegiste tu contraseña. Abre el enlace que te enviamos, o pide otro en «¿Olvidaste tu contraseña?».";
+  if (codigo === codigo.toUpperCase()) return "El enlace venció o ya se usó. Pide otro en «¿Olvidaste tu contraseña?».";
   return "No se pudo entrar con Google. Prueba otra vez.";
 }
 
-/** Entrar o crear cuenta con correo y contraseña, o con Google si está configurado. Crear cuenta con correo termina en
- *  «Revisa tu correo» (verificación); Google ya trae el correo verificado. */
-export function AuthForm({ mode, google = false, errorGoogle }: { mode: "login" | "signup"; google?: boolean; errorGoogle?: string }) {
+/** Entrar con correo y contraseña, o crear cuenta con nombre y correo (la contraseña se elige con el enlace del correo:
+ *  docs/auth-adversarial.md, F1). Con Google si está configurado; Google ya trae el correo verificado. */
+export function AuthForm({ mode, google = false, errorInicial }: { mode: "login" | "signup"; google?: boolean; errorInicial?: string }) {
   const router = useRouter();
-  const [error, setError] = useState(() => errorDeGoogle(errorGoogle));
+  const [error, setError] = useState(() => errorDeEntrada(errorInicial));
   const [pending, setPending] = useState(false);
-  const [porVerificar, setPorVerificar] = useState<string | null>(null); // correo al que se envió el enlace
+  const [porVerificar, setPorVerificar] = useState<{ email: string; nombre: string } | null>(null); // a quién se envió el enlace
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const email = String(f.get("email"));
-    const password = String(f.get("password"));
     setPending(true);
     setError("");
-    // callbackURL: a dónde lleva el enlace de verificación (entra solo, autoSignInAfterVerification).
     const { error } = await llamar(() =>
-      mode === "signup"
-        ? authClient.signUp.email({ email, password, name: String(f.get("name")), callbackURL: "/app" })
-        : authClient.signIn.email({ email, password, callbackURL: "/app" }),
+      mode === "signup" ? pedirCuenta(email, String(f.get("name"))) : authClient.signIn.email({ email, password: String(f.get("password")) }),
     );
     setPending(false);
     if (error) return setError(mensajeDeError(error));
-    if (mode === "signup") return setPorVerificar(email);
+    if (mode === "signup") return setPorVerificar({ email, nombre: String(f.get("name")) });
     router.push("/app");
     router.refresh();
   }
 
-  if (porVerificar) return <RevisaTuCorreo email={porVerificar} />;
+  if (porVerificar) return <RevisaTuCorreo {...porVerificar} />;
 
   return (
     <Portada
       titulo={mode === "signup" ? "Crear cuenta" : "Entrar"}
-      bajada={mode === "signup" ? "Solo necesitas un correo y una contraseña." : "Con el correo de tu cuenta."}
+      bajada={mode === "signup" ? "Tu nombre y tu correo. La contraseña la eliges con el enlace que te enviamos." : "Con el correo de tu cuenta."}
     >
       {google && (
         <>
@@ -123,28 +124,23 @@ export function AuthForm({ mode, google = false, errorGoogle }: { mode: "login" 
         {mode === "signup" && (
           <label className={ETIQUETA}>
             Nombre
-            <input name="name" required autoComplete="name" className={CAMPO} />
+            <input name="name" required maxLength={80} autoComplete="name" className={CAMPO} />
           </label>
         )}
         <label className={ETIQUETA}>
           Correo
           <input name="email" type="email" required autoComplete="email" placeholder="tu@correo.com" className={CAMPO} />
         </label>
-        <label className={ETIQUETA}>
-          {mode === "signup" ? "Contraseña · mín. 8" : "Contraseña"}
-          <input
-            name="password"
-            type="password"
-            required
-            minLength={8}
-            autoComplete={mode === "signup" ? "new-password" : "current-password"}
-            className={CAMPO}
-          />
-        </label>
         {mode === "login" && (
-          <Link href="/recuperar" className={`${ENLACE} -mt-1 self-end text-sm`}>
-            ¿Olvidaste tu contraseña?
-          </Link>
+          <>
+            <label className={ETIQUETA}>
+              Contraseña
+              <input name="password" type="password" required autoComplete="current-password" className={CAMPO} />
+            </label>
+            <Link href="/recuperar" className={`${ENLACE} -mt-1 self-end text-sm`}>
+              ¿Olvidaste tu contraseña?
+            </Link>
+          </>
         )}
         {error && (
           <p role="alert" className={ALERTA}>
@@ -196,17 +192,17 @@ function BotonGoogle({ onError }: { onError: (m: string) => void }) {
 }
 
 /** Tras crear la cuenta: el enlace va por correo, y se puede pedir otro (con límite, ver lib/auth.ts). */
-function RevisaTuCorreo({ email }: { email: string }) {
+function RevisaTuCorreo({ email, nombre }: { email: string; nombre: string }) {
   const [estado, setEstado] = useState<{ ok: boolean; texto: string } | null>(null);
   const [pending, setPending] = useState(false);
   async function reenviar() {
     setPending(true);
-    const { error } = await llamar(() => authClient.sendVerificationEmail({ email, callbackURL: "/app" }));
+    const { error } = await llamar(() => pedirCuenta(email, nombre));
     setPending(false);
     setEstado(error ? { ok: false, texto: mensajeDeError(error) } : { ok: true, texto: "Te enviamos el enlace otra vez." });
   }
   return (
-    <Portada titulo="Revisa tu correo" bajada={`Te enviamos un enlace a ${email} para confirmar tu cuenta. Al abrirlo entras directamente.`}>
+    <Portada titulo="Revisa tu correo" bajada={`Te enviamos un enlace a ${email} para elegir tu contraseña. Vale durante una hora.`}>
       {estado && (
         <p role={estado.ok ? "status" : "alert"} className={estado.ok ? AVISO : ALERTA}>
           {estado.texto}

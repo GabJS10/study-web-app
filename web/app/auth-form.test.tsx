@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// Entrar, crear cuenta, recuperar y restablecer la contraseña con el diseño «Portada» (docs/plan-auth.md, bloques A y B).
+// Entrar, crear cuenta (sin contraseña), recuperar y elegir la contraseña con el diseño «Portada» (docs/plan-auth.md y
+// docs/auth-adversarial.md).
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,9 +9,8 @@ const ok: R = { error: null };
 const h = vi.hoisted(() => ({
   push: vi.fn(),
   signIn: vi.fn(),
-  signUp: vi.fn(),
   social: vi.fn(),
-  reenviar: vi.fn(),
+  registro: vi.fn(),
   pedir: vi.fn(),
   restablecer: vi.fn(),
 }));
@@ -18,13 +18,12 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: h.push, refresh: v
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
     signIn: { email: h.signIn, social: h.social },
-    signUp: { email: h.signUp },
-    sendVerificationEmail: h.reenviar,
+    $fetch: h.registro,
     requestPasswordReset: h.pedir,
     resetPassword: h.restablecer,
   },
 }));
-const { AuthForm, errorDeGoogle } = await import("./auth-form");
+const { AuthForm, errorDeEntrada } = await import("./auth-form");
 const { Recuperar } = await import("./recuperar/recuperar");
 const { Restablecer } = await import("./restablecer/restablecer");
 
@@ -43,7 +42,7 @@ describe("entrar", () => {
     escribir("Contraseña", "12345678");
     fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
     await waitFor(() => expect(h.push).toHaveBeenCalledWith("/app"));
-    expect(h.signIn).toHaveBeenCalledWith({ email: "a@b.co", password: "12345678", callbackURL: "/app" });
+    expect(h.signIn).toHaveBeenCalledWith({ email: "a@b.co", password: "12345678" });
   });
 
   it("sin verificar el correo (403) y con el límite (429) muestra su propio aviso", async () => {
@@ -52,7 +51,7 @@ describe("entrar", () => {
     escribir("Correo", "a@b.co");
     escribir("Contraseña", "12345678");
     fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
-    expect((await screen.findByRole("alert")).textContent).toMatch(/Confirma tu correo/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/todavía no confirmó su correo/);
     h.signIn.mockResolvedValueOnce({ error: { status: 429, message: "Too many requests" } });
     fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/Demasiados intentos/));
@@ -71,39 +70,38 @@ describe("Google", () => {
     expect(h.social).toHaveBeenCalledWith({ provider: "google", callbackURL: "/app", errorCallbackURL: "/login" });
   });
 
-  it("al volver con ?error=account_not_linked explica qué hacer", () => {
-    render(<AuthForm mode="login" google errorGoogle="account_not_linked" />);
-    expect(screen.getByRole("alert").textContent).toMatch(/todavía sin confirmar/);
-    expect(errorDeGoogle("access_denied")).toMatch(/No se pudo entrar con Google/);
-    expect(errorDeGoogle(undefined)).toBe("");
+  it("al volver con ?error=account_not_linked explica qué hacer; cada error de /login tiene su aviso", () => {
+    render(<AuthForm mode="login" google errorInicial="account_not_linked" />);
+    expect(screen.getByRole("alert").textContent).toMatch(/todavía no elegiste tu contraseña/);
+    expect(errorDeEntrada("access_denied")).toMatch(/No se pudo entrar con Google/);
+    expect(errorDeEntrada("TOKEN_EXPIRED")).toMatch(/El enlace venció/);
+    expect(errorDeEntrada(undefined)).toBe("");
   });
 });
 
 describe("crear cuenta", () => {
-  it("pide el nombre; al terminar no entra: «Revisa tu correo», con reenviar", async () => {
-    h.signUp.mockResolvedValue(ok);
-    h.reenviar.mockResolvedValue(ok);
+  it("pide nombre y correo, sin contraseña; al terminar no entra: «Revisa tu correo», con reenviar", async () => {
+    h.registro.mockResolvedValue(ok);
     render(<AuthForm mode="signup" />);
+    expect(screen.queryByLabelText(/Contraseña/)).toBeNull();
     escribir("Nombre", "Ana");
     escribir("Correo", "a@b.co");
-    escribir(/Contraseña/, "12345678");
     fireEvent.click(screen.getByRole("button", { name: "Crear cuenta" }));
     await screen.findByRole("heading", { name: "Revisa tu correo" });
-    expect(h.signUp).toHaveBeenCalledWith({ email: "a@b.co", password: "12345678", name: "Ana", callbackURL: "/app" });
+    expect(h.registro).toHaveBeenCalledWith("/registro", { method: "POST", body: { email: "a@b.co", name: "Ana" } });
     expect(h.push).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Reenviar el enlace" }));
     expect((await screen.findByRole("status")).textContent).toMatch(/otra vez/);
-    expect(h.reenviar).toHaveBeenCalledWith({ email: "a@b.co", callbackURL: "/app" });
+    expect(h.registro).toHaveBeenCalledTimes(2);
   });
 
-  it("muestra el error del servidor", async () => {
-    h.signUp.mockResolvedValue({ error: { message: "Ese correo ya tiene cuenta." } });
+  it("muestra el error del servidor (por ejemplo, el nombre demasiado largo)", async () => {
+    h.registro.mockResolvedValue({ error: { status: 400, message: "Escribe un nombre de hasta 80 caracteres." } });
     render(<AuthForm mode="signup" />);
     escribir("Nombre", "Ana");
     escribir("Correo", "a@b.co");
-    escribir(/Contraseña/, "12345678");
     fireEvent.click(screen.getByRole("button", { name: "Crear cuenta" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Ese correo ya tiene cuenta.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Escribe un nombre de hasta 80 caracteres.");
   });
 });
 
@@ -137,7 +135,7 @@ describe("recuperar y restablecer la contraseña", () => {
     expect(h.restablecer).not.toHaveBeenCalled();
     escribir("Repítela", "nueva-clave-1");
     fireEvent.click(screen.getByRole("button", { name: "Guardar la contraseña" }));
-    await screen.findByRole("heading", { name: "Contraseña cambiada" });
+    await screen.findByRole("heading", { name: "Contraseña guardada" });
     expect(h.restablecer).toHaveBeenCalledWith({ newPassword: "nueva-clave-1", token: "tok" });
     expect(screen.getByRole("link", { name: "Entrar" }).getAttribute("href")).toBe("/login");
   });
