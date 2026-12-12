@@ -13,10 +13,11 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
   return (
     <Suspense fallback={<p className="p-6 text-muted">Cargando…</p>}>
       <RequireSession>
-        {/* Solo scrollean la barra y el contenido, nunca la ventana: el alto es el de la pantalla. */}
+        {/* Solo scrollean la barra y el contenido, nunca la ventana: el alto es el de la pantalla.
+            `relative` en cada zona con scroll: sin él, los textos sr-only (absolutos) se salen y alargan la ventana. */}
         <div className="flex h-dvh bg-app text-ink">
           <Sidebar />
-          <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+          <main className="relative flex min-w-0 flex-1 flex-col overflow-y-auto">
             <div className="flex items-center justify-end gap-2 px-3.5 pt-2">
               <PomodoroDeLaCuenta />
               <Assistant />

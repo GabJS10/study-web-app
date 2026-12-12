@@ -19,7 +19,8 @@ export function TransicionRuta({ children }: { children: React.ReactNode }) {
     ref.current?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: DURACION, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" });
   }, [pathname]);
   return (
-    <div ref={ref} className="flex flex-1 flex-col">
+    // min-h-0: en el lector la altura es la que queda de pantalla, y el PDF y su panel scrollean cada uno por su lado.
+    <div ref={ref} className="flex min-h-0 flex-1 flex-col">
       {children}
     </div>
   );
