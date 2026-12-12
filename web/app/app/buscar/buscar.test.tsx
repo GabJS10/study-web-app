@@ -1,26 +1,42 @@
 // @vitest-environment jsdom
-// Búsqueda (fase 5b): la API va simulada; se prueba la pantalla y el atajo Ctrl+K.
+// Buscar, la ventana sobre cualquier pantalla: la API va simulada. La URL es la de jsdom: useSearchParams la sigue, como Next.
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { Activity } from "react";
+import userEvent from "@testing-library/user-event";
+import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SearchResult } from "@/lib/api-types";
 
 const h = vi.hoisted(() => ({
   api: { search: vi.fn(), listSubjects: vi.fn(), listPages: vi.fn() },
-  search: new URLSearchParams(),
-  replace: vi.fn(),
   push: vi.fn(),
-  pathname: "/app",
+  ask: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({
-  useSearchParams: () => h.search,
-  useRouter: () => ({ replace: h.replace, push: h.push }),
-  usePathname: () => h.pathname,
+const alCambiar = new Set<() => void>();
+const replaceState = window.history.replaceState.bind(window.history);
+window.history.replaceState = (...a) => (replaceState(...a), alCambiar.forEach((f) => f()));
+// jsdom no tiene <dialog> modal: lo mínimo (abrir, cerrar con su evento y devolver el foco).
+let antes: Element | null = null;
+HTMLDialogElement.prototype.showModal = function () {
+  antes = document.activeElement;
+  this.open = true;
+};
+HTMLDialogElement.prototype.close = function () {
+  this.open = false;
+  (antes as HTMLElement | null)?.focus();
+  this.dispatchEvent(new Event("close"));
+};
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useSearchParams: () => new URLSearchParams(useSyncExternalStore((f) => (alCambiar.add(f), () => alCambiar.delete(f)), () => location.search)),
+  useRouter: () => ({ push: h.push }),
+  usePathname: () => "/app",
 }));
 vi.mock("@/lib/api-client", () => ({ api: h.api, ApiRequestError: class extends Error {}, notifyPagesChanged: () => {}, PAGES_CHANGED: "x", FLASHCARDS_CHANGED: "y" }));
+vi.mock("../assistant", () => ({ preguntarAlAsistente: h.ask }));
 vi.mock("../../sign-out-button", () => ({ SignOutButton: () => null }));
 
 const { Buscar } = await import("./buscar");
+const { abrirBuscar } = await import("./abrir");
 const { Sidebar } = await import("../sidebar");
 
 const S = "0193f0aa-0000-7000-8000-0000000000a1";
@@ -31,12 +47,15 @@ const R: SearchResult[] = [
   { type: "document", id: "d1", title: "Libro", snippet: "sobre \u0001costo\u0002", subject_id: S, document_id: "d1", page_number: 12, score: 0.3 },
 ];
 
+const ir = (url: string) => act(() => window.history.replaceState(null, "", url));
+const url = () => location.pathname + location.search;
+const campo = () => screen.getByRole("combobox", { name: "Buscar" }) as HTMLInputElement;
+const resultados = () => within(screen.getByRole("listbox", { name: "Resultados" }));
+const elegido = () => document.getElementById(campo().getAttribute("aria-activedescendant") ?? "")?.textContent ?? null;
+
 beforeEach(() => {
-  h.search = new URLSearchParams();
-  h.replace.mockReset();
-  h.push.mockReset();
-  h.pathname = "/app";
-  window.history.replaceState(null, "", "/app/buscar");
+  h.ask.mockReset();
+  ir("/app?buscar=");
   h.api.search.mockReset().mockResolvedValue({ items: R });
   h.api.listSubjects.mockResolvedValue({ items: [{ id: S, name: "Costos I" }] });
   h.api.listPages.mockResolvedValue({ items: [] });
@@ -47,86 +66,71 @@ afterEach(() => {
 });
 
 describe("búsqueda", () => {
-  it("escribir rápido hace una sola llamada, 300 ms después, y deja q en la URL", async () => {
+  it("escribir rápido hace una sola llamada, 300 ms después, y deja la búsqueda en la URL sin tocar lo demás", async () => {
     vi.useFakeTimers();
+    ir("/app/d/d1?page=40&buscar=");
     render(<Buscar />);
-    const campo = screen.getByLabelText("Buscar");
-    expect(document.activeElement).toBe(campo);
+    expect(document.activeElement).toBe(campo());
     expect(screen.getByText("Escribe para buscar.")).toBeTruthy();
     for (const q of ["c", "co", "cos", "costo"]) {
-      fireEvent.change(campo, { target: { value: q } });
+      fireEvent.change(campo(), { target: { value: q } });
       await act(async () => vi.advanceTimersByTime(100));
     }
     expect(h.api.search).not.toHaveBeenCalled();
     await act(async () => vi.advanceTimersByTime(300));
     expect(h.api.search).toHaveBeenCalledTimes(1);
     expect(h.api.search).toHaveBeenCalledWith("costo", {});
-    // Sin navegar (un router.replace tardío pisaría el clic en un resultado): solo se reescribe la URL.
-    expect(h.replace).not.toHaveBeenCalled();
-    expect(location.pathname + location.search).toBe("/app/buscar?q=costo");
-    // Vaciar el campo también limpia la URL; y si ya se salió de la búsqueda, la URL no se toca.
-    fireEvent.change(campo, { target: { value: "" } });
+    expect(url()).toBe("/app/d/d1?page=40&buscar=costo");
+    fireEvent.change(campo(), { target: { value: "" } });
     await act(async () => vi.advanceTimersByTime(300));
-    expect(location.pathname + location.search).toBe("/app/buscar");
-    fireEvent.change(campo, { target: { value: "otro" } });
-    window.history.replaceState(null, "", "/app/p/p1");
-    await act(async () => vi.advanceTimersByTime(300));
-    expect(location.pathname).toBe("/app/p/p1");
+    expect(url()).toBe("/app/d/d1?page=40&buscar=");
   });
 
-  it("al volver desde la caché el campo recibe el foco; una materia que ya no existe se descarta (revisión)", async () => {
-    h.search = new URLSearchParams("q=costo&materia=0193f0aa-0000-7000-8000-0000000000ff");
-    const ui = (mode: "visible" | "hidden") => (
-      <Activity mode={mode}>
-        <Buscar />
-      </Activity>
-    );
-    const { rerender } = render(ui("visible"));
+  it("con la búsqueda en la URL («atrás») se abre sola, con su texto y su materia; una materia que ya no existe se descarta", async () => {
+    ir(`/app?buscar=costo&materia=${S}`);
+    const { unmount } = render(<Buscar />);
+    expect(campo().value).toBe("costo");
     await screen.findByText("4 resultados para «costo»");
-    expect(h.api.search).toHaveBeenLastCalledWith("costo", {});
-    (document.activeElement as HTMLElement | null)?.blur();
-    rerender(ui("hidden"));
-    rerender(ui("visible"));
-    expect(document.activeElement).toBe(screen.getByLabelText("Buscar"));
-  });
-
-  it("al volver restaura q y la materia de la URL y busca", async () => {
-    h.search = new URLSearchParams(`q=costo&materia=${S}`);
-    render(<Buscar />);
-    expect((screen.getByLabelText("Buscar") as HTMLInputElement).value).toBe("costo");
-    await screen.findByRole("link", { name: /Costos/ });
     expect(h.api.search).toHaveBeenCalledWith("costo", { subject_id: S });
     expect((screen.getByLabelText("Materia") as HTMLSelectElement).value).toBe(S);
+    unmount();
+    ir("/app?buscar=costo&materia=0193f0aa-0000-7000-8000-0000000000ff");
+    render(<Buscar />);
+    await screen.findByText("4 resultados para «costo»");
+    expect(h.api.search).toHaveBeenLastCalledWith("costo", {});
   });
 
   it("agrupa por tipo, cada resultado lleva a su lugar y las marcas son <mark> (nunca HTML)", async () => {
-    h.search = new URLSearchParams("q=costo");
+    ir("/app?buscar=costo");
     render(<Buscar />);
     await screen.findByText("4 resultados para «costo»");
-    const grupo = (n: string) => screen.getByRole("region", { name: n });
-    expect(within(grupo("Páginas")).getByRole("link").getAttribute("href")).toBe("/app/p/p1");
-    expect(within(grupo("Notas")).getByRole("link").getAttribute("href")).toBe("/app/go/note/n1");
-    expect(within(grupo("Subrayados")).getByRole("link").getAttribute("href")).toBe("/app/go/highlight/h1");
-    const pdf = within(grupo("En tus PDFs")).getByRole("link");
-    expect(pdf.getAttribute("href")).toBe("/app/d/d1?page=12");
-    expect(pdf.textContent).toContain("pág. 12");
-    expect([...document.querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["costo", "costo", "costos", "costo"]);
+    expect(screen.getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(["En tus PDF", "Páginas", "Notas", "Subrayados", "Acciones"]);
+    const de = (n: string) => within(screen.getByRole("group", { name: n })).getByRole("option");
+    expect(de("Páginas").getAttribute("href")).toBe("/app/p/p1");
+    expect(await within(de("Páginas")).findByText("Costos I")).toBeTruthy(); // su materia
+    expect(de("Notas").getAttribute("href")).toBe("/app/go/note/n1");
+    expect(de("Subrayados").getAttribute("href")).toBe("/app/go/highlight/h1");
+    expect(de("En tus PDF").getAttribute("href")).toBe("/app/d/d1?page=12");
+    expect(de("En tus PDF").textContent).toContain("pág. 12");
+    expect([...document.querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["costo", "costo", "costo", "costos"]);
     expect(document.querySelector("script")).toBeNull();
     expect(screen.getByText(/<script>alert\(1\)<\/script>/)).toBeTruthy();
   });
 
-  it("mientras llega la búsqueda nueva no muestra los resultados de la anterior (CodeRabbit, PR #9)", async () => {
-    h.search = new URLSearchParams("q=costo");
+  it("mientras llega la búsqueda nueva no muestra los resultados de la anterior, y Enter no hace nada", async () => {
+    ir("/app?buscar=costo");
     render(<Buscar />);
     await screen.findByText("4 resultados para «costo»");
     h.api.search.mockReturnValueOnce(new Promise(() => {}));
-    fireEvent.change(screen.getByLabelText("Buscar"), { target: { value: "otro" } });
+    fireEvent.change(campo(), { target: { value: "otro" } });
     expect(screen.getByText("Buscando…")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /Costos/ })).toBeNull();
+    expect(resultados().queryByRole("option", { name: /Costos/ })).toBeNull();
+    fireEvent.keyDown(campo(), { key: "Enter" });
+    expect(h.ask).not.toHaveBeenCalled();
   });
 
   it("sin resultados lo dice; si falla, «Reintentar» vuelve a buscar", async () => {
-    h.search = new URLSearchParams("q=nada");
+    ir("/app?buscar=nada");
     h.api.search.mockResolvedValueOnce({ items: [] });
     render(<Buscar />);
     await screen.findByText("Sin resultados para «nada».");
@@ -139,38 +143,102 @@ describe("búsqueda", () => {
   });
 });
 
-describe("Ctrl+K", () => {
-  it("lleva a la búsqueda desde cualquier pantalla, pero no escribiendo en un campo o en el editor", async () => {
-    render(<Sidebar />);
-    expect(screen.getByRole("link", { name: "Buscar" }).getAttribute("href")).toBe("/app/buscar");
-    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
-    expect(h.push).toHaveBeenCalledWith("/app/buscar");
-    h.push.mockReset();
-    fireEvent.keyDown(document.body, { key: "k", metaKey: true });
-    expect(h.push).toHaveBeenCalledWith("/app/buscar");
-    h.push.mockReset();
-    const editor = document.createElement("div");
-    editor.setAttribute("contenteditable", "true");
-    document.body.append(editor);
-    fireEvent.keyDown(editor, { key: "k", ctrlKey: true });
-    const input = document.createElement("input");
-    document.body.append(input);
-    fireEvent.keyDown(input, { key: "k", ctrlKey: true });
-    expect(h.push).not.toHaveBeenCalled();
-    editor.remove();
-    input.remove();
+describe("teclado", () => {
+  it("↑ y ↓ mueven la selección sin sacar el foco del campo, dan la vuelta, y Enter abre la elegida", async () => {
+    ir("/app?buscar=costo");
+    render(<Buscar />);
+    await screen.findByText("4 resultados para «costo»");
+    expect(elegido()).toContain("pág. 12"); // el primero ya viene elegido
+    fireEvent.keyDown(campo(), { key: "ArrowUp" });
+    expect(elegido()).toContain("Preguntar al asistente");
+    fireEvent.keyDown(campo(), { key: "ArrowDown" });
+    fireEvent.keyDown(campo(), { key: "ArrowDown" });
+    expect(elegido()).toContain("Costos");
+    expect(resultados().getAllByRole("option", { selected: true })).toHaveLength(1);
+    expect(document.activeElement).toBe(campo());
+    const clic = vi.fn((e: Event) => e.preventDefault());
+    resultados().getByRole("option", { selected: true }).addEventListener("click", clic);
+    fireEvent.keyDown(campo(), { key: "Enter" });
+    expect(clic).toHaveBeenCalledTimes(1);
   });
 
-  it("en la búsqueda solo lleva el foco al campo; una tecla sin `key` (autocompletado de Chrome) no rompe (revisión)", () => {
-    h.pathname = "/app/buscar";
+  it("Ctrl+Enter cierra y lleva la pregunta al asistente, con la materia del filtro", async () => {
+    ir(`/app/d/d1?page=40&buscar=costo&materia=${S}`);
+    render(<Buscar />);
+    await screen.findByText("4 resultados para «costo»");
+    fireEvent.keyDown(campo(), { key: "Enter", ctrlKey: true });
+    expect(h.ask).toHaveBeenCalledExactlyOnceWith({ question: "costo", subjectId: S });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(url()).toBe("/app/d/d1?page=40");
+  });
+
+  it("las teclas de la ventana no llegan a los atajos de la pantalla de atrás", async () => {
+    const detras = vi.fn();
+    window.addEventListener("keydown", detras);
+    render(<Buscar />);
+    await userEvent.type(screen.getByRole("button", { name: "Cerrar" }), "1", { skipClick: true });
+    fireEvent.keyDown(campo(), { key: "ArrowRight" });
+    expect(detras).not.toHaveBeenCalled();
+    window.removeEventListener("keydown", detras);
+  });
+});
+
+describe("abrir y cerrar", () => {
+  it("Ctrl+K y «Buscar» la abren sobre la pantalla; al cerrar vuelve el foco y la URL queda como estaba", async () => {
+    ir("/app/d/d1?page=40");
+    render(
+      <>
+        <Sidebar />
+        <Buscar />
+      </>,
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const boton = screen.getByRole("button", { name: "Buscar" });
+    for (const abrir of [() => fireEvent.click(boton), () => fireEvent.keyDown(document.body, { key: "k", ctrlKey: true }), () => fireEvent.keyDown(document.body, { key: "k", metaKey: true })]) {
+      boton.focus();
+      act(abrir);
+      expect(screen.getByRole("dialog", { name: "Buscar" })).toBeTruthy();
+      expect(url()).toBe("/app/d/d1?page=40&buscar=");
+      act(() => screen.getByRole("button", { name: "Cerrar" }).click());
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(url()).toBe("/app/d/d1?page=40");
+      expect(document.activeElement).toBe(boton);
+    }
+  });
+
+  it("se abre en el acto, aunque Next tarde en reflejar la URL: lo tecleado enseguida no se pierde", () => {
+    ir("/app");
+    render(<Buscar />);
+    alCambiar.clear(); // la URL todavía no llega a useSearchParams
+    abrirBuscar();
+    expect(document.activeElement).toBe(campo());
+  });
+
+  it("Ctrl+K no actúa escribiendo en un campo o en el editor; una tecla sin `key` (autocompletado de Chrome) no rompe", () => {
+    ir("/app");
     render(<Sidebar />);
-    const campo = document.createElement("input");
-    campo.id = "buscar-q";
-    document.body.append(campo);
-    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
-    expect(h.push).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(campo);
-    campo.remove();
+    const editor = document.createElement("div");
+    editor.setAttribute("contenteditable", "true");
+    const input = document.createElement("input");
+    document.body.append(editor, input);
+    fireEvent.keyDown(editor, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(input, { key: "k", ctrlKey: true });
+    expect(url()).toBe("/app");
+    editor.remove();
+    input.remove();
     expect(() => window.dispatchEvent(new Event("keydown"))).not.toThrow();
   });
+});
+
+it("los enlaces viejos a /app/buscar abren la ventana sobre Hoy", async () => {
+  const { default: Page } = await import("./page");
+  const abrir = async (searchParams: Record<string, string>) => {
+    const { type, props } = (Page({ searchParams: Promise.resolve(searchParams) } as never) as React.ReactElement<{ children: React.ReactElement }>).props.children as unknown as {
+      type: (p: unknown) => Promise<never>;
+      props: unknown;
+    };
+    return type(props).catch((e: { digest: string }) => e.digest);
+  };
+  expect(await abrir({ q: "punto fijo", materia: S })).toContain(`/app?buscar=punto+fijo&materia=${S}`);
+  expect(await abrir({})).toContain("/app?buscar=;");
 });

@@ -323,6 +323,22 @@ describe("arreglos de la revisión", () => {
     await waitFor(() => expect(h.view!.jump.highlightId).toBe(HL.id));
   });
 
+  it("escribir en Buscar (misma URL) no mueve el PDF; elegir un resultado de la misma página sí vuelve a ella", async () => {
+    const { rerender } = render(<Reader id={DOC.id} />);
+    await screen.findByTestId("visor");
+    const { n } = h.view!.jump;
+    for (const q of ["page=3&buscar=", "page=3&buscar=costo", "page=3"]) {
+      h.search = new URLSearchParams(q);
+      rerender(<Reader id={DOC.id} />);
+    }
+    expect(h.view!.jump.n).toBe(n);
+    const elegir = (url: string) => act(() => void window.dispatchEvent(new CustomEvent("estudio:resultado", { detail: url })));
+    elegir("/app/d/otro?page=9");
+    expect(h.view!.jump.n).toBe(n);
+    elegir(`/app/d/${DOC.id}?page=3`);
+    expect(h.view!.jump).toMatchObject({ page: 3, n: n + 1 });
+  });
+
   it("al volver de la caché de Next (Activity) no repite el salto ni recarga encima de lo hecho (CodeRabbit, PR #7)", async () => {
     saved = [HL];
     const ui = (mode: "visible" | "hidden") => (

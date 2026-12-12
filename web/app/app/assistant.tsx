@@ -17,6 +17,10 @@ const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 type AskAbout = { document_id: Id; highlight: { id: Id; text: string } };
 const ASK_ABOUT = "estudio:ask-about";
 export const askAbout = (d: AskAbout) => window.dispatchEvent(new CustomEvent<AskAbout>(ASK_ABOUT, { detail: d }));
+/** «Preguntar al asistente» desde Buscar: abre el panel con la pregunta escrita. No la envía: cuesta dinero. */
+type Pregunta = { question: string; subjectId: Id | "" };
+const PREGUNTA = "estudio:preguntar";
+export const preguntarAlAsistente = (p: Pregunta) => window.dispatchEvent(new CustomEvent<Pregunta>(PREGUNTA, { detail: p }));
 const STAGE = { searching: "Buscando en tus apuntes…", answering: "Escribiendo la respuesta…" } as const;
 
 /** Aviso en palabras para los errores que el estudiante puede entender (429, 503, sin conexión). */
@@ -42,6 +46,8 @@ export function Assistant() {
   const [titles, setTitles] = useState<Map<Id, string>>(new Map());
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
+  const [escrita, setEscrita] = useState(0);
+  const campo = useRef<HTMLTextAreaElement>(null);
   const [busy, setBusy] = useState(false);
   const [quota, setQuota] = useState<Pick<Quota, "weekly_used" | "weekly_limit"> | null>(null);
   const [alert, setAlert] = useState("");
@@ -54,8 +60,21 @@ export function Assistant() {
     window.addEventListener(PAGE_OPEN, sync);
     const ask = (e: Event) => (setAbout((e as CustomEvent<AskAbout>).detail), setOpen(true));
     window.addEventListener(ASK_ABOUT, ask);
-    return () => (window.removeEventListener(PAGE_OPEN, sync), window.removeEventListener(ASK_ABOUT, ask));
+    const escribir = (e: Event) => {
+      const p = (e as CustomEvent<Pregunta>).detail;
+      setAbout(null);
+      if (p.subjectId) setChosen(p.subjectId);
+      setQuestion(p.question);
+      setOpen(true);
+      setEscrita((n) => n + 1);
+    };
+    window.addEventListener(PREGUNTA, escribir);
+    return () => (window.removeEventListener(PAGE_OPEN, sync), window.removeEventListener(ASK_ABOUT, ask), window.removeEventListener(PREGUNTA, escribir));
   }, []);
+  // La pregunta que llega de Buscar deja el foco en su campo: solo falta Enter.
+  useEffect(() => {
+    if (escrita) campo.current?.focus();
+  }, [escrita]);
   const subjectId = page.subject_id ?? (chosen || subjects[0]?.id || null);
   const scope: AskScope | null = about ? { type: "document", id: about.document_id } : page.page_id ? { type: "page", id: page.page_id } : subjectId ? { type: "subject", id: subjectId } : null;
   const scopeKey = scope ? `${scope.type}:${scope.id}` : "";
@@ -215,6 +234,7 @@ export function Assistant() {
               Pregunta a tus apuntes
             </label>
             <textarea
+              ref={campo}
               id="pregunta-asistente"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}

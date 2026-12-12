@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
-import { askAbout, Assistant } from "./assistant";
+import { askAbout, Assistant, preguntarAlAsistente } from "./assistant";
 
 const SUBJECT = { id: "0193f0aa-0000-7000-8000-0000000000a1", name: "Costos", color: null, icon: null, position: "a0", created_at: "", updated_at: "" };
 const DOC = { id: "0193f0aa-0000-7000-8000-0000000000d1", subject_id: SUBJECT.id, title: "Libro de costos", status: "ready" };
@@ -44,6 +44,16 @@ async function preguntar(texto: string) {
 }
 
 describe("panel del asistente", () => {
+  it("la pregunta que llega de Buscar abre el panel y queda escrita, con el foco, sin enviarse", async () => {
+    render(<Assistant />);
+    act(() => preguntarAlAsistente({ question: "aviso de belarmino", subjectId: SUBJECT.id }));
+    const caja = (await screen.findByLabelText("Pregunta a tus apuntes")) as HTMLTextAreaElement;
+    expect(caja.value).toBe("aviso de belarmino");
+    expect(document.activeElement).toBe(caja);
+    await screen.findByText(/36 de 500/);
+    expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith("/assistant/ask"))).toBe(false);
+  });
+
   it("muestra la respuesta en vivo y al final las citas con enlace a la página del PDF", async () => {
     const s = stream();
     askResponse = () => new Response(s.body, { headers: { "Content-Type": "text/event-stream" } });
