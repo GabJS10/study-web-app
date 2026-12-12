@@ -159,6 +159,8 @@ Solo el diseño. No cambia nada del comportamiento.
      - un token gastado da error.
    - Pruebas de interfaz de `/recuperar` y `/restablecer`.
 
+> **Cambió tras la prueba adversarial** (`docs/auth-adversarial.md`): crear la cuenta ya no pide la contraseña. `/signup` pide nombre y correo, y el correo trae el enlace para elegir la contraseña, que además verifica el correo. Así nadie fija la contraseña de un buzón que no controla. Desaparece el correo «Confirma tu correo», y hay cupos por cuenta y por dirección, que no dependen de la IP.
+
 ## Bloque C: entrar con Google (PR 3)
 
 1. **Lo que hace el estudiante:**

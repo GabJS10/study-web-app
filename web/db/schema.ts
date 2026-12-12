@@ -1,4 +1,4 @@
-import { halfvec, pgTable, unique, text, boolean, timestamp, index, foreignKey, uuid, integer, pgPolicy, check, jsonb, char, bigint, smallint, date, time, numeric, doublePrecision, primaryKey, pgEnum } from "drizzle-orm/pg-core"
+import { halfvec, pgTable, unique, uniqueIndex, text, boolean, timestamp, index, foreignKey, uuid, integer, pgPolicy, check, jsonb, char, bigint, smallint, date, time, numeric, doublePrecision, primaryKey, pgEnum } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 import { regconfig, tsvector } from "./types"
 
@@ -62,6 +62,7 @@ export const account = pgTable("account", {
 	updatedAt: timestamp({ withTimezone: true, mode: 'string' }).notNull(),
 }, (table) => [
 	index("account_userId_idx").using("btree", table.userId.asc().nullsLast().op("text_ops")),
+	uniqueIndex("account_provider_cuenta_unica").using("btree", table.providerId.asc().nullsLast().op("text_ops"), table.accountId.asc().nullsLast().op("text_ops")),
 	foreignKey({
 			columns: [table.userId],
 			foreignColumns: [user.id],

@@ -6,7 +6,12 @@ import { getSessionCookie } from "better-auth/cookies";
 import { type NextRequest, NextResponse } from "next/server";
 
 export function proxy(request: NextRequest) {
-  if (!getSessionCookie(request)) return NextResponse.redirect(new URL("/login", request.url));
+  if (getSessionCookie(request)) return;
+  // Un enlace del correo vencido vuelve con ?error=INVALID_TOKEN; /login lo explica (docs/auth-adversarial.md, F6).
+  const login = new URL("/login", request.url);
+  const error = request.nextUrl.searchParams.get("error");
+  if (error) login.searchParams.set("error", error);
+  return NextResponse.redirect(login);
 }
 
 export const config = { matcher: ["/app", "/app/:path*"] };
