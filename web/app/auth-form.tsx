@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
+import { Logo } from "./logo";
 
 // Diseño «Portada» (docs/plan-auth.md): la portada en tinta azul y el formulario al lado. Lo comparten entrar, crear
 // cuenta, recuperar y restablecer la contraseña.
@@ -41,12 +42,7 @@ export function Portada({ titulo, bajada, children }: { titulo: string; bajada: 
     <div className="flex flex-1 flex-wrap bg-sheet text-ink">
       {/* Lo que es la app, en tinta azul. En móvil va arriba y se acorta. */}
       <section aria-label="Estudio" className="flex flex-[1_1_520px] flex-col justify-between gap-10 bg-cover px-8 py-8 text-cover-ink sm:px-14 sm:py-10">
-        <p className="flex items-center gap-2.5">
-          <span aria-hidden="true" className="flex size-[26px] items-center justify-center rounded-[5px] bg-cover-ink text-sm font-semibold text-cover">
-            E
-          </span>
-          <span className="font-display text-xl font-medium">Estudio</span>
-        </p>
+        <Logo className="h-7 self-start" hoja="fill-cover-accent" />
         <div className="flex max-w-[520px] flex-col gap-7">
           <p className="font-display text-3xl leading-[1.12] sm:text-[44px]">
             Estudia con tu material. <em>Pregunta, y te cita la página.</em>
