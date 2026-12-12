@@ -16,6 +16,7 @@
   --cover: #1d3f94; /* portada de entrar y registrarse */
   --cover-ink: #fffefa;
   --cover-muted: #c9d3ee;
+  --cover-accent: #f0c94d; /* la hoja amarilla del logo; igual en oscuro */
   --google: #ffffff; /* botón de Google: los colores de sus normas de marca, no los de la app */
   --google-line: #747775;
   --google-ink: #1f1f1f;
@@ -130,6 +131,7 @@
   --color-cover: var(--cover);
   --color-cover-ink: var(--cover-ink);
   --color-cover-muted: var(--cover-muted);
+  --color-cover-accent: var(--cover-accent);
   --color-google: var(--google);
   --color-google-line: var(--google-line);
   --color-google-ink: var(--google-ink);
