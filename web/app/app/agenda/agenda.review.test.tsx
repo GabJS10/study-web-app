@@ -94,10 +94,11 @@ describe("carga", () => {
 });
 
 describe("calendario", () => {
-  it("en el calendario, el texto al pasar el ratón dice la materia, no solo el color", async () => {
+  it("en el calendario cada entrada dice su materia, no solo el color", async () => {
     h.api.listTasks.mockResolvedValue({ items: [task("A", "2026-12-15", { subject_id: "S1" })], next_cursor: null });
     render(<Agenda />);
-    expect((await screen.findAllByTitle("Tarea: Tarea A · Costos")).length).toBeGreaterThan(0);
+    const entradas = await screen.findAllByTitle("Tarea: Tarea A · Costos");
+    for (const e of entradas) expect(e.textContent).toBe("Tarea A · Costos");
   });
 
   it("[R5-2] abrir «+N más» y luego filtrar por materia no hace caer la página", async () => {

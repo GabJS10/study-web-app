@@ -74,9 +74,12 @@ export function Sidebar() {
     try {
       const { items } = await api.listSubjects();
       if (n !== loadSeq.current) return;
-      setSubjects(items); // antes de las páginas: si estas fallan, los nombres y colores quedan al día
+      // Si las páginas fallan, las materias que ya se ven quedan al día. Las nuevas esperan a sus páginas: crear una
+      // página o mandar la materia a la papelera las necesita.
+      setSubjects((antes) => antes.map((s) => items.find((x) => x.id === s.id) ?? s));
       const lists = await Promise.all(items.map((s) => api.listPages(s.id)));
       if (n !== loadSeq.current) return;
+      setSubjects(items);
       setPages(Object.fromEntries(items.map((s, i) => [s.id, lists[i].items])));
       setError("");
     } catch (e) {

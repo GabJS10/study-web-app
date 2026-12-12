@@ -171,6 +171,16 @@ describe("color de la materia", () => {
     expect(document.documentElement.style.getPropertyValue("--materia-m1")).toBe("#445566");
   });
 
+  it("una materia no se ve hasta tener sus páginas", async () => {
+    let llegan!: (x: { items: [] }) => void;
+    h.api.listPages.mockReturnValue(new Promise((r) => (llegan = r)));
+    render(<Sidebar />);
+    await waitFor(() => expect(h.api.listPages).toHaveBeenCalled());
+    expect(screen.queryByLabelText("Color de Cálculo")).toBeNull();
+    await act(async () => llegan({ items: [] }));
+    expect(await selector()).toBeTruthy();
+  });
+
   it("con el foco en el selector, Ctrl+\\ sigue plegando la barra", async () => {
     render(<Sidebar />);
     fireEvent.keyDown(await selector(), { key: "\\", code: "Backslash", ctrlKey: true });

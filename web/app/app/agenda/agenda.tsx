@@ -305,7 +305,8 @@ function chipClass(x: Task | Reading) {
   return "border bg-sheet text-ink";
 }
 
-function Chip({ x, materia, onOpen }: { x: Task | Reading; materia?: string; onOpen: () => void }) {
+/** En la casilla del mes no cabe la materia: va oculta para lectores de pantalla y en `title`. En la lista (`lista`) se ve. */
+function Chip({ x, materia, lista, onOpen }: { x: Task | Reading; materia?: string; lista?: boolean; onOpen: () => void }) {
   const r = ref(x);
   return (
     <button
@@ -316,10 +317,11 @@ function Chip({ x, materia, onOpen }: { x: Task | Reading; materia?: string; onO
       }}
       onClick={onOpen}
       title={`${KIND_LABEL[kindOf(x)]}: ${x.title}${materia ? ` · ${materia}` : ""}`}
-      className={`flex w-full items-center gap-1 rounded-control px-1.5 py-0.5 text-left text-xs ${chipClass(x)}`}
+      className={`relative flex w-full items-center gap-1 rounded-control px-1.5 py-0.5 text-left text-xs ${chipClass(x)}`}
     >
       {x.subject_id && <CuadroMateria id={x.subject_id} />}
       <span className="truncate">{x.title}</span>
+      {materia && <span className={lista ? "ml-auto max-w-[40%] shrink-0 truncate" : "sr-only"}> · {materia}</span>}
     </button>
   );
 }
@@ -447,7 +449,7 @@ function Calendar(props: {
             </h3>
             <div className="flex flex-col gap-1">
               {all.get(d)!.shown.map((x) => (
-                <Chip key={x.id} x={x} materia={x.subject_id ? subjectById.get(x.subject_id)?.name : undefined} onOpen={() => onOpen(x)} />
+                <Chip lista key={x.id} x={x} materia={x.subject_id ? subjectById.get(x.subject_id)?.name : undefined} onOpen={() => onOpen(x)} />
               ))}
             </div>
           </li>
