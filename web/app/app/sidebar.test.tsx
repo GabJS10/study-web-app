@@ -160,6 +160,30 @@ describe("color de la materia", () => {
     expect(el.value).toBe("#778899");
   });
 
+  it("si fallan las páginas al recargar, el color nuevo se ve igual", async () => {
+    render(<Sidebar />);
+    const el = await selector();
+    h.api.listSubjects.mockResolvedValue(materia("#445566"));
+    h.api.listPages.mockRejectedValue(new Error("Sin conexión"));
+    window.dispatchEvent(new Event("estudio:pages-changed"));
+    expect((await screen.findByRole("alert")).textContent).toBe("Sin conexión");
+    expect(el.value).toBe("#445566");
+    expect(document.documentElement.style.getPropertyValue("--materia-m1")).toBe("#445566");
+  });
+
+  it("una materia no se ve hasta tener sus páginas", async () => {
+    let llegan!: (x: { items: [] }) => void;
+    h.api.listSubjects.mockResolvedValue(materia("#123456"));
+    h.api.listPages.mockReturnValue(new Promise((r) => (llegan = r)));
+    render(<Sidebar />);
+    await waitFor(() => expect(h.api.listPages).toHaveBeenCalled());
+    expect(screen.queryByLabelText("Color de Cálculo")).toBeNull();
+    // Su color sí: Hoy y Agenda lo usan aunque las páginas fallen.
+    expect(document.documentElement.style.getPropertyValue("--materia-m1")).toBe("#123456");
+    await act(async () => llegan({ items: [] }));
+    expect(await selector()).toBeTruthy();
+  });
+
   it("con el foco en el selector, Ctrl+\\ sigue plegando la barra", async () => {
     render(<Sidebar />);
     fireEvent.keyDown(await selector(), { key: "\\", code: "Backslash", ctrlKey: true });

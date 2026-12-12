@@ -251,6 +251,7 @@ export function Agenda() {
               month={month}
               today={today}
               items={[...shownTasks, ...shownReadings]}
+              subjectById={subjectById}
               onMonth={(n) => setMonth((m) => addMonths(m, n))}
               onToday={() => setMonth(today.slice(0, 7))}
               onOpen={(x) => setEditing(ref(x))}
@@ -304,7 +305,8 @@ function chipClass(x: Task | Reading) {
   return "border bg-sheet text-ink";
 }
 
-function Chip({ x, onOpen }: { x: Task | Reading; onOpen: () => void }) {
+/** En la casilla del mes no cabe la materia: va oculta para lectores de pantalla y en `title`. En la lista (`lista`) se ve. */
+function Chip({ x, materia, lista, onOpen }: { x: Task | Reading; materia?: string; lista?: boolean; onOpen: () => void }) {
   const r = ref(x);
   return (
     <button
@@ -314,11 +316,12 @@ function Chip({ x, onOpen }: { x: Task | Reading; onOpen: () => void }) {
         e.dataTransfer.effectAllowed = "move";
       }}
       onClick={onOpen}
-      title={`${KIND_LABEL[kindOf(x)]}: ${x.title}`}
-      className={`flex w-full items-center gap-1 rounded-control px-1.5 py-0.5 text-left text-xs ${chipClass(x)}`}
+      title={`${KIND_LABEL[kindOf(x)]}: ${x.title}${materia ? ` · ${materia}` : ""}`}
+      className={`relative flex w-full items-center gap-1 rounded-control px-1.5 py-0.5 text-left text-xs ${chipClass(x)}`}
     >
       {x.subject_id && <CuadroMateria id={x.subject_id} />}
       <span className="truncate">{x.title}</span>
+      {materia && <span className={lista ? "ml-auto max-w-[40%] shrink-0 truncate" : "sr-only"}><span className="sr-only"> · </span>{materia}</span>}
     </button>
   );
 }
@@ -351,12 +354,13 @@ function Calendar(props: {
   month: string;
   today: LocalDate;
   items: (Task | Reading)[];
+  subjectById: Map<Id, Subject>;
   onMonth: (n: number) => void;
   onToday: () => void;
   onOpen: (x: Task | Reading) => void;
   onMoveToDay: (r: Ref, day: LocalDate) => void;
 }) {
-  const { month, today, items, onOpen, onMoveToDay } = props;
+  const { month, today, items, subjectById, onOpen, onMoveToDay } = props;
   const [expanded, setExpanded] = useState<LocalDate | null>(null);
   const grid = monthGrid(month);
   const title = `${MONTHS[Number(month.slice(5)) - 1]} de ${month.slice(0, 4)}`;
@@ -418,7 +422,7 @@ function Calendar(props: {
                     </span>
                     <div className="flex flex-col gap-0.5">
                       {((open ? all.get(day)?.shown : g?.shown) ?? []).map((x) => (
-                        <Chip key={x.id} x={x} onOpen={() => onOpen(x)} />
+                        <Chip key={x.id} x={x} materia={x.subject_id ? subjectById.get(x.subject_id)?.name : undefined} onOpen={() => onOpen(x)} />
                       ))}
                       {g && g.more > 0 && (
                         <button onClick={() => setExpanded(open ? null : day)} className="text-left text-xs text-muted underline">
@@ -445,7 +449,7 @@ function Calendar(props: {
             </h3>
             <div className="flex flex-col gap-1">
               {all.get(d)!.shown.map((x) => (
-                <Chip key={x.id} x={x} onOpen={() => onOpen(x)} />
+                <Chip lista key={x.id} x={x} materia={x.subject_id ? subjectById.get(x.subject_id)?.name : undefined} onOpen={() => onOpen(x)} />
               ))}
             </div>
           </li>
