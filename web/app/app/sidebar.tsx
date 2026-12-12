@@ -127,13 +127,14 @@ export function Sidebar() {
   }, [alternar]);
 
   async function run(action: () => Promise<unknown>) {
+    let fallo = "";
     try {
       await action();
-      setError("");
     } catch (e) {
-      setError(e instanceof ApiRequestError || e instanceof Error ? e.message : "Algo falló.");
+      fallo = e instanceof ApiRequestError || e instanceof Error ? e.message : "Algo falló.";
     }
     await load();
+    if (fallo) setError(fallo); // después de recargar: load() limpia el aviso
   }
 
   const createSubject = (name: string) =>
@@ -511,9 +512,15 @@ const SIN_COLOR = "#857e72"; // el selector necesita un color: este gris se ve e
 function ColorMateria({ label, color, onElegir }: { label: string; color: string | null; onElegir: (color: string, deshacer: () => void) => void }) {
   const ref = useRef<HTMLInputElement>(null);
   const valor = color ?? SIN_COLOR;
-  const elegir = useEffectEvent((el: HTMLInputElement) => onElegir(el.value, () => (el.value = valor)));
+  const elegir = useEffectEvent((el: HTMLInputElement) => {
+    const elegido = el.value;
+    // defaultValue es el último color guardado. Si ya se eligió otro, ese se queda.
+    onElegir(elegido, () => {
+      if (el.value === elegido) el.value = el.defaultValue;
+    });
+  });
   useEffect(() => {
-    ref.current!.value = valor;
+    ref.current!.defaultValue = ref.current!.value = valor;
   }, [valor]);
   useEffect(() => {
     // El `change` del navegador llega una vez, al terminar; el onChange de React, con cada movimiento dentro del selector.

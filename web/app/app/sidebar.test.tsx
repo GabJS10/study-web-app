@@ -117,6 +117,23 @@ describe("color de la materia", () => {
     h.api.updateSubject.mockRejectedValue(new Error("Sin conexión"));
     elegir(el, "#ff8800");
     await waitFor(() => expect(el.value).toBe("#112233"));
+    expect((await screen.findByRole("alert")).textContent).toBe("Sin conexión");
+  });
+
+  it("si el primer cambio falla después de guardar el segundo, se queda el segundo", async () => {
+    h.api.listSubjects.mockResolvedValue(materia("#112233"));
+    render(<Sidebar />);
+    const el = await selector();
+    let fallar!: (e: Error) => void;
+    h.api.updateSubject.mockReturnValueOnce(new Promise((_, no) => (fallar = no))).mockResolvedValue({});
+    elegir(el, "#445566");
+    h.api.listSubjects.mockResolvedValue(materia("#778899"));
+    fireEvent.input(el, { target: { value: "#778899" } });
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    await waitFor(() => expect(h.api.listSubjects).toHaveBeenCalledTimes(2));
+    fallar(new Error("Sin conexión"));
+    expect((await screen.findByRole("alert")).textContent).toBe("Sin conexión");
+    expect(el.value).toBe("#778899");
   });
 
   it("con el foco en el selector, Ctrl+\\ sigue plegando la barra", async () => {
