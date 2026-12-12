@@ -17,6 +17,6 @@ Orden de la tabla «Plan por fases» de Notion. Estado al 6 dic. 2026.
 | 8 | MCP y comparar modelos | ✅ Hecha | [plan-fase8.md](plan-fase8.md) |
 | — | Mejoras del uso diario (lector PDF, barra lateral, espejo local de S3, 429) | ✅ Hecha (PR #25, #26 y #27) | [plan-mejoras.md](plan-mejoras.md) |
 | — | Diseño «Mesa de estudio»: papel y tinta, tema oscuro y movimiento | ✅ Hecha | [plan-diseno.md](plan-diseno.md) |
-| — | Cuenta: diseño Portada, verificar el correo, recuperar la contraseña (SES) y entrar con Google | 📝 Planeada | [plan-auth.md](plan-auth.md) |
+| — | Cuenta: diseño Portada, verificar el correo, recuperar la contraseña (SES) y entrar con Google | ✅ Hecha | [plan-auth.md](plan-auth.md) |
 
 Deuda técnica conocida: [pendientes.md](pendientes.md).

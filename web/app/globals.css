@@ -16,6 +16,9 @@
   --cover: #1d3f94; /* portada de entrar y registrarse */
   --cover-ink: #fffefa;
   --cover-muted: #c9d3ee;
+  --google: #ffffff; /* botón de Google: los colores de sus normas de marca, no los de la app */
+  --google-line: #747775;
+  --google-ink: #1f1f1f;
   --accent-ink: #1a367d;
   --on-accent: #ffffff;
   /* Lectura: la hoja y su texto (páginas y modo «Texto» del lector) */
@@ -59,6 +62,9 @@
     --cover: #1e2539;
     --cover-ink: #ece7dc;
     --cover-muted: #a9b6d8;
+    --google: #131314;
+    --google-line: #8e918f;
+    --google-ink: #e3e3e3;
     --accent-ink: #bccbf3;
     --on-accent: #111214;
     --paper: #1b1c1f;
@@ -91,6 +97,9 @@
   --cover: #1e2539;
   --cover-ink: #ece7dc;
   --cover-muted: #a9b6d8;
+  --google: #131314;
+  --google-line: #8e918f;
+  --google-ink: #e3e3e3;
   --accent-ink: #bccbf3;
   --on-accent: #111214;
   --paper: #1b1c1f;
@@ -121,6 +130,9 @@
   --color-cover: var(--cover);
   --color-cover-ink: var(--cover-ink);
   --color-cover-muted: var(--cover-muted);
+  --color-google: var(--google);
+  --color-google-line: var(--google-line);
+  --color-google-ink: var(--google-ink);
   --color-accent-ink: var(--accent-ink);
   --color-on-accent: var(--on-accent);
   --color-soft: var(--soft);
