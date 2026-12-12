@@ -97,6 +97,16 @@ describe("recuperar y restablecer la contraseña", () => {
     expect(h.pedir).toHaveBeenCalledWith({ email: "a@b.co", redirectTo: "/restablecer" });
   });
 
+  it("sin conexión avisa y deja reintentar", async () => {
+    h.pedir.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce(ok);
+    render(<Recuperar />);
+    escribir("Correo", "a@b.co");
+    fireEvent.click(screen.getByRole("button", { name: "Enviar el enlace" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/No hay conexión/);
+    fireEvent.click(screen.getByRole("button", { name: "Enviar el enlace" }));
+    expect((await screen.findByRole("status")).textContent).toMatch(/Si el correo tiene cuenta/);
+  });
+
   it("restablecer: las dos contraseñas tienen que coincidir; al guardar, lleva a entrar", async () => {
     h.restablecer.mockResolvedValue(ok);
     render(<Restablecer token="tok" />);

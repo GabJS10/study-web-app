@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
-import { ALERTA, AVISO, BOTON, CAMPO, ENLACE, ETIQUETA, mensajeDeError, Portada } from "../auth-form";
+import { ALERTA, AVISO, BOTON, CAMPO, ENLACE, ETIQUETA, llamar, mensajeDeError, Portada } from "../auth-form";
 
 export function Recuperar() {
   const [pending, setPending] = useState(false);
@@ -15,7 +15,7 @@ export function Recuperar() {
     e.preventDefault();
     const email = String(new FormData(e.currentTarget).get("email"));
     setPending(true);
-    const { error } = await authClient.requestPasswordReset({ email, redirectTo: "/restablecer" });
+    const { error } = await llamar(() => authClient.requestPasswordReset({ email, redirectTo: "/restablecer" }));
     setPending(false);
     setEstado(error ? { ok: false, texto: mensajeDeError(error) } : { ok: true, texto: "Si el correo tiene cuenta, te enviamos un enlace. Vale durante una hora." });
   }

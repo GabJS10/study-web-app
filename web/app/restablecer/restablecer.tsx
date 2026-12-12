@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
-import { ALERTA, AVISO, BOTON, CAMPO, ENLACE, ETIQUETA, mensajeDeError, Portada } from "../auth-form";
+import { ALERTA, AVISO, BOTON, CAMPO, ENLACE, ETIQUETA, llamar, mensajeDeError, Portada } from "../auth-form";
 
 export function Restablecer({ token }: { token: string | null }) {
   const [pending, setPending] = useState(false);
@@ -40,7 +40,7 @@ export function Restablecer({ token }: { token: string | null }) {
     if (nueva !== String(f.get("confirm"))) return setError("Las dos contraseñas no coinciden.");
     setPending(true);
     setError("");
-    const { error } = await authClient.resetPassword({ newPassword: nueva, token: token! });
+    const { error } = await llamar(() => authClient.resetPassword({ newPassword: nueva, token: token! }));
     setPending(false);
     if (error) return setError(error.code === "INVALID_TOKEN" ? "El enlace venció o ya se usó. Pide otro." : mensajeDeError(error));
     setHecho(true);

@@ -16,12 +16,15 @@ export const authOptions = {
 const enMemoria = new Map<string, { n: number; hasta: number }>();
 async function consumir(key: string, rule: { window: number; max: number }) {
   const r = await redis();
-  let n: number;
+  let n = 0;
   if (r) {
     const k = `auth:rl:${key}`;
-    const [count] = (await r.multi().incr(k).expire(k, rule.window, "NX").exec()) as unknown as [number];
-    n = count;
-  } else {
+    try {
+      const [count] = (await r.multi().incr(k).expire(k, rule.window, "NX").exec()) as unknown as [number];
+      n = count;
+    } catch {} // si el comando falla, cuenta en memoria como si Redis no estuviera
+  }
+  if (!n) {
     const now = Date.now();
     const e = enMemoria.get(key);
     const actual = e && e.hasta > now ? e : { n: 0, hasta: now + rule.window * 1000 };
@@ -34,35 +37,40 @@ async function consumir(key: string, rule: { window: number; max: number }) {
 
 const ENVIO_DE_CORREO = { window: 600, max: 3 }; // 3 correos cada 10 minutos por IP (docs/plan-auth.md)
 
+/** Envía sin esperar: el tiempo de respuesta y un fallo de SES no delatan si la cuenta existe. Además, como mucho
+ *  3 correos cada 10 minutos a cada dirección, vengan de la ruta que vengan (entrar sin verificar también envía). */
+function enviarEnSegundoPlano(para: string, c: ReturnType<typeof correoVerificacion>, url: string) {
+  void (async () => {
+    if (!(await consumir(`correo:${para.toLowerCase()}`, ENVIO_DE_CORREO)).allowed) return;
+    avisarEnConsola(c.asunto, para, url);
+    await enviarCorreo({ para, ...c });
+  })().catch((e) => console.error("[correo] no se pudo enviar", e));
+}
+
 // Las tablas de Better Auth no tienen RLS: solo el servidor de auth las toca, como study_app.
 export const auth = betterAuth({
   ...authOptions,
-  database: drizzleAdapter(db, { provider: "pg", schema: { user, session, account, verification } }),
+  database: drizzleAdapter(db, { provider: "pg", schema: { user, session, account, verification }, transaction: true }),
   emailAndPassword: {
     ...authOptions.emailAndPassword,
     minPasswordLength: 8,
     // Sin confirmar el correo no se entra (las cuentas anteriores quedaron verificadas, migración 0009).
     requireEmailVerification: true,
     revokeSessionsOnPasswordReset: true, // al cambiar la contraseña se cierran todas las sesiones
-    sendResetPassword: async ({ user, url }) => {
-      const c = correoRecuperar(user.name, url);
-      avisarEnConsola(c.asunto, user.email, url);
-      await enviarCorreo({ para: user.email, ...c });
-    },
+    sendResetPassword: async ({ user, url }) => enviarEnSegundoPlano(user.email, correoRecuperar(user.name, url), url),
   },
   emailVerification: {
     sendOnSignUp: true,
     sendOnSignIn: true, // entrar sin verificar reenvía el enlace
     autoSignInAfterVerification: true,
-    sendVerificationEmail: async ({ user, url }) => {
-      const c = correoVerificacion(user.name, url);
-      avisarEnConsola(c.asunto, user.email, url);
-      await enviarCorreo({ para: user.email, ...c });
-    },
+    sendVerificationEmail: async ({ user, url }) => enviarEnSegundoPlano(user.email, correoVerificacion(user.name, url), url),
   },
   rateLimit: {
     enabled: true, // también en desarrollo, para poder probarlo
     customStorage: { consume: consumir },
     customRules: { "/request-password-reset": ENVIO_DE_CORREO, "/send-verification-email": ENVIO_DE_CORREO },
   },
+  // Sin proxies de confianza, Better Auth solo acepta un X-Forwarded-For de una sola IP; si no, todos comparten un
+  // contador. En producción, AUTH_TRUSTED_PROXIES con los rangos del proxy de la plataforma (docs/pendientes.md).
+  advanced: { ipAddress: { trustedProxies: process.env.AUTH_TRUSTED_PROXIES?.split(",").map((s) => s.trim()).filter(Boolean) } },
 });

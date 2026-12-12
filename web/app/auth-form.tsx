@@ -23,6 +23,16 @@ export function mensajeDeError(e: { status?: number; code?: string; message?: st
   return e.message || "No se pudo continuar.";
 }
 
+type Resultado = { error: { status?: number; code?: string; message?: string } | null };
+/** La llamada a Better Auth sin lanzar: un fallo de red vuelve como error, para avisar y poder reintentar. */
+export async function llamar(p: () => Promise<Resultado>): Promise<Resultado> {
+  try {
+    return await p();
+  } catch {
+    return { error: { message: "No hay conexión con el servidor. Prueba otra vez." } };
+  }
+}
+
 export function Portada({ titulo, bajada, children }: { titulo: string; bajada: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-1 flex-wrap bg-sheet text-ink">
@@ -75,10 +85,11 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     setPending(true);
     setError("");
     // callbackURL: a dónde lleva el enlace de verificación (entra solo, autoSignInAfterVerification).
-    const { error } =
+    const { error } = await llamar(() =>
       mode === "signup"
-        ? await authClient.signUp.email({ email, password, name: String(f.get("name")), callbackURL: "/app" })
-        : await authClient.signIn.email({ email, password, callbackURL: "/app" });
+        ? authClient.signUp.email({ email, password, name: String(f.get("name")), callbackURL: "/app" })
+        : authClient.signIn.email({ email, password, callbackURL: "/app" }),
+    );
     setPending(false);
     if (error) return setError(mensajeDeError(error));
     if (mode === "signup") return setPorVerificar(email);
@@ -145,7 +156,7 @@ function RevisaTuCorreo({ email }: { email: string }) {
   const [pending, setPending] = useState(false);
   async function reenviar() {
     setPending(true);
-    const { error } = await authClient.sendVerificationEmail({ email, callbackURL: "/app" });
+    const { error } = await llamar(() => authClient.sendVerificationEmail({ email, callbackURL: "/app" }));
     setPending(false);
     setEstado(error ? { ok: false, texto: mensajeDeError(error) } : { ok: true, texto: "Te enviamos el enlace otra vez." });
   }
