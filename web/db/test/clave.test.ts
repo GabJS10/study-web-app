@@ -250,6 +250,19 @@ describe("PDF sin vectores", () => {
     expect(vistos).toEqual(["pending", "pending"]);
   });
 
+  it("si falla el envío pero un worker ya lo tomó por un mensaje anterior, no se le corta", async () => {
+    const u = (await crearSesion()).user.id;
+    const { s } = await preparar(u);
+    const d = await pdf(u, s, { vectors: "error" });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(sqs, "send").mockImplementation((async () => {
+      await withUser(u, (tx) => tx.update(documentsT).set({ attempts: 1 }).where(eq(documentsT.id, d)));
+      throw new Error("cola caída");
+    }) as never);
+    await documents.retry(u, d);
+    expect((await documents.get(u, d)).vectors).toBe("pending");
+  });
+
   it("uno pendiente sin avances en 30 min perdió su mensaje: sale en error y se puede reintentar", async () => {
     const u = (await crearSesion()).user.id;
     const { s } = await preparar(u);

@@ -258,4 +258,14 @@ describe("clave de OpenRouter", () => {
     expect(seccion().queryByRole("alert")).toBeNull();
     expect(seccion().getByRole("button", { name: "Cambiar" })).toBeTruthy();
   });
+
+  it("dos pulsaciones en «Reintentar» hacen una sola consulta", async () => {
+    h.api.aiKey.mockRejectedValueOnce(new Error("Sin conexión")).mockReturnValue(new Promise(() => {}));
+    render(<Perfil />);
+    await seccion().findByRole("alert");
+    const boton = seccion().getByRole("button", { name: "Reintentar" });
+    await waitFor(() => (fireEvent.click(boton), expect(h.api.aiKey).toHaveBeenCalledTimes(2)));
+    fireEvent.click(boton);
+    expect(h.api.aiKey).toHaveBeenCalledTimes(2);
+  });
 });
