@@ -1,4 +1,4 @@
-// Crea el bucket y las colas en el AWS Emulator y, con S3_LOCAL_MIRROR, sube lo que haya en el espejo local.
+// Crea el bucket, las colas y el remitente de SES en el AWS Emulator y, con S3_LOCAL_MIRROR, sube lo que haya en el espejo local.
 // Idempotente: el emulador se vacía al reiniciarse.
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
@@ -6,6 +6,8 @@ import { CreateBucketCommand, HeadObjectCommand, PutBucketCorsCommand, PutObject
 import { CreateQueueCommand, GetQueueAttributesCommand, SetQueueAttributesCommand } from "@aws-sdk/client-sqs";
 import { BUCKET, s3, TIPO } from "../lib/storage";
 import { PDF_QUEUE, sqs } from "../lib/queue";
+import { CreateEmailIdentityCommand, PutAccountDetailsCommand, SESv2Client } from "@aws-sdk/client-sesv2";
+import { remitente } from "../lib/correo";
 
 try {
   await s3.send(new CreateBucketCommand({ Bucket: BUCKET }));
@@ -60,3 +62,23 @@ if (dir) {
   }
 }
 console.log(`seed listo: bucket ${BUCKET}${dir ? ` (${restaurados} archivos del espejo)` : ""}, cola ${cola}, DLQ ${dlq}`);
+
+// Remitente de los correos de la cuenta (lib/correo.ts). Solo la dirección, sin el nombre visible si lo hubiera.
+const ses = new SESv2Client({});
+const desde = remitente().replace(/^.*<(.+)>$/, "$1");
+try {
+  await ses.send(new CreateEmailIdentityCommand({ EmailIdentity: desde }));
+} catch (e) {
+  if ((e as Error).name !== "AlreadyExistsException") throw e;
+}
+// El emulador imita el modo de prueba de SES: solo envía a direcciones verificadas, y rechazaría el correo de cualquier
+// cuenta nueva. Aquí se activa al momento. Solo para el emulador: en AWS esta llamada es una solicitud que AWS revisa
+// (docs/pendientes.md, punto 17).
+await ses.send(
+  new PutAccountDetailsCommand({
+    MailType: "TRANSACTIONAL",
+    WebsiteURL: "http://localhost:3000",
+    UseCaseDescription: "Correos de la cuenta en desarrollo (AWS Emulator).",
+    ProductionAccessEnabled: true,
+  }),
+);

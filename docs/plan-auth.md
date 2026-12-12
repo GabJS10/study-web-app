@@ -23,7 +23,7 @@ El 11 dic. 2026 el estudiante:
   - `emailAndPassword.sendResetPassword`, `resetPasswordTokenExpiresIn` (1 h por defecto), `revokeSessionsOnPasswordReset` y `requireEmailVerification`;
   - `emailVerification.sendVerificationEmail`, `sendOnSignUp`, `sendOnSignIn` y `autoSignInAfterVerification`;
   - `socialProviders.google` y `account.accountLinking`;
-  - `rateLimit` con `secondaryStorage`, que puede guardarse en el Redis que ya existe (`web/lib/quota.ts`).
+  - `rateLimit` con `customStorage`, que puede guardarse en el Redis que ya existe (`web/lib/quota.ts`).
 - **Cómo se comporta Better Auth 1.7.28:**
   - **Recuperar la contraseña** responde siempre lo mismo, exista o no el correo, y simula la búsqueda para que el tiempo de respuesta no lo delate.
   - **Quien solo entró con Google y pide recuperar la contraseña:** recibe el enlace y, al usarlo, Better Auth le crea una contraseña (`resetCredentialPassword`). Es correcto: el enlace prueba que el correo es suyo.
@@ -96,7 +96,7 @@ flowchart LR
    - crea la cuenta, ya verificada porque Google verificó el correo;
    - la une a una cuenta verificada con el mismo correo;
    - o la rechaza si esa cuenta no está verificada, y vuelve a `/login?error=account_not_linked`.
-10. Better Auth lleva la cuenta de las solicitudes por IP en Redis (`secondaryStorage`), con reglas más estrictas para los envíos de correo.
+10. Better Auth lleva la cuenta de las solicitudes por IP en Redis (`customStorage`), con reglas más estrictas para los envíos de correo.
 11. Con la sesión abierta se entra a `/app`. `proxy.ts` y `RequireSession` no cambian.
 
 ## Bloque A: Portada en la app (PR 1)
@@ -133,7 +133,7 @@ Solo el diseño. No cambia nada del comportamiento.
 3. **`web/lib/auth.ts`:**
    - `emailAndPassword`: `requireEmailVerification: true`, `sendResetPassword`, `revokeSessionsOnPasswordReset: true` y `minPasswordLength: 8`;
    - `emailVerification`: `sendVerificationEmail`, `sendOnSignUp: true`, `sendOnSignIn: true` y `autoSignInAfterVerification: true`;
-   - `rateLimit`: `enabled: true` también en desarrollo, `storage: "secondary-storage"`, con `secondaryStorage` sobre el cliente Redis de `lib/quota.ts`;
+   - `rateLimit`: `enabled: true` también en desarrollo, `customStorage` sobre el cliente Redis de `lib/quota.ts` (no `secondaryStorage`: Better Auth guardaría ahí también las sesiones, y una caída de Redis las cerraría todas);
    - `customRules`: `/request-password-reset` y `/send-verification-email`, 3 por cada 10 minutos.
    - Antes de escribirlo, comprobar en los tipos de 1.7.28 los nombres exactos de las opciones de `rateLimit`.
    - `db/gen-auth-sql.mts` lee `authOptions`: hay que comprobar que estas opciones no cambian el SQL generado.

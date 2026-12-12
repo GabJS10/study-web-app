@@ -10,6 +10,7 @@ import * as pages from "../../lib/pages";
 import * as subjects from "../../lib/subjects";
 import { plainText as extractText } from "../../lib/blocks";
 import { detectLanguage } from "../../lib/page-text";
+import { crearSesion } from "./sesion";
 
 const id = () => randomUUID();
 
@@ -159,12 +160,7 @@ describe("HTTP", () => {
   });
 
   it("con sesión → 200 y solo sus materias", async () => {
-    const res = await auth.api.signUpEmail({
-      body: { email: `${id()}@test.local`, password: "contraseña-de-prueba-123", name: "Prueba" },
-      asResponse: true,
-    });
-    const cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
-    const { user } = await res.json();
+    const { user, cookie } = await crearSesion();
     await subjects.create(user.id, { id: id(), name: "Historia", position: "a0" });
     const r = await getSubjectsRoute(new Request("http://localhost/api/v1/subjects", { headers: { cookie } }));
     expect(r.status).toBe(200);

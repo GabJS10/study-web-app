@@ -9,6 +9,7 @@ import * as readings from "../../lib/readings";
 import * as subjects from "../../lib/subjects";
 import * as tasks from "../../lib/tasks";
 import { documents } from "../schema";
+import { crearSesion } from "./sesion";
 
 const id = () => randomUUID();
 afterAll(() => db.$client.end());
@@ -201,11 +202,7 @@ describe("lecturas", () => {
 
 describe("HTTP", () => {
   it("POST /tasks: 201 y luego 200 idéntico; GET con rango; origen ajeno → 403", async () => {
-    const res = await auth.api.signUpEmail({
-      body: { email: `${id()}@test.local`, password: "contraseña-de-prueba-123", name: "Prueba" },
-      asResponse: true,
-    });
-    const cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+    const { cookie } = await crearSesion();
     const body = JSON.stringify(tarea({ due_date: "2026-12-03" }));
     const post = (origin = "http://localhost:3000") =>
       postTasksRoute(new Request("http://localhost:3000/api/v1/tasks", { method: "POST", headers: { cookie, origin, "content-type": "application/json" }, body }));

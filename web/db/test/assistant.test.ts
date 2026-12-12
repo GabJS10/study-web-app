@@ -13,6 +13,7 @@ import { consume, PER_MINUTE, WEEKLY_LIMIT } from "../../lib/quota";
 import { search } from "../../lib/rag";
 import * as subjects from "../../lib/subjects";
 import { aiCalls, chunks, documents } from "../schema";
+import { crearSesion } from "./sesion";
 
 // Base aparte para no tocar los contadores de desarrollo. Sin flushDb: las claves son de usuarios nuevos en cada
 // prueba y caducan solas, y vaciar la base pisaba los contadores de otro `make test` corriendo en paralelo.
@@ -200,12 +201,7 @@ describe("asistente", () => {
   });
 
   it("si el proveedor falla a mitad, llega `event: error`, se suelta la reserva del mensaje (el reintento vuelve a intentar) y queda el error en ai_calls", async () => {
-    const res = await auth.api.signUpEmail({
-      body: { email: `${id()}@test.local`, password: "contraseña-de-prueba-123", name: "Prueba" },
-      asResponse: true,
-    });
-    const cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
-    const { user } = await res.json();
+    const { user, cookie } = await crearSesion();
     const s = await materia(user.id);
     const d = await documento(user.id, s);
     await fragmento(user.id, d, 2, "Texto", vec(0));
