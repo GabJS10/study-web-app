@@ -55,7 +55,7 @@
 
 ## Siguientes mejoras (anotadas el 12 dic. 2026)
 
-- Que cada usuario ponga su propia API key de OpenRouter, para que no se consuman mis créditos (el repo es público).
-- Diseñar Buscar como lo tenemos en el artifact del diseño «Mesa de estudio» (https://claude.ai/artifact/5yZrXu5aronoj1TWTA3jAe).
+- ✅ Que cada usuario ponga su propia API key de OpenRouter, para que no se consuman mis créditos (el repo es público).
+- ✅ Diseñar Buscar como lo tenemos en el artifact del diseño «Mesa de estudio» (https://claude.ai/artifact/5yZrXu5aronoj1TWTA3jAe).
 - Diseñar un logo y un nombre para la app.
-- Que al subir un PDF se vea una barra de progreso.
+- ✅ Que al subir un PDF se vea una barra de progreso.
