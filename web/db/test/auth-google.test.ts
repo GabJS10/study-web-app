@@ -75,4 +75,15 @@ describe("entrar con Google", () => {
     expect(destino.searchParams.get("error")).toBe("account_not_linked");
     expect(await cuentasDe(user.id)).toEqual(["credential"]);
   });
+
+  it("un correo que Google no verificó no entra ni se une a nada: vuelve a /login con error", async () => {
+    const { user } = await crearSesion("Iris");
+    for (const email of [`${randomUUID()}@gmail.test`, user.email]) {
+      const r = await entrarConGoogle({ sub: randomUUID(), email, name: "Sin verificar", email_verified: false });
+      expect(r.sesion).toBe(false);
+      expect(new URL(r.location, "http://x").pathname).toBe("/login");
+    }
+    expect(await cuentasDe(user.id)).toEqual(["credential"]);
+    expect(await db.select().from(users).where(eq(users.name, "Sin verificar"))).toHaveLength(0);
+  });
 });

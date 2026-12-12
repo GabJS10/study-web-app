@@ -1,5 +1,6 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import type { GoogleProfile } from "better-auth/social-providers";
 import { account, session, user, verification } from "../db/schema";
 import { avisarEnConsola, correoRecuperar, correoVerificacion, enviarCorreo } from "./correo";
 import { db } from "./db";
@@ -72,12 +73,26 @@ export const auth = betterAuth({
     sendVerificationEmail: async ({ user, url }) => enviarEnSegundoPlano(user.email, correoVerificacion(user.name, url), url),
   },
   socialProviders: conGoogle()
-    ? { google: { clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET!, prompt: "select_account" } }
+    ? {
+        google: {
+          clientId: process.env.GOOGLE_CLIENT_ID!,
+          clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+          prompt: "select_account",
+          // Como el de Better Auth (decodifica el id_token que acaba de dar Google por HTTPS), pero sin perfil si Google no
+          // verificó el correo: la cuenta nueva entraría sin verificar. Sin perfil vuelve a /login?error=unable_to_get_user_info.
+          getUserInfo: async ({ idToken }) => {
+            if (!idToken) return null;
+            const p = JSON.parse(Buffer.from(idToken.split(".")[1], "base64url").toString()) as GoogleProfile;
+            if (p.email_verified !== true) return null;
+            return { user: { name: p.name ?? p.email, email: p.email, image: p.picture, emailVerified: true }, data: p };
+          },
+        },
+      }
     : {},
-  // Google se une a la cuenta con el mismo correo solo si esa cuenta ya lo verificó (requireLocalEmailVerified, por
-  // defecto): si no, quien registró antes un correo ajeno con su contraseña entraría a la cuenta del dueño real.
-  // En ese caso Better Auth vuelve a /login?error=account_not_linked.
-  account: { accountLinking: { enabled: true, trustedProviders: ["google"] } },
+  // Google se une a la cuenta con el mismo correo solo si los dos lo verificaron. Sin trustedProviders, Better Auth exige
+  // el email_verified de Google, y requireLocalEmailVerified (por defecto) el de la cuenta: si no, quien registró antes
+  // un correo ajeno con su contraseña entraría a la cuenta del dueño real. Vuelve a /login?error=account_not_linked.
+  account: { accountLinking: { enabled: true } },
   rateLimit: {
     enabled: true, // también en desarrollo, para poder probarlo
     customStorage: { consume: consumir },

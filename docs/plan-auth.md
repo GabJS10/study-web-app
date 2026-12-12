@@ -167,12 +167,13 @@ Solo el diseño. No cambia nada del comportamiento.
    - copiar el ID y el secreto en `.env`: `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`.
 2. **`web/lib/auth.ts`:**
    - `socialProviders.google` con esas variables, y `prompt: "select_account"` para poder elegir entre varias cuentas de Google;
-   - `account.accountLinking: { enabled: true, trustedProviders: ["google"] }`;
+   - `account.accountLinking: { enabled: true }`, sin `trustedProviders`, para que Better Auth exija el `email_verified` de Google;
    - `requireLocalEmailVerified` se deja en su valor por defecto, `true`;
    - si faltan las variables, Google no se configura y el botón no aparece. Así la app sigue funcionando sin ellas, en desarrollo y en las pruebas.
 3. **Pantallas:**
    - «Continuar con Google» en `/login` y `/signup`, con el logo y los colores que exigen las normas de marca de Google, que no se adaptan a la tinta azul;
-   - `?error=account_not_linked` en `/login`: «Ya hay una cuenta con ese correo sin verificar. Confirma tu correo o entra con tu contraseña», con un botón para reenviar la verificación.
+   - `?error=account_not_linked` en `/login`: «Ya hay una cuenta con ese correo, todavía sin confirmar. Entra con tu contraseña (te reenviamos el enlace) o abre el que ya te enviamos». No hace falta un botón aparte: entrar sin verificar ya reenvía el enlace (`sendOnSignIn`), y quien no recuerde la contraseña tiene «¿Olvidaste tu contraseña?» en la misma pantalla;
+   - un perfil de Google con el correo sin verificar no entra ni se une (`?error=unable_to_get_user_info`).
 4. **Las cuentas de Google en la app:**
    - `user.id` sigue siendo `text`, y RLS no cambia;
    - el nombre de Google se usa como `name`;

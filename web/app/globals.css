@@ -62,9 +62,6 @@
     --cover: #1e2539;
     --cover-ink: #ece7dc;
     --cover-muted: #a9b6d8;
-  --google: #131314;
-  --google-line: #8e918f;
-  --google-ink: #e3e3e3;
     --google: #131314;
     --google-line: #8e918f;
     --google-ink: #e3e3e3;
@@ -100,6 +97,9 @@
   --cover: #1e2539;
   --cover-ink: #ece7dc;
   --cover-muted: #a9b6d8;
+  --google: #131314;
+  --google-line: #8e918f;
+  --google-ink: #e3e3e3;
   --accent-ink: #bccbf3;
   --on-accent: #111214;
   --paper: #1b1c1f;
