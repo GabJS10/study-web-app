@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { v7 } from "uuid";
 import { api, ApiRequestError, FLASHCARDS_CHANGED, notifyPagesChanged, PAGES_CHANGED } from "@/lib/api-client";
 import type { Id, PageSummary, Subject } from "@/lib/api-types";
@@ -67,15 +67,18 @@ export function Sidebar() {
     setPlegada((p) => !p);
   }, []);
 
+  const loadSeq = useRef(0); // solo vale la recarga más nueva: una vieja que termina tarde traería datos de antes
   const load = useCallback(async () => {
+    const n = ++loadSeq.current;
     try {
       const { items } = await api.listSubjects();
       const lists = await Promise.all(items.map((s) => api.listPages(s.id)));
+      if (n !== loadSeq.current) return;
       setSubjects(items);
       setPages(Object.fromEntries(items.map((s, i) => [s.id, lists[i].items])));
       setError("");
     } catch (e) {
-      setError((e as Error).message);
+      if (n === loadSeq.current) setError((e as Error).message);
     }
   }, []);
 
@@ -111,7 +114,7 @@ export function Sidebar() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey) return;
-      if ((e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
+      if ((e.target as Element | null)?.closest?.('input:not([type="color"]), textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
       // `code`: en teclados donde «\» sale con AltGr, la tecla física sigue siendo Backslash.
       if (e.key === "\\" || e.code === "Backslash") {
         e.preventDefault();
@@ -128,13 +131,14 @@ export function Sidebar() {
   }, [alternar]);
 
   async function run(action: () => Promise<unknown>) {
+    let fallo = "";
     try {
       await action();
-      setError("");
     } catch (e) {
-      setError(e instanceof ApiRequestError || e instanceof Error ? e.message : "Algo falló.");
+      fallo = e instanceof ApiRequestError || e instanceof Error ? e.message : "Algo falló.";
     }
     await load();
+    if (fallo) setError(fallo); // después de recargar: load() limpia el aviso
   }
 
   const createSubject = (name: string) =>
@@ -344,7 +348,18 @@ export function Sidebar() {
                       <path d={open ? "m6 9 6 6 6-6" : "m9 6 6 6-6 6"} />
                     </svg>
                   </button>
-                  <span className="size-2 shrink-0 rounded-[2px]" style={{ background: s.color ?? "var(--muted)" }} aria-hidden="true" />
+                  <ColorMateria
+                    label={`Color de ${s.name}`}
+                    color={s.color}
+                    onElegir={(color, deshacer) =>
+                      run(() =>
+                        api.updateSubject(s.id, { color }).catch((e) => {
+                          deshacer();
+                          throw e;
+                        }),
+                      )
+                    }
+                  />
                   {editingSubject === s.id ? (
                     <InlineName
                       label="Nombre de la materia"
@@ -490,6 +505,41 @@ function InlineName({ label, initial, onDone }: { label: string; initial: string
         if (e.key === "Escape") onDone(initial);
       }}
       className="min-w-0 flex-1 rounded-control border border-line bg-sheet px-1.5"
+    />
+  );
+}
+
+const SIN_COLOR = "#857e72"; // el selector necesita un color: este gris se ve en los dos temas
+
+/** El cuadrito de la materia es el selector de color del navegador: él muestra el color mientras se elige. */
+function ColorMateria({ label, color, onElegir }: { label: string; color: string | null; onElegir: (color: string, deshacer: () => void) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const valor = color ?? SIN_COLOR;
+  const elegir = useEffectEvent((el: HTMLInputElement) => {
+    const elegido = el.value;
+    // defaultValue es el último color guardado. Si ya se eligió otro, ese se queda.
+    onElegir(elegido, () => {
+      if (el.value === elegido) el.value = el.defaultValue;
+    });
+  });
+  useEffect(() => {
+    ref.current!.defaultValue = ref.current!.value = valor;
+  }, [valor]);
+  useEffect(() => {
+    // El `change` del navegador llega una vez, al terminar; el onChange de React, con cada movimiento dentro del selector.
+    const el = ref.current!;
+    const listener = () => elegir(el);
+    el.addEventListener("change", listener);
+    return () => el.removeEventListener("change", listener);
+  }, []);
+  return (
+    <input
+      ref={ref}
+      type="color"
+      defaultValue={valor}
+      aria-label={label}
+      title={label}
+      className="-mx-1 size-5 shrink-0 cursor-pointer appearance-none rounded-[4px] border-0 bg-transparent p-[5px] [&::-moz-color-swatch]:rounded-[2px] [&::-moz-color-swatch]:border [&::-moz-color-swatch]:border-ink/25 [&::-webkit-color-swatch]:rounded-[2px] [&::-webkit-color-swatch]:border [&::-webkit-color-swatch]:border-ink/25 [&::-webkit-color-swatch-wrapper]:p-0"
     />
   );
 }
