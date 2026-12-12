@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   push: vi.fn(),
   signIn: vi.fn(),
   signUp: vi.fn(),
+  social: vi.fn(),
   reenviar: vi.fn(),
   pedir: vi.fn(),
   restablecer: vi.fn(),
@@ -16,14 +17,14 @@ const h = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: h.push, refresh: vi.fn() }) }));
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
-    signIn: { email: h.signIn },
+    signIn: { email: h.signIn, social: h.social },
     signUp: { email: h.signUp },
     sendVerificationEmail: h.reenviar,
     requestPasswordReset: h.pedir,
     resetPassword: h.restablecer,
   },
 }));
-const { AuthForm } = await import("./auth-form");
+const { AuthForm, errorDeGoogle } = await import("./auth-form");
 const { Recuperar } = await import("./recuperar/recuperar");
 const { Restablecer } = await import("./restablecer/restablecer");
 
@@ -56,6 +57,25 @@ describe("entrar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/Demasiados intentos/));
     expect(h.push).not.toHaveBeenCalled();
+  });
+});
+
+describe("Google", () => {
+  it("sin configurar no hay botón; configurado, va a Google y vuelve a /app (o a /login si falla)", () => {
+    h.social.mockReturnValue(new Promise(() => {})); // el navegador se va a Google
+    render(<AuthForm mode="login" />);
+    expect(screen.queryByRole("button", { name: "Continuar con Google" })).toBeNull();
+    cleanup();
+    render(<AuthForm mode="signup" google />);
+    fireEvent.click(screen.getByRole("button", { name: "Continuar con Google" }));
+    expect(h.social).toHaveBeenCalledWith({ provider: "google", callbackURL: "/app", errorCallbackURL: "/login" });
+  });
+
+  it("al volver con ?error=account_not_linked explica qué hacer", () => {
+    render(<AuthForm mode="login" google errorGoogle="account_not_linked" />);
+    expect(screen.getByRole("alert").textContent).toMatch(/todavía sin confirmar/);
+    expect(errorDeGoogle("access_denied")).toMatch(/No se pudo entrar con Google/);
+    expect(errorDeGoogle(undefined)).toBe("");
   });
 });
 

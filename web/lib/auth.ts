@@ -36,6 +36,9 @@ async function consumir(key: string, rule: { window: number; max: number }) {
   return n <= rule.max ? { allowed: true, retryAfter: null } : { allowed: false, retryAfter: rule.window };
 }
 
+// Entrar con Google (docs/plan-auth.md, bloque C): solo si están las dos variables; sin ellas el botón no aparece.
+export const conGoogle = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+
 const ENVIO_DE_CORREO = { window: 600, max: 3 }; // 3 correos cada 10 minutos por IP (docs/plan-auth.md)
 
 /** Envía sin esperar: el tiempo de respuesta y un fallo de SES no delatan si la cuenta existe. Además, como mucho
@@ -68,6 +71,13 @@ export const auth = betterAuth({
     autoSignInAfterVerification: true,
     sendVerificationEmail: async ({ user, url }) => enviarEnSegundoPlano(user.email, correoVerificacion(user.name, url), url),
   },
+  socialProviders: conGoogle()
+    ? { google: { clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET!, prompt: "select_account" } }
+    : {},
+  // Google se une a la cuenta con el mismo correo solo si esa cuenta ya lo verificó (requireLocalEmailVerified, por
+  // defecto): si no, quien registró antes un correo ajeno con su contraseña entraría a la cuenta del dueño real.
+  // En ese caso Better Auth vuelve a /login?error=account_not_linked.
+  account: { accountLinking: { enabled: true, trustedProviders: ["google"] } },
   rateLimit: {
     enabled: true, // también en desarrollo, para poder probarlo
     customStorage: { consume: consumir },
