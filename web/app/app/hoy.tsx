@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, FLASHCARDS_CHANGED, FOCUS_CHANGED } from "@/lib/api-client";
-import type { Task, Today } from "@/lib/api-types";
+import type { Id, Task, Today } from "@/lib/api-types";
 import { AiPreview } from "./ai-preview";
 import { CuadroMateria } from "./color-materia";
 import { hrefFor } from "./references";
@@ -35,13 +35,16 @@ function Block({ title, wide, children }: { title: string; wide?: boolean; child
   );
 }
 
-function TaskRow({ t, date, overdue }: { t: Task; date: string; overdue?: boolean }) {
+function TaskRow({ t, date, materia, overdue }: { t: Task; date: string; materia?: string; overdue?: boolean }) {
   const days = t.due_date ? Math.round((Date.parse(t.due_date) - Date.parse(date)) / DAY) : 0;
   const kind = t.kind === "exam" ? "Examen" : "Tarea";
   return (
     <li className="flex items-baseline gap-2 py-1.5 text-sm">
       {t.subject_id && <CuadroMateria id={t.subject_id} />}
-      <span className="flex-1">{t.title}</span>
+      <span className="flex-1">
+        {t.title}
+        {materia && <span className="text-muted"> · {materia}</span>}
+      </span>
       <span className={overdue ? "font-medium text-focus-ink" : "text-muted"}>
         {overdue ? `Vencida · ${kind} del ${t.due_date}` : `${kind} · ${inDays(days)}`}
       </span>
@@ -54,9 +57,14 @@ export function Hoy() {
   const [failure, setFailure] = useState<Failure | null>(null);
   const [practice, setPractice] = useState<string | null>(null); // página con la vista previa del quiz abierta
   const [tick, setTick] = useState(0); // «Reintentar» vuelve a pedir
+  const [materias, setMaterias] = useState<Record<Id, string>>({}); // nombres para la agenda
 
   useEffect(() => {
     let live = true; // solo la carga más nueva
+    api.listSubjects().then(
+      (r) => live && setMaterias(Object.fromEntries(r.items.map((s) => [s.id, s.name]))),
+      () => {}, // sin nombres, la agenda se ve igual
+    );
     api.today(tz()).then(
       (r) => {
         if (!live) return;
@@ -141,10 +149,10 @@ export function Hoy() {
         {agenda.overdue.length || agenda.upcoming.length ? (
           <ul className="flex flex-col divide-y divide-line">
             {agenda.overdue.map((t) => (
-              <TaskRow key={t.id} t={t} date={today.date} overdue />
+              <TaskRow key={t.id} t={t} date={today.date} materia={t.subject_id ? materias[t.subject_id] : undefined} overdue />
             ))}
             {agenda.upcoming.map((t) => (
-              <TaskRow key={t.id} t={t} date={today.date} />
+              <TaskRow key={t.id} t={t} date={today.date} materia={t.subject_id ? materias[t.subject_id] : undefined} />
             ))}
           </ul>
         ) : (

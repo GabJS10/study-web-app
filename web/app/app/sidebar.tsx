@@ -73,9 +73,10 @@ export function Sidebar() {
     const n = ++loadSeq.current;
     try {
       const { items } = await api.listSubjects();
+      if (n !== loadSeq.current) return;
+      setSubjects(items); // antes de las páginas: si estas fallan, los nombres y colores quedan al día
       const lists = await Promise.all(items.map((s) => api.listPages(s.id)));
       if (n !== loadSeq.current) return;
-      setSubjects(items);
       setPages(Object.fromEntries(items.map((s, i) => [s.id, lists[i].items])));
       setError("");
     } catch (e) {

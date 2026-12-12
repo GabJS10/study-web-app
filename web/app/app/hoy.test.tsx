@@ -5,7 +5,7 @@ import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Task, Today } from "@/lib/api-types";
 
-const h = vi.hoisted(() => ({ api: { today: vi.fn() } }));
+const h = vi.hoisted(() => ({ api: { today: vi.fn(), listSubjects: vi.fn() } }));
 vi.mock("@/lib/api-client", () => ({ api: h.api, FLASHCARDS_CHANGED: "estudio:flashcards-changed", FOCUS_CHANGED: "estudio:focus-changed" }));
 vi.mock("./ai-preview", () => ({
   AiPreview: (p: { command: string; source: { type: string; id: string }; onClose: () => void }) => (
@@ -46,7 +46,7 @@ const FULL: Today = {
   },
   agenda: {
     overdue: [task("t1", "Entregar informe", { due_date: "2026-12-04" })],
-    upcoming: [task("t3", "Leer cap. 2", { due_date: "2026-12-07" }), task("t2", "Parcial", { kind: "exam", due_date: "2026-12-09" })],
+    upcoming: [task("t3", "Leer cap. 2", { due_date: "2026-12-07", subject_id: S1 }), task("t2", "Parcial", { kind: "exam", due_date: "2026-12-09" })],
   },
   weak_topics: [
     { source: { type: "page", id: "p1", title: "Punto de equilibrio" }, subject_id: S1, correct: 4, attempts: 10, accuracy: 0.4, last_at: "2026-12-05T10:00:00Z" },
@@ -67,6 +67,7 @@ const EMPTY: Today = {
 beforeEach(() => {
   h.api.today.mockReset();
   h.api.today.mockResolvedValue(FULL);
+  h.api.listSubjects.mockReset().mockResolvedValue({ items: [{ id: S1, name: "Costos I" }] });
 });
 afterEach(cleanup);
 
@@ -75,7 +76,7 @@ const block = (name: string) => screen.getByRole("region", { name });
 describe("Hoy", () => {
   it("con datos: repaso por materia, agenda, temas débiles, dudas y racha", async () => {
     render(<Hoy />);
-    await screen.findByText("Costos I");
+    await within(await screen.findByRole("region", { name: "Repaso" })).findByText("Costos I");
     expect(h.api.today).toHaveBeenCalledWith(expect.any(String));
 
     const rep = block("Repaso");
@@ -88,6 +89,8 @@ describe("Hoy", () => {
     expect(within(ag).getByText(/Vencida/)).toBeTruthy();
     expect(within(ag).getByText(/Examen · en 3 días/)).toBeTruthy();
     expect(within(ag).getByText(/mañana/)).toBeTruthy();
+    // La materia va también con su nombre, no solo con el color.
+    expect((await within(ag).findByText(/Leer cap\. 2/)).textContent).toBe("Leer cap. 2 · Costos I");
 
     const weak = block("Temas débiles");
     expect(within(weak).getByText("4 de 10 aciertos (40 %)")).toBeTruthy();
