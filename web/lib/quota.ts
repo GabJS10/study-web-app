@@ -128,8 +128,9 @@ async function count(userId: string, tz: string, now: number, peek: boolean) {
   const run = async (zone: string, counter: Counter) => {
     const { start, end } = weekWindow(now, zone);
     const ttl = end - now + DAY_MS;
-    const r = await counter(`rl:${userId}:min`, `rl:${userId}:${start}`, now, ttl, peek);
-    return { allowed: r[0] === 1, waitMs: r[1], used: r[2], resetsAt: new Date(end).toISOString() };
+    const key = `rl:${userId}:${start}`;
+    const r = await counter(`rl:${userId}:min`, key, now, ttl, peek);
+    return { allowed: r[0] === 1, waitMs: r[1], used: r[2], resetsAt: new Date(end).toISOString(), gasto: { key, enMemoria: counter === memoryCounter } };
   };
   const memory = () => {
     if (!peek && !memTz.has(userId)) memTz.set(userId, tz);
@@ -152,8 +153,11 @@ async function count(userId: string, tz: string, now: number, peek: boolean) {
   }
 }
 
+/** El cupo después de gastar una pregunta, y dónde se anotó: la semana y el contador exactos, para poder devolverla. */
+export type Gasto = Quota & { gasto: { key: string; enMemoria: boolean } };
+
 /** Gasta una pregunta o lanza 429 rate_limited con lo que necesita la interfaz para avisar. */
-export async function consume(userId: string, tz: unknown, now = Date.now()): Promise<Quota> {
+export async function consume(userId: string, tz: unknown, now = Date.now()): Promise<Gasto> {
   const zone = await assertTimeZone(tz);
   const r = await count(userId, zone, now, false);
   if (!r.allowed) {
@@ -170,16 +174,19 @@ export async function consume(userId: string, tz: unknown, now = Date.now()): Pr
       },
     );
   }
-  return { weekly_limit: WEEKLY_LIMIT, weekly_used: r.used, resets_at: r.resetsAt };
+  return { weekly_limit: WEEKLY_LIMIT, weekly_used: r.used, resets_at: r.resetsAt, gasto: r.gasto };
 }
 
-/** Devuelve la pregunta gastada: la clave del estudiante no sirvió y no hubo respuesta. */
-export async function refund(userId: string, tz: string, now = Date.now()) {
+/** Devuelve la pregunta gastada: la clave del estudiante no sirvió y no hubo respuesta. La ficha del minuto no se
+ *  devuelve: frena a quien insiste con una clave mala.
+ *  shortcut: si Redis se cae entre el gasto y la devolución, esa pregunta (1 de 500) se pierde; guardar las pendientes si alguien lo nota. */
+export async function refund({ gasto: { key, enMemoria } }: Gasto) {
+  if (enMemoria) return void mem.set(key, Math.max(0, ((mem.get(key) as number | undefined) ?? 0) - 1));
   const c = await redis();
-  const zone = (c && (await c.get(tzKey(userId)).catch(() => null))) ?? memTz.get(userId) ?? tz;
-  const key = `rl:${userId}:${weekWindow(now, zone).start}`;
-  if (c) await c.eval("if tonumber(redis.call('GET', KEYS[1]) or '0') > 0 then redis.call('DECR', KEYS[1]) end return 0", { keys: [key] }).catch(() => {});
-  else mem.set(key, Math.max(0, ((mem.get(key) as number | undefined) ?? 0) - 1));
+  const devuelta = await c
+    ?.eval("if tonumber(redis.call('GET', KEYS[1]) or '0') > 0 then redis.call('DECR', KEYS[1]) end return 1", { keys: [key] })
+    .catch(() => null);
+  if (!devuelta) console.error("[cupo] Redis no responde: no se devolvió una pregunta");
 }
 
 /** Cupo de la semana sin gastar nada (GET /assistant/quota). */

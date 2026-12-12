@@ -3,7 +3,7 @@ import { GetQueueUrlCommand, SendMessageCommand, SQSClient } from "@aws-sdk/clie
 export const PDF_QUEUE = "pdf-jobs";
 export const sqs = new SQSClient({});
 
-/** Se envía dentro de la transacción que cambia el documento: sin espera, el worker podría leerlo antes de que termine. */
+/** Al confirmar una subida se envía dentro de la transacción: sin espera, el worker podría leerlo antes de que termine. */
 const ESPERA_S = 2;
 const urls = new Map<string, string>();
 

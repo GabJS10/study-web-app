@@ -135,6 +135,11 @@ export function Assistant() {
     const highlightId = about?.highlight.id;
     sent.current.add(id);
     setTurns((ts) => [...ts, { id, question: q, answer: "", found: null, citations: [] }]);
+    // La pregunta no se pierde, ni pisa la que se escribió después. Si alcanzó a llegar parte de la respuesta, se queda.
+    const devolver = () => {
+      setTurns((ts) => ts.filter((t) => t.id !== id || t.answer));
+      setQuestion((actual) => (actual.trim() ? actual : q));
+    };
     try {
       await askStream({ id, scope, question: q, tz: tz(), ...(highlightId && { highlight_id: highlightId }) }, (ev) => {
         if (ev.event === "status") update(id, () => ({ stage: STAGE[ev.data.stage] }));
@@ -145,12 +150,13 @@ export function Assistant() {
           setQuota(ev.data.quota);
         } else if (ev.event === "error") {
           update(id, () => ({ stage: undefined }));
-          avisar(new ApiRequestError(500, ev.data.code, ev.data.message));
+          const err = new ApiRequestError(500, ev.data.code, ev.data.message);
+          avisar(err);
+          if (esDeClave(err)) devolver(); // se arregla en Perfil y se vuelve a enviar
         }
       });
     } catch (err) {
-      setTurns((ts) => ts.filter((t) => t.id !== id));
-      setQuestion((actual) => (actual.trim() ? actual : q)); // la pregunta no se pierde, ni pisa la que se escribió después
+      devolver();
       avisar(err);
     } finally {
       setBusy(false);

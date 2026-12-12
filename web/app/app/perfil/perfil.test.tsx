@@ -248,4 +248,14 @@ describe("clave de OpenRouter", () => {
     expect(await screen.findByLabelText("Tu clave")).toBeTruthy();
     vi.unstubAllGlobals();
   });
+
+  it("si no se pudo consultar, «Reintentar» la vuelve a pedir y muestra los controles", async () => {
+    h.api.aiKey.mockRejectedValueOnce(new Error("Sin conexión")).mockResolvedValue({ configured: true, last4: "wxyz" });
+    render(<Perfil />);
+    expect((await seccion().findByRole("alert")).textContent).toBe("Sin conexión");
+    fireEvent.click(seccion().getByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByText("sk-or-…wxyz")).toBeTruthy();
+    expect(seccion().queryByRole("alert")).toBeNull();
+    expect(seccion().getByRole("button", { name: "Cambiar" })).toBeTruthy();
+  });
 });

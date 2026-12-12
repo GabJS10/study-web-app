@@ -278,9 +278,8 @@ function Clave({ listo }: { listo: boolean }) {
   const [error, setError] = useState("");
   const seccion = useRef<HTMLElement>(null);
 
-  useEffect(() => {
-    api.aiKey().then(setActual, (e: Error) => setError(e.message));
-  }, []);
+  const cargar = () => api.aiKey().then((k) => (setActual(k), setError("")), (e: Error) => setError(e.message));
+  useEffect(() => void cargar(), []);
   // Los avisos del asistente y de Documentos llevan a #clave. El navegador salta antes de que cargue lo de arriba, que
   // luego la empuja fuera de la vista: se salta otra vez al terminar.
   const cargada = listo && !!actual;
@@ -374,6 +373,11 @@ function Clave({ listo }: { listo: boolean }) {
           <p role="alert" className="rounded-control bg-err-soft px-3 py-2 text-err">
             {error}
           </p>
+        )}
+        {error && !actual && (
+          <button type="button" onClick={cargar} className={`${BTN} self-start`}>
+            Reintentar
+          </button>
         )}
       </div>
     </section>

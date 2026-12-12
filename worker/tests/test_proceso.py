@@ -2,6 +2,8 @@
 
 import os
 import secrets
+import threading
+import time
 import uuid
 
 import psycopg
@@ -255,3 +257,61 @@ def test_fallo_transitorio_reintenta_y_al_ultimo_queda_listo_sin_asistente(owner
     assert procesar_documento(app, msg, lambda key: PDF, caido) == "error"
     status, vec, error, _, intentos = vectores(owner, msg["document_id"])
     assert (status, vec, intentos) == ("ready", "error", MAX_INTENTOS) and "503" in error
+
+
+def test_si_cambia_la_clave_mientras_se_rechaza_la_anterior_sigue_con_la_nueva(owner, app):
+    msg = con_fragmentos(owner, 1)
+    claves = []
+
+    def embed(textos, clave):
+        claves.append(clave)
+        if clave == CLAVE:
+            poner_clave(owner, msg["user_id"], "sk-or-v1-la-nueva")
+            raise ClaveRechazada("OpenRouter no acepta tu clave")
+        return falso(textos, clave)
+
+    assert procesar_documento(app, msg, None, embed) == "ready"
+    assert claves == [CLAVE, "sk-or-v1-la-nueva"]
+    assert vectores(owner, msg["document_id"])[:3] == ("ready", "ready", None)
+
+
+def test_si_no_se_pueden_guardar_los_vectores_el_costo_queda(owner, app):
+    msg = con_fragmentos(owner, 1)
+
+    def mala_dimension(textos, clave):
+        return [[0.1] * 3], falso(textos, clave)[1]
+
+    assert procesar_documento(app, msg, None, mala_dimension) == "error"
+    assert owner.execute("select count(*), sum(cost_usd) > 0 from ai_calls where user_id = %s", (msg["user_id"],)).fetchone() == (1, True)
+
+
+def test_dos_entregas_a_la_vez_pagan_cada_lote_una_vez(owner):
+    """La segunda llega mientras la primera espera a OpenRouter."""
+    msg = con_fragmentos(owner, LOTE + 1)
+    pagando, sigue, pedidos, resultados = threading.Event(), threading.Event(), [], []
+
+    def embed(textos, clave):
+        pedidos.append(len(textos))
+        pagando.set()
+        assert sigue.wait(10)
+        return falso(textos, clave)
+
+    def correr():
+        with psycopg.connect(APP, autocommit=True) as c:
+            resultados.append(procesar_documento(c, msg, None, embed))
+
+    hilos = [threading.Thread(target=correr) for _ in range(2)]
+    hilos[0].start()
+    assert pagando.wait(10)
+    hilos[1].start()
+    for _ in range(100):  # hasta que la segunda esté esperando el candado
+        if owner.execute("select count(*) from pg_locks where locktype = 'advisory' and not granted").fetchone()[0]:
+            break
+        time.sleep(0.05)
+    else:
+        sigue.set()
+        pytest.fail("la segunda entrega no esperó")
+    sigue.set()
+    for h in hilos:
+        h.join(10)
+    assert sorted(resultados) == ["ready", "skip"] and pedidos == [LOTE, 1]

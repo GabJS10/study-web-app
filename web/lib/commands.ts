@@ -4,7 +4,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { chunks, pages } from "../db/schema";
-import type { CommandEvent, CommandName, CommandRequest, CommandResult, CommandSource, Quota, QuizQuestion } from "./api-types";
+import type { CommandEvent, CommandName, CommandRequest, CommandResult, CommandSource, QuizQuestion } from "./api-types";
 import { claveDe } from "./ai-key";
 import { llamarIA, MODELS, type ChatMessage, type ChatTask } from "./ai";
 import { answerModel } from "./models";
@@ -14,7 +14,7 @@ import { withUser } from "./db";
 import { aliveHighlight } from "./highlights";
 import { preferencesBlock } from "./memories";
 import { ApiErr, assertTimeZone, check, invalid, notFound } from "./http";
-import { consume, redis, refund } from "./quota";
+import { consume, redis, refund, type Gasto } from "./quota";
 
 const COMMANDS: readonly CommandName[] = ["summarize", "explain", "mindmap", "flashcards", "quiz"];
 export const MAX_WORDS = 6000;
@@ -28,7 +28,7 @@ export type PreparedCommand = {
   userId: string;
   req: CommandRequest;
   source: { text: string; highlight?: string; context?: string; page?: number };
-  quota: Quota | null;
+  quota: Gasto | null;
   cached: CommandResult | null;
 };
 
@@ -236,7 +236,7 @@ export async function runCommand(p: PreparedCommand, send: Send = () => {}, sign
   try {
     return await generate(p, send, signal);
   } catch (e) {
-    if (p.quota && e instanceof ApiErr && e.code.startsWith("ai_key_")) await refund(p.userId, p.req.tz);
+    if (p.quota && e instanceof ApiErr && e.code.startsWith("ai_key_")) await refund(p.quota);
     throw e;
   }
 }

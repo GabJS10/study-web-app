@@ -41,12 +41,16 @@ def openrouter(textos: list[str], clave: str) -> tuple[list[list[float]], dict]:
         "latency_ms": int((time.monotonic() - t0) * 1000),
         "model": MODEL,
     }
-    filas = sorted(data["data"], key=lambda d: d["index"])
-    if len(filas) != len(textos) or any(len(f["embedding"]) != DIM for f in filas):
+    try:
+        vectores = [f["embedding"] for f in sorted(data["data"], key=lambda d: d["index"])]
+        valido = len(vectores) == len(textos) and all(len(v) == DIM for v in vectores)
+    except (KeyError, TypeError):  # faltan campos o no son del tipo esperado
+        valido = False
+    if not valido:
         e = RuntimeError("OpenRouter devolvió vectores incompletos o de otra dimensión")
         e.uso = uso  # un lote inválido igual se cobró
         raise e
-    return [f["embedding"] for f in filas], uso
+    return vectores, uso
 
 
 def _detalle(e: urllib.error.HTTPError) -> str:

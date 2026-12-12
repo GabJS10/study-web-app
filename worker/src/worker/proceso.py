@@ -123,14 +123,39 @@ def _cerrar(conn: psycopg.Connection, msg: dict, vectors: str, motivo: str | Non
 
 
 def _vectores(conn: psycopg.Connection, msg: dict, intentos: int, embed: Embedder) -> str:
+    """Un worker a la vez por documento, también durante la llamada pagada: una segunda entrega espera aquí y luego ve lo
+    que dejó la primera. El candado es de la sesión: si el worker muere, Postgres lo suelta."""
+    candado = (f"vectores:{msg['document_id']}",)
+    conn.execute("select pg_advisory_lock(hashtextextended(%s, 0))", candado)
+    try:
+        return _lotes(conn, msg, intentos, embed)
+    finally:
+        if not conn.closed:
+            conn.execute("select pg_advisory_unlock(hashtextextended(%s, 0))", candado)
+
+
+def _bloquear_clave(conn: psycopg.Connection, msg: dict) -> None:
+    """El candado de web/lib/ai-key.ts al guardar una clave: no queda un «sin clave» o «rechazada» que nadie retome."""
+    conn.execute("select pg_advisory_xact_lock(hashtext(%s))", (f"ai-key:{msg['user_id']}",))
+
+
+def _cambio_la_clave(conn: psycopg.Connection, msg: dict, usada: str | None) -> bool:
+    """Si la clave vigente ya no es la que se rechazó (`usada` es None si no se pudo descifrar)."""
+    _bloquear_clave(conn, msg)
+    try:
+        return clave_de(conn, msg["user_id"]) != usada
+    except ClaveRechazada:
+        return usada is not None
+
+
+def _lotes(conn: psycopg.Connection, msg: dict, intentos: int, embed: Embedder) -> str:
     """Segundo paso: pide los vectores que falten y guarda cada lote con su costo. Un reintento sigue donde quedó."""
     while True:
-        lote: list[tuple] = []
+        clave = None
         try:
             with conn.transaction():
                 _como(conn, msg["user_id"])
-                # El candado de web/lib/ai-key.ts al guardar una clave: no queda un «sin clave» que nadie retome.
-                conn.execute("select pg_advisory_xact_lock(hashtext(%s))", (f"ai-key:{msg['user_id']}",))
+                _bloquear_clave(conn, msg)
                 vivo = conn.execute(
                     "select 1 from documents where id = %s and deleted_at is null and status = 'ready' and vectors = 'pending'",
                     (msg["document_id"],),
@@ -147,9 +172,11 @@ def _vectores(conn: psycopg.Connection, msg: dict, intentos: int, embed: Embedde
                 if clave is None:
                     return _cerrar(conn, msg, "no_key")
             vectores, uso = embed([texto for _, texto in lote], clave)
-            with conn.transaction():
+            with conn.transaction():  # aparte: el lote ya se cobró, aunque no se puedan guardar sus vectores
                 _como(conn, msg["user_id"])
                 _costo(conn, msg, uso)
+            with conn.transaction():
+                _como(conn, msg["user_id"])
                 with conn.cursor() as cur:
                     cur.executemany(
                         "update chunks set embedding = %s::halfvec where id = %s",
@@ -172,6 +199,8 @@ def _vectores(conn: psycopg.Connection, msg: dict, intentos: int, embed: Embedde
                 uso = getattr(e, "uso", None)
                 if uso and uso["cost_usd"] > 0:  # el lote se cobró aunque no sirva
                     _costo(conn, msg, uso, str(e)[:500])
+                if isinstance(e, ClaveRechazada) and _cambio_la_clave(conn, msg, clave):
+                    continue  # puso otra mientras se esperaba la respuesta: se sigue con ella
                 if definitivo:
                     return _cerrar(conn, msg, "error", motivo)
             raise

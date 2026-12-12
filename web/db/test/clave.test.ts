@@ -11,7 +11,7 @@ import { db, withUser } from "../../lib/db";
 import * as documents from "../../lib/documents";
 import * as pages from "../../lib/pages";
 import { sqs } from "../../lib/queue";
-import { quota } from "../../lib/quota";
+import { consume, quota, refund } from "../../lib/quota";
 import { search } from "../../lib/search";
 import * as subjects from "../../lib/subjects";
 import { aiCalls, aiKeys, chunks, documents as documentsT } from "../schema";
@@ -209,7 +209,6 @@ describe("PDF sin vectores", () => {
     openRouter(() => Response.json({}));
     expect((await http(cookie, "PUT", { key: CLAVE_IA })).status).toBe(200);
     expect(enviados(c).map((i) => JSON.parse(i.MessageBody!).document_id).sort()).toEqual([sin, fallo].sort());
-    expect(enviados(c).every((i) => i.DelaySeconds! > 0)).toBe(true); // el worker no lo lee antes de que se confirme
     const docs = new Map((await documents.list(user.id, s)).map((d) => [d.id, d]));
     expect(docs.get(sin)).toMatchObject({ status: "ready", vectors: "pending" });
     expect(docs.get(fallo)).toMatchObject({ status: "ready", vectors: "pending", error_message: null });
@@ -217,7 +216,7 @@ describe("PDF sin vectores", () => {
     expect(docs.has(borrado)).toBe(false);
   });
 
-  it("si la cola falla, la clave queda guardada y el PDF como estaba; «Reintentar» lo manda después", async () => {
+  it("si la cola falla, la clave queda guardada y el PDF en error; «Reintentar» lo manda después", async () => {
     const { user, cookie } = await crearSesion();
     const { s } = await preparar(user.id);
     const d = await pdf(user.id, s);
@@ -225,7 +224,7 @@ describe("PDF sin vectores", () => {
     const c = cola().mockRejectedValue(new Error("cola caída") as never);
     openRouter(() => Response.json({}));
     expect((await http(cookie, "PUT", { key: CLAVE_IA })).status).toBe(200);
-    expect(await documents.get(user.id, d)).toMatchObject({ vectors: "no_key" });
+    expect(await documents.get(user.id, d)).toMatchObject({ status: "ready", vectors: "error", error_message: expect.stringContaining("Inténtalo otra vez") });
     c.mockRestore();
     cola();
     expect(await documents.retry(user.id, d)).toEqual({ status: "ready" });
@@ -233,5 +232,72 @@ describe("PDF sin vectores", () => {
     expect(await settle(documents.retry(user.id, d))).toMatchObject({ status: 409 }); // ya está en la cola
     await withUser(user.id, (tx) => tx.update(documentsT).set({ vectors: "ready" }).where(eq(documentsT.id, d)));
     expect(await settle(documents.retry(user.id, d))).toMatchObject({ status: 409 });
+  });
+
+  it("se envía después de confirmar: al llegar el mensaje, otra conexión ya ve «pending»", async () => {
+    const { user, cookie } = await crearSesion();
+    const { s } = await preparar(user.id);
+    const d = await pdf(user.id, s);
+    const vistos: string[] = [];
+    vi.spyOn(sqs, "send").mockImplementation((async (x: { input: { MessageBody?: string } }) => {
+      if (x.input.MessageBody) vistos.push((await documents.get(user.id, d)).vectors);
+      return { QueueUrl: "https://cola" };
+    }) as never);
+    openRouter(() => Response.json({}));
+    await http(cookie, "PUT", { key: CLAVE_IA });
+    await withUser(user.id, (tx) => tx.update(documentsT).set({ vectors: "error" }).where(eq(documentsT.id, d)));
+    await documents.retry(user.id, d);
+    expect(vistos).toEqual(["pending", "pending"]);
+  });
+
+  it("uno pendiente sin avances en 30 min perdió su mensaje: sale en error y se puede reintentar", async () => {
+    const u = (await crearSesion()).user.id;
+    const { s } = await preparar(u);
+    const hace = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+    const parado = await pdf(u, s, { vectors: "pending", updatedAt: hace(31) });
+    const enCurso = await pdf(u, s, { vectors: "pending", updatedAt: hace(20) });
+    const c = cola();
+    const docs = new Map((await documents.list(u, s)).map((d) => [d.id, d.vectors]));
+    expect([docs.get(parado), docs.get(enCurso)]).toEqual(["error", "pending"]);
+    expect(await settle(documents.retry(u, enCurso))).toMatchObject({ status: 409 });
+    expect(await documents.retry(u, parado)).toEqual({ status: "ready" });
+    expect(enviados(c)).toHaveLength(1);
+    expect((await documents.get(u, parado)).vectors).toBe("pending");
+  });
+});
+
+describe("devolver el cupo", () => {
+  const antes = Date.parse("2026-12-07T04:59:00Z"); // domingo 23:59 en Bogotá
+  const despues = Date.parse("2026-12-07T05:01:00Z"); // ya es lunes
+
+  it("descuenta de la semana en que se gastó, no de la siguiente", async () => {
+    const u = id();
+    const gasto = await consume(u, TZ, antes);
+    await consume(u, TZ, despues);
+    await refund(gasto);
+    expect((await quota(u, TZ, antes)).weekly_used).toBe(0);
+    expect((await quota(u, TZ, despues)).weekly_used).toBe(1);
+  });
+
+  it("descuenta del contador donde se gastó, aunque Redis haya vuelto o se haya ido", async () => {
+    const u = id();
+    const redisUrl = process.env.REDIS_URL;
+    const caido = () => void (process.env.REDIS_URL = "redis://127.0.0.1:6391"); // nadie escucha ahí
+    const arriba = () => (redisUrl === undefined ? delete process.env.REDIS_URL : void (process.env.REDIS_URL = redisUrl));
+    try {
+      const enRedis = await consume(u, TZ, despues);
+      caido();
+      const enMemoria = await consume(u, TZ, despues);
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      await refund(enRedis); // Redis no está: no toca la memoria
+      expect((await quota(u, TZ, despues)).weekly_used).toBe(1);
+      arriba();
+      await refund(enMemoria); // Redis volvió: no toca Redis
+      expect((await quota(u, TZ, despues)).weekly_used).toBe(1);
+      caido();
+      expect((await quota(u, TZ, despues)).weekly_used).toBe(0);
+    } finally {
+      arriba();
+    }
   });
 });

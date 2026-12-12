@@ -63,6 +63,24 @@ describe("panel del asistente", () => {
     expect((screen.getByLabelText("Pregunta a tus apuntes") as HTMLTextAreaElement).value).toBe("¿Qué es el costo?");
   });
 
+  it.each([["", "¿Qué es el costo?"], ["otra que escribí después", "otra que escribí después"]])(
+    "clave rechazada a mitad (borrador «%s»): la pregunta vuelve al campo sin pisar el borrador",
+    async (borrador, queda) => {
+      const s = stream();
+      askResponse = () => new Response(s.body, { headers: { "Content-Type": "text/event-stream" } });
+      await preguntar("¿Qué es el costo?");
+      const caja = screen.getByLabelText("Pregunta a tus apuntes") as HTMLTextAreaElement;
+      fireEvent.change(caja, { target: { value: borrador } });
+      await act(async () => {
+        s.push("error", { code: "ai_key_rejected", message: "Tu clave no tiene saldo." });
+        s.end();
+      });
+      expect(within(await screen.findByRole("alert")).getByRole("link").getAttribute("href")).toBe("/app/perfil#clave");
+      expect(caja.value).toBe(queda);
+      expect(within(screen.getByRole("log")).queryByText("¿Qué es el costo?")).toBeNull();
+    },
+  );
+
   describe("lo que llega de Buscar no pisa el trabajo pendiente", () => {
     const abrir = async () => {
       render(<Assistant />);

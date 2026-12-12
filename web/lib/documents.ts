@@ -2,7 +2,7 @@
 // deja el trabajo en la cola de PDFs, estado, lectura con 302, reintento y papelera. El worker de Python procesa.
 import { isDeepStrictEqual } from "node:util";
 import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { documents, highlights, notes } from "../db/schema";
 import type { Document, DocumentUpload } from "./api-types";
 import { lockUser, type Tx, withUser } from "./db";
@@ -17,7 +17,13 @@ const MAX_BYTES = 100 * 1024 * 1024; // 00.2: PDF de 100 MB como máximo
 const SHA256 = /^[0-9a-f]{64}$/;
 const PDF = "application/pdf";
 
+/** Sin avances en este tiempo, un PDF «pendiente» perdió su mensaje (cola caída, DLQ, worker viejo): se muestra como
+ *  fallido para poder reintentarlo. El worker toca la fila en cada intento y lote; entre dos pasan unos
+ *  10 min. Si solo esperaba su turno en una cola larga, reintentar no paga dos veces (worker: candado por documento). */
+const PARADO_MS = 30 * 60_000;
+
 type Row = typeof documents.$inferSelect;
+const parado = (r: Row) => r.status === "ready" && r.vectors === "pending" && Date.now() - Date.parse(r.updatedAt) > PARADO_MS;
 const toDocument = (r: Row): Document => ({
   id: r.id,
   subject_id: r.subjectId,
@@ -27,8 +33,8 @@ const toDocument = (r: Row): Document => ({
   page_count: r.pageCount,
   status: r.status,
   progress: r.progress,
-  vectors: r.vectors,
-  error_message: r.errorMessage,
+  vectors: parado(r) ? "error" : r.vectors,
+  error_message: parado(r) ? "La preparación para el asistente se detuvo." : r.errorMessage,
   created_at: iso(r.createdAt),
   processed_at: r.processedAt ? iso(r.processedAt) : null,
 });
@@ -136,32 +142,42 @@ export function fileUrl(userId: string, id: string) {
   });
 }
 
-const sinVectores = and(eq(documents.status, "ready"), inArray(documents.vectors, ["no_key", "error"]), alive);
+const sinVectores = and(
+  eq(documents.status, "ready"),
+  or(
+    inArray(documents.vectors, ["no_key", "error"]),
+    and(eq(documents.vectors, "pending"), lt(documents.updatedAt, sql`now() - make_interval(secs => ${PARADO_MS / 1000})`)),
+  ),
+  alive,
+);
 
-/** Vuelve a pedir los vectores que falten; el PDF sigue listo mientras tanto. */
-async function pedirVectores(tx: Tx, doc: Row) {
-  await tx.update(documents).set({ vectors: "pending", errorMessage: null, attempts: 0 }).where(eq(documents.id, doc.id));
-  await enviar(PDF_QUEUE, message(doc));
+/** Vuelve a pedir los vectores que falten de los PDF que cumplen `cual`; siguen listos mientras tanto. Se envía después
+ *  de confirmar el cambio: el worker nunca lee el estado anterior. Si la cola falla, quedan en error, con «Reintentar». */
+async function pedirVectores(userId: string, cual?: SQL) {
+  const docs = await withUser(userId, (tx) =>
+    tx.update(documents).set({ vectors: "pending", errorMessage: null, attempts: 0 }).where(and(sinVectores, cual)).returning(),
+  );
+  for (const doc of docs)
+    await enviar(PDF_QUEUE, message(doc)).catch((e) => {
+      console.error(`[documentos] ${doc.id}: no se pudo volver a la cola`, e);
+      return withUser(userId, (tx) =>
+        tx
+          .update(documents)
+          .set({ vectors: "error", errorMessage: "No se pudo empezar a preparar para el asistente. Inténtalo otra vez." })
+          .where(and(eq(documents.id, doc.id), eq(documents.vectors, "pending"))),
+      );
+    });
+  return docs.length;
 }
 
-/** Al guardar una clave: cada PDF listo sin vectores vuelve a la cola. Si la cola falla con uno, queda como estaba. */
-export async function reanudarVectores(userId: string) {
-  const ids = await withUser(userId, (tx) => tx.select({ id: documents.id }).from(documents).where(sinVectores));
-  for (const { id } of ids)
-    await withUser(userId, async (tx) => {
-      const [doc] = await tx.select().from(documents).where(and(eq(documents.id, id), sinVectores)).for("update");
-      if (doc) await pedirVectores(tx, doc);
-    }).catch((e) => console.error(`[documentos] ${id}: no se pudo volver a la cola`, e));
-}
+/** Al guardar una clave: cada PDF listo sin vectores vuelve a la cola. */
+export const reanudarVectores = (userId: string) => pedirVectores(userId);
 
 /** Reintento manual: desde «error» vuelve a «procesando»; un PDF listo sin vectores solo los vuelve a pedir. */
-export function retry(userId: string, id: string) {
+export async function retry(userId: string, id: string) {
+  if (await pedirVectores(userId, eq(documents.id, id))) return { status: "ready" as const };
   return withUser(userId, async (tx) => {
     const doc = await aliveDoc(tx, id, true);
-    if (doc.status === "ready" && (doc.vectors === "error" || doc.vectors === "no_key")) {
-      await pedirVectores(tx, doc);
-      return { status: "ready" as const };
-    }
     if (doc.status !== "error") throw new ApiErr(409, "invalid_state", "Solo se reintenta un documento con error.");
     await tx.update(documents).set({ status: "processing", errorMessage: null, attempts: 0, progress: 0 }).where(eq(documents.id, id));
     await enviar(PDF_QUEUE, message(doc));

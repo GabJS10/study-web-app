@@ -78,8 +78,9 @@ def test_r7_16_dos_workers_a_la_vez_no_chocan_ni_pagan_dos_veces(owner):  # noqa
     assert owner.execute("select count(*) from ai_calls where user_id = %s", (msg["user_id"],)).fetchone()[0] == 1
 
 
-def test_coderabbit_un_lote_invalido_igual_registra_su_costo(monkeypatch):
-    monkeypatch.setattr(embed, "_pedir", lambda _r: {"data": [{"index": 0, "embedding": [0.1] * 3}], "usage": {"prompt_tokens": 7, "cost": 0.5}})
+@pytest.mark.parametrize("data", [[{"index": 0, "embedding": [0.1] * 3}], [{"embedding": [0.1] * 1024}], [{"index": 0}], [{"index": 0, "embedding": None}], None])
+def test_coderabbit_un_lote_invalido_igual_registra_su_costo(monkeypatch, data):
+    monkeypatch.setattr(embed, "_pedir", lambda _r: {"data": data, "usage": {"prompt_tokens": 7, "cost": 0.5}})
     with pytest.raises(RuntimeError) as e:
         embed.openrouter(["hola"], "k")
     assert e.value.uso["cost_usd"] == 0.5 and e.value.uso["input_tokens"] == 7
