@@ -136,6 +136,15 @@ describe("color de la materia", () => {
     expect(el.value).toBe("#778899");
   });
 
+  it("lo publica para las demás pantallas, y gris si no hay", async () => {
+    const publicado = () => document.documentElement.style.getPropertyValue("--materia-m1");
+    render(<Sidebar />);
+    await waitFor(() => expect(publicado()).toBe("#857e72"));
+    h.api.listSubjects.mockResolvedValue(materia("#ff8800"));
+    window.dispatchEvent(new Event("estudio:pages-changed"));
+    await waitFor(() => expect(publicado()).toBe("#ff8800"));
+  });
+
   it("una recarga vieja que termina tarde no trae de vuelta el color anterior", async () => {
     render(<Sidebar />);
     const el = await selector();

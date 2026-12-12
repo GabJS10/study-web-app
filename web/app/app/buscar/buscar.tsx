@@ -9,6 +9,7 @@ import { flushSync } from "react-dom";
 import { api } from "@/lib/api-client";
 import type { EntityType, SearchResult, Subject } from "@/lib/api-types";
 import { preguntarAlAsistente } from "../assistant";
+import { CuadroMateria } from "../color-materia";
 import { hrefFor } from "../references";
 import { ABRIR, RESULTADO, urlDeBuscar } from "./abrir";
 
@@ -197,6 +198,7 @@ function Ventana({ onClose }: { onClose: () => void }) {
           placeholder="Páginas, notas, subrayados y PDFs…"
           className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted"
         />
+        {subjectId && <CuadroMateria id={subjectId} />}
         <select
           aria-label="Materia"
           value={subjectId}
@@ -264,7 +266,10 @@ function Ventana({ onClose }: { onClose: () => void }) {
                         {type === "document" && r.page_number ? (
                           <span className={`cifra shrink-0 text-xs ${id === active ? "text-accent-ink" : "text-muted"}`}>pág. {r.page_number}</span>
                         ) : (
-                          <span className="max-w-[40%] shrink-0 truncate text-xs text-muted">{subjects.find((s) => s.id === r.subject_id)?.name}</span>
+                          <span className="flex max-w-[40%] shrink-0 items-center gap-1 text-xs text-muted">
+                            {r.subject_id && <CuadroMateria id={r.subject_id} />}
+                            <span className="truncate">{subjects.find((s) => s.id === r.subject_id)?.name}</span>
+                          </span>
                         )}
                       </span>
                       <span className="mt-0.5 line-clamp-2 font-read text-ink-2">

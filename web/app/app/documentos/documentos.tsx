@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api, uploadDocument } from "@/lib/api-client";
 import type { Document, DocumentStatus, Id, Subject } from "@/lib/api-types";
+import { CuadroMateria } from "../color-materia";
 
 const STATUS: Record<DocumentStatus, string> = {
   uploading: "Subiendo",
@@ -107,6 +108,7 @@ export function Documentos() {
         </div>
         <label className="flex items-center gap-2 text-sm text-ink-2">
           Materia
+          {subjectId && <CuadroMateria id={subjectId} />}
           <select
             value={subjectId}
             onChange={(e) => setSubjectId(e.target.value)}

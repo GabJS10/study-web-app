@@ -7,6 +7,7 @@ import { startTransition, useCallback, useEffect, useRef, useState, ViewTransiti
 import { v7 } from "uuid";
 import { api, ApiRequestError, askStream } from "@/lib/api-client";
 import type { AskScope, Citation, Id, Quota, Subject } from "@/lib/api-types";
+import { CuadroMateria } from "./color-materia";
 import { openPageContext, PAGE_OPEN } from "./pomodoro";
 
 type Turn = { id: Id; question: string; answer: string; found: boolean | null; citations: Citation[]; stage?: string };
@@ -196,6 +197,7 @@ export function Assistant() {
           ) : (
             <label className="flex items-center gap-2 text-sm text-ink-2">
               Materia
+              {subjectId && <CuadroMateria id={subjectId} />}
               <select value={subjectId ?? ""} onChange={(e) => setChosen(e.target.value)} className="h-[30px] rounded-control border border-line bg-sheet px-2 text-ink">
                 {subjects.map((s) => (
                   <option key={s.id} value={s.id}>

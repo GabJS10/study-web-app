@@ -7,6 +7,7 @@ import { api, ApiRequestError, notifyFocusChanged } from "@/lib/api-client";
 import type { CreateFocusSession, FocusPhase, FocusSettings, FocusStats, Sound, SoundId, Subject } from "@/lib/api-types";
 import { SoundEngine } from "@/lib/audio";
 import * as pomo from "@/lib/pomodoro";
+import { CuadroMateria } from "./color-materia";
 
 // Por cuenta: el pomodoro y las sesiones pendientes de una cuenta no pasan a otra en el mismo navegador.
 const stateKey = (user: string) => `estudio:${user}:pomodoro`;
@@ -387,7 +388,8 @@ export function Pomodoro({ userId }: { userId: string }) {
                   Hoy: <strong>{todayMin} min</strong> · Últimos 7 días: <strong>{weekMin} min</strong>
                 </p>
                 {stats.data.by_subject.map((b) => (
-                  <p key={b.subject_id ?? "ninguna"} className="text-xs text-ink-2">
+                  <p key={b.subject_id ?? "ninguna"} className="flex items-center gap-1.5 text-xs text-ink-2">
+                    {b.subject_id && <CuadroMateria id={b.subject_id} />}
                     {stats.subjects.find((s) => s.id === b.subject_id)?.name ?? "Sin materia"}: {b.focus_minutes} min
                   </p>
                 ))}
