@@ -13,6 +13,7 @@ import * as pages from "../../lib/pages";
 import { consume, PER_MINUTE } from "../../lib/quota";
 import * as subjects from "../../lib/subjects";
 import { chunks, documents } from "../schema";
+import { conClave } from "./sesion";
 
 process.env.REDIS_URL = "redis://127.0.0.1:6379/14"; // base aparte, como en assistant.test.ts
 process.env.OPENROUTER_API_KEY ??= "clave-de-prueba";
@@ -25,7 +26,7 @@ afterEach(() => {
 afterAll(() => db.$client.end());
 
 const usuario = async () =>
-  (await auth.api.signUpEmail({ body: { email: `${id()}@test.local`, password: "contraseña-de-prueba-123", name: "P" } })).user.id;
+  conClave((await auth.api.signUpEmail({ body: { email: `${id()}@test.local`, password: "contraseña-de-prueba-123", name: "P" } })).user.id);
 const materia = async (u: string) => (await subjects.create(u, { id: id(), name: "Economía", position: "a0" })).subject.id;
 const parrafo = (blockId: string, text: string) => ({ id: blockId, type: "paragraph", props: {}, content: [{ type: "text", text, styles: {} }], children: [] });
 const TEXTO = "El punto de equilibrio es el nivel de ventas en el que los ingresos igualan a los costos totales.";

@@ -1,8 +1,8 @@
-"""Worker de PDFs: lee la cola, procesa cada documento (texto, fragmentos, vectores) y borra el mensaje.
+"""Worker de PDFs: lee la cola, procesa cada documento (texto y fragmentos, luego vectores) y borra el mensaje.
 
 Un mensaje inválido no se borra: SQS lo reintenta y, tras maxReceiveCount (5), lo mueve a la DLQ.
 Un fallo transitorio (red, 5xx, 429) tampoco: vuelve a la cola con una espera cada vez más larga; al quinto intento
-el documento queda en error.
+el documento queda en error (o listo pero sin asistente, si lo que falló fueron los vectores).
 """
 
 import json
@@ -14,6 +14,7 @@ import boto3
 from botocore.config import Config
 import psycopg
 
+from .clave import secreto
 from .embed import Transitorio, openrouter
 from .proceso import MAX_INTENTOS, procesar_documento
 
@@ -91,6 +92,7 @@ def revisar_politica(sqs, queue_url: str) -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    secreto()  # sin él no arranca: mejor aquí que en cada documento
     sqs = boto3.client("sqs")
     # El AWS Emulator no soporta direcciones virtual-hosted: con endpoint local va path-style.
     path = {"s3": {"addressing_style": "path"}} if os.environ.get("AWS_ENDPOINT_URL") else {}

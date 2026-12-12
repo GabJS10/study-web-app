@@ -3,14 +3,15 @@
 import { randomBytes } from "node:crypto";
 import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { assistantMessages } from "../db/schema";
-import type { AskEvent, AskRequest, AskScope, AssistantMessage, Citation, Quota } from "./api-types";
+import type { AskEvent, AskRequest, AskScope, AssistantMessage, Citation } from "./api-types";
+import { claveDe } from "./ai-key";
 import { llamarIA, MODELS, type ChatMessage } from "./ai";
 import { answerModel } from "./models";
 import { withUser } from "./db";
 import { ApiErr, assertTimeZone, check, invalid } from "./http";
 import { aliveHighlight } from "./highlights";
 import { preferencesBlock } from "./memories";
-import { consume, quota as peekQuota } from "./quota";
+import { consume, quota as peekQuota, refund, type Gasto } from "./quota";
 import { scopeFilter, search, type Fragment } from "./rag";
 import { iso } from "./subjects";
 
@@ -56,7 +57,7 @@ export function buildPrompt(question: string, fragments: Fragment[], nonce = new
 }
 
 /** reservedAt: created_at de la reserva que tomó este intento; identifica al dueño (una retomada la cambia). */
-export type Prepared = { userId: string; req: AskRequest; quota: Quota | null; replay: AssistantMessage | null; reservedAt: string | null; highlight?: AskQuote };
+export type Prepared = { userId: string; req: AskRequest; quota: Gasto | null; replay: AssistantMessage | null; reservedAt: string | null; highlight?: AskQuote };
 type Send = (e: AskEvent) => void;
 export type AskResult = { message_id: string; answer: string; found: boolean; citations: Citation[]; ai_call_ids: string[] };
 
@@ -131,6 +132,7 @@ export async function prepareAsk(userId: string, body: unknown, opts: { quota?: 
   // Reintento del mismo POST ya respondido: se devuelve lo guardado.
   if ("replay" in prev) return { userId, req, quota: null, replay: toMessage(prev.replay), reservedAt: null };
   try {
+    await claveDe(userId); // sin clave no se gasta cupo
     const quota = opts.quota === false ? null : await consume(userId, req.tz);
     return { userId, req, quota, replay: null, reservedAt: prev.reservedAt, highlight };
   } catch (e) {
@@ -220,6 +222,7 @@ export async function runAsk(p: Prepared, send: Send = () => {}, signal?: AbortS
     if (!saved.length) throw new ApiErr(409, "invalid_state", "Esa pregunta la está respondiendo otro intento.");
   } catch (e) {
     await release(userId, req.id, p.reservedAt!);
+    if (p.quota && e instanceof ApiErr && e.code.startsWith("ai_key_")) await refund(p.quota);
     throw e;
   }
   return done({ message_id: req.id, answer: answer!, found: found!, citations, ai_call_ids: ids });

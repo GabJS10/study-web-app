@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { v7 } from "uuid";
 import { api, ApiRequestError } from "@/lib/api-client";
 import { aplicarTema, leerTema, suscribirTema, type Tema } from "@/lib/tema";
-import type { CreateMemory, Memory, MemoryKind, TopicMastery } from "@/lib/api-types";
+import type { AiKey, CreateMemory, Memory, MemoryKind, TopicMastery } from "@/lib/api-types";
 import { hrefFor } from "../references";
 import { Alert, BTN, PRIMARY, type Failure } from "../repaso/repaso";
 
@@ -262,7 +262,124 @@ export function Perfil() {
         </table>
       )}
 
+      <Clave listo={!!mastery} />
       <Apariencia />
+    </section>
+  );
+}
+
+/** Clave de OpenRouter del estudiante: con ella se paga su IA. Solo se ven sus 4 últimos caracteres. */
+function Clave({ listo }: { listo: boolean }) {
+  const [actual, setActual] = useState<AiKey | null>(null);
+  const [texto, setTexto] = useState("");
+  const [cambiando, setCambiando] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const [aviso, setAviso] = useState("");
+  const [error, setError] = useState("");
+  const seccion = useRef<HTMLElement>(null);
+
+  const cargar = () => api.aiKey().then((k) => (setActual(k), setError("")), (e: Error) => setError(e.message));
+  useEffect(() => void cargar(), []);
+  // Los avisos del asistente y de Documentos llevan a #clave. El navegador salta antes de que cargue lo de arriba, que
+  // luego la empuja fuera de la vista: se salta otra vez al terminar.
+  const cargada = listo && !!actual;
+  useEffect(() => {
+    if (cargada && location.hash === "#clave") seccion.current?.scrollIntoView?.({ block: "center" });
+  }, [cargada]);
+
+  async function hacer(f: () => Promise<AiKey>, ok: string) {
+    if (ocupado) return;
+    setOcupado(true);
+    setError("");
+    setAviso("");
+    try {
+      setActual(await f());
+      setTexto("");
+      setCambiando(false);
+      setAviso(ok);
+    } catch (e) {
+      // El formato lo dice el servidor en el campo; el resto trae su propio mensaje.
+      setError(e instanceof ApiRequestError && e.code === "validation_error" ? "Eso no parece una clave de OpenRouter: empieza con «sk-or-»." : (e as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <section ref={seccion} id="clave" aria-labelledby="titulo-clave" className="flex flex-col gap-2">
+      <h2 id="titulo-clave" className="etiqueta">
+        Clave de OpenRouter
+      </h2>
+      <div className="flex flex-col gap-3 rounded-block border border-line bg-sheet p-3 text-sm">
+        <p className="text-ink-2">
+          El asistente, los comandos con IA y la preparación de tus PDF se pagan con tu propia clave. Créala en{" "}
+          <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noreferrer" className="text-accent-ink underline">
+            OpenRouter
+          </a>{" "}
+          y ponle un límite de gasto. Se guarda cifrada.
+        </p>
+        {actual?.configured && !cambiando && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="cifra flex-1">sk-or-…{actual.last4}</span>
+            <button type="button" onClick={() => (setCambiando(true), setAviso(""))} className={BTN}>
+              Cambiar
+            </button>
+            <button
+              type="button"
+              aria-disabled={ocupado}
+              onClick={() => confirm("¿Borrar tu clave? El asistente dejará de responder hasta que pongas otra.") && hacer(api.deleteAiKey, "Clave borrada.")}
+              className={BTN}
+            >
+              Borrar
+            </button>
+          </div>
+        )}
+        {actual && (!actual.configured || cambiando) && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (texto.trim()) hacer(() => api.putAiKey(texto.trim()), "Clave guardada. Los PDF que la esperaban se están preparando.");
+            }}
+            className="flex flex-wrap items-end gap-2"
+          >
+            <label className="flex min-w-60 flex-1 flex-col gap-1 text-ink-2">
+              Tu clave
+              <input
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                autoFocus={cambiando}
+                value={texto}
+                onChange={(e) => setTexto(e.target.value)}
+                placeholder="sk-or-…"
+                maxLength={300}
+                className={FIELD}
+              />
+            </label>
+            <button type="submit" disabled={!texto.trim()} aria-disabled={ocupado} className={PRIMARY}>
+              {ocupado ? "Comprobando…" : "Guardar clave"}
+            </button>
+            {cambiando && (
+              <button type="button" onClick={() => (setCambiando(false), setTexto(""), setError(""))} className={BTN}>
+                Cancelar
+              </button>
+            )}
+          </form>
+        )}
+        <p role="status" className="text-ok empty:hidden">
+          {aviso}
+        </p>
+        {error && (
+          <p role="alert" className="rounded-control bg-err-soft px-3 py-2 text-err">
+            {error}
+          </p>
+        )}
+        {error && !actual && (
+          <button type="button" onClick={cargar} className={`${BTN} self-start`}>
+            Reintentar
+          </button>
+        )}
+      </div>
     </section>
   );
 }
@@ -283,7 +400,8 @@ function Apariencia() {
         {TEMAS.map(([v, label]) => (
           <label
             key={v}
-            className={`cursor-pointer rounded-[5px] px-3 py-1 text-sm has-focus-visible:outline-2 has-focus-visible:outline-accent ${tema === v ? "bg-sheet text-ink shadow-sm" : "text-muted"}`}
+            // relative: sin él, el radio oculto se ancla al body y alarga la página más allá de la pantalla.
+            className={`relative cursor-pointer rounded-[5px] px-3 py-1 text-sm has-focus-visible:outline-2 has-focus-visible:outline-accent ${tema === v ? "bg-sheet text-ink shadow-sm" : "text-muted"}`}
           >
             <input
               type="radio"

@@ -9,6 +9,7 @@ import { db, withUser } from "../../lib/db";
 import { consume, quota, WEEKLY_LIMIT } from "../../lib/quota";
 import * as subjects from "../../lib/subjects";
 import { aiCalls, assistantMessages, chunks, documents } from "../schema";
+import { conClave } from "./sesion";
 
 process.env.REDIS_URL = "redis://127.0.0.1:6379/14"; // la de pruebas (ver assistant.test.ts)
 process.env.OPENROUTER_API_KEY ??= "clave-de-prueba";
@@ -19,7 +20,7 @@ afterEach(() => void (globalThis.fetch = realFetch));
 afterAll(() => db.$client.end());
 
 const usuario = async () =>
-  (await auth.api.signUpEmail({ body: { email: `${id()}@test.local`, password: "contraseña-de-prueba-123", name: "P" } })).user.id;
+  conClave((await auth.api.signUpEmail({ body: { email: `${id()}@test.local`, password: "contraseña-de-prueba-123", name: "P" } })).user.id);
 const vec = (i: number, j?: number, w = 0) => {
   const v = new Array(1024).fill(0);
   v[i] = 1;

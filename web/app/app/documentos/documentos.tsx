@@ -1,6 +1,7 @@
 "use client";
 
 // Documentos PDF de una materia (fases 3 y 4): subir, ver el estado del procesamiento, abrir, reintentar y papelera.
+// Un PDF se lee en cuanto tiene su texto; los vectores que usa el asistente llegan después, con la clave del estudiante.
 // Cada PDF listo se abre en el lector con subrayado (/app/d/{id}, fase 5); uno sin procesar o con error, en el visor del navegador.
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -16,6 +17,9 @@ const STATUS: Record<DocumentStatus, string> = {
 const POLL_MS = 3000; // 00.2: la app consulta cada 3 s mientras hay algo procesando
 
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+
+const preparando = (d: Document) => d.status === "ready" && d.vectors === "pending";
+const sinAsistente = (d: Document) => d.status === "ready" && d.vectors === "error";
 
 /** La barra de 4 px del lienzo. `tono`: la subida va en el acento; la preparación, en el color de «Procesando». */
 function Barra({ valor, etiqueta, tono }: { valor: number; etiqueta: string; tono: "bg-accent" | "bg-warn" }) {
@@ -58,8 +62,8 @@ export function Documentos() {
     load();
   }, [load]);
 
-  // Mientras haya algo subiendo o procesando, se consulta cada 3 s hasta que quede listo o con error.
-  const pending = docs.some((d) => d.status === "uploading" || d.status === "processing");
+  // Mientras haya algo subiendo, procesando o preparándose para el asistente, se consulta cada 3 s.
+  const pending = docs.some((d) => d.status === "uploading" || d.status === "processing" || preparando(d));
   useEffect(() => {
     if (!pending) return;
     const t = setInterval(load, POLL_MS);
@@ -99,7 +103,7 @@ export function Documentos() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl font-medium">Documentos</h1>
-          <p className="mt-1 text-sm text-muted">El asistente solo responde con los PDF que están listos.</p>
+          <p className="mt-1 text-sm text-muted">Un PDF listo se lee, se subraya y se busca. El asistente lo usa cuando termina de prepararse.</p>
         </div>
         <label className="flex items-center gap-2 text-sm text-ink-2">
           Materia
@@ -194,7 +198,7 @@ export function Documentos() {
                     <span className="cifra text-xs text-muted">
                       {d.file_name} · {mb(d.bytes)}
                     </span>
-                    {d.status === "error" && d.error_message && <span className="mt-1 block text-xs text-err">{d.error_message}</span>}
+                    {(d.status === "error" || sinAsistente(d)) && d.error_message && <span className="mt-1 block text-xs text-err">{d.error_message}</span>}
                   </th>
                   <td className="cifra border-b border-line px-4 py-2.5 text-ink-2">{d.page_count !== null ? `${d.page_count} páginas` : "—"}</td>
                   <td className="border-b border-line px-4 py-2.5">
@@ -205,12 +209,22 @@ export function Documentos() {
                       {STATUS[d.status]}
                     </span>
                     {/* Fuera del role="status": el lector de pantalla no anuncia cada cambio de porcentaje. */}
-                    {d.status === "processing" && (
+                    {d.status === "processing" && <span className="cifra mt-1.5 block text-xs text-muted">Leyendo el PDF…</span>}
+                    {preparando(d) && (
                       <div className="mt-1.5 flex flex-col gap-1">
-                        {d.progress > 0 && <Barra valor={d.progress} etiqueta={`Preparación de ${d.title}`} tono="bg-warn" />}
-                        <span className="cifra text-xs text-muted">{d.progress > 0 ? `${d.progress} %` : "Leyendo el PDF…"}</span>
+                        <Barra valor={d.progress} etiqueta={`Preparación de ${d.title}`} tono="bg-warn" />
+                        <span className="cifra text-xs text-muted">preparando el asistente {d.progress} %</span>
                       </div>
                     )}
+                    {d.status === "ready" && d.vectors === "no_key" && (
+                      <span className="mt-1.5 block text-xs text-muted">
+                        sin asistente ·{" "}
+                        <Link href="/app/perfil#clave" className="text-accent-ink underline">
+                          agrega tu clave
+                        </Link>
+                      </span>
+                    )}
+                    {sinAsistente(d) && <span className="mt-1.5 block text-xs text-err">el asistente falló</span>}
                   </td>
                   <td className="border-b border-line px-4 py-2.5">
                     <div className="flex flex-wrap justify-end gap-1.5">
@@ -231,7 +245,7 @@ export function Documentos() {
                           Confirmar subida
                         </button>
                       )}
-                      {d.status === "error" && (
+                      {(d.status === "error" || sinAsistente(d)) && (
                         <button onClick={() => act(() => api.retryDocument(d.id))} className={accion}>
                           Reintentar
                         </button>

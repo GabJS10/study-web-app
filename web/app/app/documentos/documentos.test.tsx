@@ -26,6 +26,7 @@ const doc = (extra: Partial<Document>): Document => ({
   page_count: null,
   status: "processing",
   progress: 0,
+  vectors: "ready",
   error_message: null,
   created_at: "2026-12-01T00:00:00.000Z",
   processed_at: null,
@@ -105,12 +106,44 @@ describe("documentos", () => {
   });
 
   it("mientras se prepara muestra el avance; en 0 no inventa un porcentaje", async () => {
-    h.api.listDocuments.mockResolvedValueOnce({ items: [doc({})] }).mockResolvedValue({ items: [doc({ progress: 62 })] });
+    h.api.listDocuments.mockResolvedValueOnce({ items: [doc({})] }).mockResolvedValue({ items: [doc({ status: "ready", vectors: "pending", progress: 62 })] });
     render(<Documentos />);
     expect(await screen.findByText("Leyendo el PDF…")).toBeTruthy();
     expect(screen.queryByRole("progressbar")).toBeNull();
     await act(() => vi.advanceTimersByTimeAsync(3000));
     expect(screen.getByRole("progressbar", { name: "Preparación de Capítulo 4" }).getAttribute("aria-valuenow")).toBe("62");
-    expect(screen.getByText("62 %")).toBeTruthy();
+    expect(screen.getByText("preparando el asistente 62 %")).toBeTruthy();
+  });
+});
+
+describe("listo, con o sin asistente", () => {
+  it("preparando el asistente: ya se abre en el lector y se sigue consultando", async () => {
+    h.api.listDocuments
+      .mockResolvedValueOnce({ items: [doc({ status: "ready", vectors: "pending", progress: 62 })] })
+      .mockResolvedValue({ items: [doc({ status: "ready" })] });
+    render(<Documentos />);
+    expect(await screen.findByText("preparando el asistente 62 %")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Abrir" }).getAttribute("href")).toBe("/app/d/d1");
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(screen.queryByText(/preparando/)).toBeNull();
+  });
+
+  it("sin clave lleva a Perfil y deja de consultar", async () => {
+    h.api.listDocuments.mockResolvedValue({ items: [doc({ status: "ready", vectors: "no_key" })] });
+    render(<Documentos />);
+    expect((await screen.findByRole("link", { name: "agrega tu clave" })).getAttribute("href")).toBe("/app/perfil#clave");
+    expect(screen.queryByRole("button", { name: "Reintentar" })).toBeNull();
+    const n = h.api.listDocuments.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(6000));
+    expect(h.api.listDocuments.mock.calls.length).toBe(n);
+  });
+
+  it("si fallaron los vectores dice el motivo, se puede leer y reintentar", async () => {
+    h.api.listDocuments.mockResolvedValue({ items: [doc({ status: "ready", vectors: "error", error_message: "Tu clave no tiene saldo." })] });
+    render(<Documentos />);
+    expect(await screen.findByText("Tu clave no tiene saldo.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Abrir" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(h.api.retryDocument).toHaveBeenCalledWith("d1");
   });
 });

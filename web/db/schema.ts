@@ -1,6 +1,6 @@
 import { halfvec, pgTable, unique, text, boolean, timestamp, index, foreignKey, uniqueIndex, uuid, integer, pgPolicy, check, jsonb, smallint, date, time, numeric, doublePrecision, char, bigint, primaryKey, pgEnum } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
-import { regconfig, tsvector } from "./types"
+import { bytea, regconfig, tsvector } from "./types"
 
 export const documentStatus = pgEnum("document_status", ['uploading', 'processing', 'ready', 'error'])
 export const entityType = pgEnum("entity_type", ['page', 'note', 'highlight', 'document'])
@@ -13,6 +13,7 @@ export const readingStatus = pgEnum("reading_status", ['to_read', 'reading', 'do
 export const soundKind = pgEnum("sound_kind", ['generated', 'file'])
 export const taskKind = pgEnum("task_kind", ['task', 'exam'])
 export const taskStatus = pgEnum("task_status", ['todo', 'doing', 'done'])
+export const vectorsStatus = pgEnum("vectors_status", ['pending', 'no_key', 'ready', 'error'])
 
 
 export const user = pgTable("user", {
@@ -194,12 +195,13 @@ export const chunks = pgTable("chunks", {
 	content: text().notNull(),
 	language: regconfig("language").notNull(),
 	search: tsvector("search").generatedAlwaysAs(sql`to_tsvector(language, content)`),
-	embedding: halfvec("embedding", { dimensions: 1024 }).notNull(),
+	embedding: halfvec("embedding", { dimensions: 1024 }),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
 	index("chunks_embedding_idx").using("hnsw", table.embedding.asc().nullsLast().op("halfvec_cosine_ops")),
+	index("chunks_pending_idx").using("btree", table.documentId.asc().nullsLast().op("uuid_ops"), table.chunkIndex.asc().nullsLast().op("uuid_ops")).where(sql`(embedding IS NULL)`),
 	index("chunks_search_idx").using("gin", table.search.asc().nullsLast().op("tsvector_ops")),
-	index("chunks_user_doc_idx").using("btree", table.userId.asc().nullsLast().op("uuid_ops"), table.documentId.asc().nullsLast().op("text_ops")),
+	index("chunks_user_doc_idx").using("btree", table.userId.asc().nullsLast().op("uuid_ops"), table.documentId.asc().nullsLast().op("uuid_ops")),
 	foreignKey({
 			columns: [table.documentId, table.userId],
 			foreignColumns: [documents.id, documents.userId],
@@ -696,6 +698,22 @@ export const evalRuns = pgTable("eval_runs", {
 	index("eval_runs_model_idx").using("btree", table.model.asc().nullsLast().op("text_ops"), table.startedAt.desc().nullsFirst().op("text_ops")).where(sql`(finished_at IS NOT NULL)`),
 ]);
 
+export const aiKeys = pgTable("ai_keys", {
+	userId: text("user_id").primaryKey().notNull(),
+	encrypted: bytea("encrypted").notNull(),
+	last4: text().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "ai_keys_user_id_fkey"
+		}).onDelete("cascade"),
+	pgPolicy("ai_keys_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("ai_keys_last4_check", sql`length(last4) = 4`),
+	check("ai_keys_encrypted_check", sql`octet_length(encrypted) > 28`),
+]);
+
 export const documents = pgTable("documents", {
 	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
 	userId: text("user_id").notNull(),
@@ -716,6 +734,7 @@ export const documents = pgTable("documents", {
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
 	progress: smallint().default(0).notNull(),
+	vectors: vectorsStatus().default('pending').notNull(),
 }, (table) => [
 	index("documents_status_idx").using("btree", table.status.asc().nullsLast().op("enum_ops")).where(sql`(status = ANY (ARRAY['uploading'::document_status, 'processing'::document_status]))`),
 	index("documents_subject_idx").using("btree", table.subjectId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")).where(sql`(deleted_at IS NULL)`),

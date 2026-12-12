@@ -15,6 +15,7 @@ import * as pages from "../../lib/pages";
 import * as subjects from "../../lib/subjects";
 import * as today from "../../lib/today";
 import { chunks, documents, flashcardReviews, flashcards, focusSessions, pages as pagesT, quizAttempts, quizzes, tasks } from "../schema";
+import { conClave } from "./sesion";
 
 process.env.REDIS_URL = "redis://127.0.0.1:6379/14"; // base aparte, como en assistant.test.ts
 process.env.OPENROUTER_API_KEY ??= "clave-de-prueba";
@@ -27,7 +28,7 @@ afterEach(() => {
 afterAll(() => db.$client.end());
 
 const usuario = async () =>
-  (await auth.api.signUpEmail({ body: { email: `${id()}@test.local`, password: "contraseña-de-prueba-123", name: "P" } })).user.id;
+  conClave((await auth.api.signUpEmail({ body: { email: `${id()}@test.local`, password: "contraseña-de-prueba-123", name: "P" } })).user.id);
 const materia = async (u: string, name = "Costos") => (await subjects.create(u, { id: id(), name, position: "a0" })).subject.id;
 const pagina = async (u: string, s: string, title = "Apuntes") => (await pages.create(u, { id: id(), subject_id: s, title, position: "a0" })).page.id;
 async function documento(u: string, s: string) {

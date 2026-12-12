@@ -30,7 +30,10 @@ vi.mock("@/lib/api-client", () => {
   };
 });
 vi.mock("@/lib/mermaid", () => ({ renderMermaid: h.mermaid }));
-vi.mock("./assistant", () => ({ notice: (e: { code: string }) => `cupo: ${e.code}` }));
+vi.mock("./assistant", async (original) => ({
+  ...(await original<typeof import("./assistant")>()),
+  notice: (e: { code: string }) => `cupo: ${e.code}`,
+}));
 
 const { AiPreview } = await import("./ai-preview");
 const { ApiRequestError } = await import("@/lib/api-client");

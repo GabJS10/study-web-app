@@ -85,7 +85,7 @@ export async function search(tx: Tx, scope: SearchScope, question: string, vecto
     await tx.execute(sql`
       select ${cols}, 1 - (c.embedding <=> ${vec}::halfvec) as similarity
       from chunks c join documents d on d.id = c.document_id
-      where ${usable}
+      where ${usable} and c.embedding is not null -- un PDF sin vectores se encuentra solo por palabras
       order by c.embedding <=> ${vec}::halfvec
       limit ${CANDIDATES}`)
   ).rows as Row[];

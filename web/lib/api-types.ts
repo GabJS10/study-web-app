@@ -14,6 +14,8 @@ export type ErrorCode =
   | "too_large" // 413
   | "limit_reached" // 422: tope de recuerdos (50 o 2.000 caracteres en total)
   | "model_not_approved" // 422: el modelo no pasó las dos suites de evals en su última corrida
+  | "ai_key_missing" // 409: el estudiante no ha puesto su clave de OpenRouter
+  | "ai_key_rejected" // 409: OpenRouter no la acepta, o no tiene saldo
   | "rate_limited" // 429; details: retry_after_seconds, weekly_used, weekly_limit, resets_at
   | "ai_unavailable" // 503: proveedor de IA caído y sin respaldo
   | "internal_error"; // 500
@@ -176,6 +178,9 @@ export type UpdateReading = Partial<Omit<CreateReading, "id">>;
 
 export type DocumentStatus = "uploading" | "processing" | "ready" | "error";
 
+/** pending: preparándose para el asistente; no_key: falta la clave de OpenRouter. */
+export type VectorsStatus = "pending" | "no_key" | "ready" | "error";
+
 export type Document = {
   id: Id;
   subject_id: Id;
@@ -184,8 +189,9 @@ export type Document = {
   bytes: number;
   page_count: number | null;
   status: DocumentStatus;
-  progress: number; // % de la preparación mientras está en processing; 0 = leyendo el PDF
-  error_message: string | null;
+  progress: number; // % de los vectores, con status ready y vectors pending
+  vectors: VectorsStatus; // lo que usa el asistente; solo cuenta con status ready
+  error_message: string | null; // de status error o de vectors error
   created_at: string;
   processed_at: string | null;
 };
@@ -432,4 +438,6 @@ export type AiSettings = {
   chosen: string | null; // el que elegiste, aunque ya no esté aprobado
   default_model: string; // MODELS.answer
 };
+/** Clave de OpenRouter del estudiante: nunca se devuelve entera. */
+export type AiKey = { configured: boolean; last4: string | null };
 export type UpdateAiSettings = { answer_model: string | null }; // null = volver al de por defecto

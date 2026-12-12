@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Memory } from "@/lib/api-types";
 
 const h = vi.hoisted(() => ({
-  api: { listMemories: vi.fn(), createMemory: vi.fn(), updateMemory: vi.fn(), deleteMemory: vi.fn(), mastery: vi.fn() },
+  api: { listMemories: vi.fn(), createMemory: vi.fn(), updateMemory: vi.fn(), deleteMemory: vi.fn(), mastery: vi.fn(), aiKey: vi.fn(), putAiKey: vi.fn(), deleteAiKey: vi.fn() },
 }));
 vi.mock("@/lib/api-client", () => {
   class ApiRequestError extends Error {
@@ -34,6 +34,7 @@ beforeEach(() => {
   h.api.createMemory.mockImplementation(async (b: { id: string; kind: Memory["kind"]; text: string }) => mem(b.id, b.kind, b.text));
   h.api.updateMemory.mockImplementation(async (id: string, b: { text: string }) => mem(id, "preference", b.text));
   h.api.deleteMemory.mockResolvedValue(undefined);
+  h.api.aiKey.mockResolvedValue({ configured: false, last4: null });
 });
 afterEach(cleanup);
 
@@ -204,5 +205,57 @@ describe("Apariencia", () => {
     localStorage.setItem("estudio:tema:app", "light");
     render(<Perfil />);
     await waitFor(() => expect((within(screen.getByRole("group", { name: "Apariencia" })).getByRole("radio", { name: "Claro" }) as HTMLInputElement).checked).toBe(true));
+  });
+});
+
+describe("clave de OpenRouter", () => {
+  const seccion = () => within(screen.getByRole("region", { name: "Clave de OpenRouter" }));
+
+  it("sin clave: se pega en un campo de contraseña, se guarda y solo quedan a la vista los 4 últimos caracteres", async () => {
+    h.api.putAiKey.mockResolvedValue({ configured: true, last4: "wxyz" });
+    render(<Perfil />);
+    const campo = (await screen.findByLabelText("Tu clave")) as HTMLInputElement;
+    expect(campo.type).toBe("password");
+    fireEvent.change(campo, { target: { value: "  sk-or-v1-secreta-wxyz " } });
+    fireEvent.click(seccion().getByRole("button", { name: "Guardar clave" }));
+    expect(await screen.findByText("sk-or-…wxyz")).toBeTruthy();
+    expect(h.api.putAiKey).toHaveBeenCalledExactlyOnceWith("sk-or-v1-secreta-wxyz");
+    expect(screen.queryByLabelText("Tu clave")).toBeNull();
+    expect(document.body.innerHTML).not.toContain("secreta");
+  });
+
+  it("rechazada: dice el motivo y deja lo escrito para corregirlo", async () => {
+    h.api.putAiKey.mockRejectedValue(new ApiRequestError(409, "ai_key_rejected", "OpenRouter no reconoce esa clave."));
+    render(<Perfil />);
+    const campo = (await screen.findByLabelText("Tu clave")) as HTMLInputElement;
+    fireEvent.change(campo, { target: { value: "sk-or-v1-mala" } });
+    fireEvent.click(seccion().getByRole("button", { name: "Guardar clave" }));
+    expect((await seccion().findByRole("alert")).textContent).toBe("OpenRouter no reconoce esa clave.");
+    expect(campo.value).toBe("sk-or-v1-mala");
+  });
+
+  it("borrar pide confirmación", async () => {
+    h.api.aiKey.mockResolvedValue({ configured: true, last4: "wxyz" });
+    h.api.deleteAiKey.mockResolvedValue({ configured: false, last4: null });
+    const confirmar = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirmar);
+    render(<Perfil />);
+    await screen.findByText("sk-or-…wxyz");
+    fireEvent.click(seccion().getByRole("button", { name: "Borrar" }));
+    expect(h.api.deleteAiKey).not.toHaveBeenCalled();
+    confirmar.mockReturnValue(true);
+    fireEvent.click(seccion().getByRole("button", { name: "Borrar" }));
+    expect(await screen.findByLabelText("Tu clave")).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+
+  it("si no se pudo consultar, «Reintentar» la vuelve a pedir y muestra los controles", async () => {
+    h.api.aiKey.mockRejectedValueOnce(new Error("Sin conexión")).mockResolvedValue({ configured: true, last4: "wxyz" });
+    render(<Perfil />);
+    expect((await seccion().findByRole("alert")).textContent).toBe("Sin conexión");
+    fireEvent.click(seccion().getByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByText("sk-or-…wxyz")).toBeTruthy();
+    expect(seccion().queryByRole("alert")).toBeNull();
+    expect(seccion().getByRole("button", { name: "Cambiar" })).toBeTruthy();
   });
 });

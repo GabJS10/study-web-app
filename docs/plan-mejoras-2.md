@@ -229,5 +229,6 @@ Diseño: `MesaBuscar` y `MesaBuscarOscuro`, en la página «Mesa de estudio» de
 ## Riesgos
 
 - **Al desplegar el bloque C, nadie tiene IA hasta poner su clave**, tampoco el dueño.
+- **Al desplegar el bloque C (o al revertirlo), primero se detienen todos los workers viejos.** Un worker viejo descarta los mensajes de los PDF ya listos y usa la clave del servidor. Orden: detener workers, migración, web, workers nuevos. Un PDF que pierda su mensaje muestra «Reintentar» a los 30 minutos.
 - **El secreto y la base juntos bastan para leer las claves.** El secreto va solo en el entorno, nunca en la base ni en sus copias.
 - **Un PDF a medio preparar responde peor:** el asistente solo encuentra por palabras lo que aún no tiene vector. Documentos lo muestra como «preparando».
