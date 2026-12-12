@@ -1,6 +1,6 @@
 # Índice de fases
 
-Orden de la tabla «Plan por fases» de Notion. Estado al 6 dic. 2026.
+Orden de la tabla «Plan por fases» de Notion. Estado al 12 dic. 2026.
 
 | Fase | Nombre | Estado | Plan |
 |---|---|---|---|
