@@ -26,6 +26,7 @@ async function consumir(key: string, rule: { window: number; max: number }) {
   }
   if (!n) {
     const now = Date.now();
+    for (const [k, v] of enMemoria) if (v.hasta <= now) enMemoria.delete(k); // solo con Redis caído: barrer es barato
     const e = enMemoria.get(key);
     const actual = e && e.hasta > now ? e : { n: 0, hasta: now + rule.window * 1000 };
     actual.n++;
@@ -39,6 +40,8 @@ const ENVIO_DE_CORREO = { window: 600, max: 3 }; // 3 correos cada 10 minutos po
 
 /** Envía sin esperar: el tiempo de respuesta y un fallo de SES no delatan si la cuenta existe. Además, como mucho
  *  3 correos cada 10 minutos a cada dirección, vengan de la ruta que vengan (entrar sin verificar también envía). */
+// shortcut: una promesa suelta, que termina porque el servidor es un proceso Node que sigue vivo; en serverless
+// (Vercel, Lambda) pasar a after()/waitUntil, o el envío se cortaría al responder.
 function enviarEnSegundoPlano(para: string, c: ReturnType<typeof correoVerificacion>, url: string) {
   void (async () => {
     if (!(await consumir(`correo:${para.toLowerCase()}`, ENVIO_DE_CORREO)).allowed) return;
