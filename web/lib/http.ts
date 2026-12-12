@@ -87,6 +87,12 @@ export function check(body: unknown) {
     strOpt: (k: string, min = 0, max = 300) => (has(k) ? str(k, min, max) : undefined),
     /** Texto, null (borrar) o ausente (undefined). */
     strOrNull: (k: string, max = 300) => (!has(k) ? undefined : b[k] === null ? null : str(k, 0, max)),
+    /** Color "#rrggbb", null (borrar) o ausente (undefined). */
+    hexOrNull(k: string) {
+      if (!has(k) || b[k] === null) return b[k] as null | undefined;
+      if (typeof b[k] !== "string" || !/^#[0-9a-f]{6}$/i.test(b[k])) fields[k] = "color #rrggbb";
+      return b[k] as string;
+    },
     position: (k = "position") => position(k),
     positionOpt: (k = "position") => (has(k) ? position(k) : undefined),
     int(k: string, min: number, max: number) {

@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
-  api: { listSubjects: vi.fn(), listPages: vi.fn(), dueCount: vi.fn() },
+  api: { listSubjects: vi.fn(), listPages: vi.fn(), dueCount: vi.fn(), updateSubject: vi.fn() },
 }));
 vi.mock("@/lib/api-client", () => ({
   api: h.api,
@@ -22,7 +22,7 @@ const nav = () => screen.getByRole("navigation", { hidden: true });
 
 beforeEach(() => {
   localStorage.clear();
-  h.api.listSubjects.mockResolvedValue({ items: [] });
+  h.api.listSubjects.mockReset().mockResolvedValue({ items: [] });
   h.api.dueCount.mockResolvedValue({ count: 0 });
 });
 afterEach(cleanup);
@@ -80,6 +80,48 @@ describe("barra lateral plegable", () => {
     localStorage.setItem(KEY, "true");
     render(<Sidebar />);
     expect(await screen.findByRole("button", { name: "Mostrar barra lateral" })).toBeTruthy();
+    expect(nav().hidden).toBe(true);
+  });
+});
+
+describe("color de la materia", () => {
+  const materia = (color: string | null) => ({ items: [{ id: "m1", name: "Cálculo", color, icon: null, position: "a0" }] });
+  const selector = () => screen.findByLabelText<HTMLInputElement>("Color de Cálculo");
+  // El `input` llega con cada movimiento dentro del selector; el `change`, al terminar.
+  const elegir = (el: HTMLInputElement, color: string) => {
+    fireEvent.input(el, { target: { value: color } });
+    expect(h.api.updateSubject).not.toHaveBeenCalled();
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  beforeEach(() => {
+    h.api.updateSubject.mockReset();
+    h.api.listPages.mockResolvedValue({ items: [] });
+    h.api.listSubjects.mockResolvedValue(materia(null));
+  });
+
+  it("guarda una sola vez, al terminar de elegir", async () => {
+    render(<Sidebar />);
+    const el = await selector();
+    h.api.updateSubject.mockResolvedValue({});
+    h.api.listSubjects.mockResolvedValue(materia("#ff8800"));
+    elegir(el, "#ff8800");
+    expect(h.api.updateSubject).toHaveBeenCalledExactlyOnceWith("m1", { color: "#ff8800" });
+    await waitFor(() => expect(h.api.listSubjects).toHaveBeenCalledTimes(2));
+    expect(el.value).toBe("#ff8800");
+  });
+
+  it("si no se guarda, avisa y vuelve al color de antes", async () => {
+    h.api.listSubjects.mockResolvedValue(materia("#112233"));
+    render(<Sidebar />);
+    const el = await selector();
+    h.api.updateSubject.mockRejectedValue(new Error("Sin conexión"));
+    elegir(el, "#ff8800");
+    await waitFor(() => expect(el.value).toBe("#112233"));
+  });
+
+  it("con el foco en el selector, Ctrl+\\ sigue plegando la barra", async () => {
+    render(<Sidebar />);
+    fireEvent.keyDown(await selector(), { key: "\\", code: "Backslash", ctrlKey: true });
     expect(nav().hidden).toBe(true);
   });
 });

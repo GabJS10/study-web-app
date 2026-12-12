@@ -31,7 +31,7 @@ export async function create(userId: string, body: unknown): Promise<{ subject: 
   const input: CreateSubject = {
     id: v.uuid("id"),
     name: v.str("name", 1, 120),
-    color: v.strOpt("color", 0, 32),
+    color: v.hexOrNull("color") ?? undefined,
     icon: v.strOpt("icon", 0, 32),
     position: v.position(),
   };
@@ -58,7 +58,7 @@ export async function update(userId: string, id: string, body: unknown) {
   const v = check(body);
   const patch: UpdateSubject = {
     name: v.strOpt("name", 1, 120),
-    color: v.strOrNull("color", 32),
+    color: v.hexOrNull("color"),
     icon: v.strOrNull("icon", 32),
     position: v.positionOpt(),
   };

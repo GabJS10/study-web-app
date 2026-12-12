@@ -27,7 +27,7 @@ export type ApiError = {
 export type Subject = {
   id: Id;
   name: string;
-  color: string | null;
+  color: string | null; // "#rrggbb"
   icon: string | null;
   position: string; // índice fraccional
   created_at: string;

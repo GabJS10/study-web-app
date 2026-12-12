@@ -141,6 +141,17 @@ describe("validación de entradas", () => {
     expect(await settle(subjects.update(otro, s.id, {}))).toEqual(apiErr(404));
   });
 
+  it("el color de una materia es #rrggbb o null", async () => {
+    const u = await usuario();
+    const s = await materia(u);
+    expect((await subjects.update(u, s.id, { color: "#1d3f94" })).color).toBe("#1d3f94");
+    for (const color of ["red", "#fff", "#1d3f94;", "url(https://x.test)", 7]) {
+      expect(await settle(subjects.update(u, s.id, { color })), String(color)).toEqual(apiErr(400));
+      expect(await settle(subjects.create(u, { id: id(), name: "X", position: "a1", color })), String(color)).toEqual(apiErr(400));
+    }
+    expect((await subjects.update(u, s.id, { color: null })).color).toBeNull();
+  });
+
   it("[R1-6 / R2-8] el carácter NUL en textos → 400, no 500", async () => {
     const u = await usuario();
     const s = await materia(u);
