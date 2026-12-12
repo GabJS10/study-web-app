@@ -7,6 +7,7 @@ import { db } from "../../lib/db";
 import * as focus from "../../lib/focus";
 import * as pages from "../../lib/pages";
 import * as subjects from "../../lib/subjects";
+import { crearSesion } from "./sesion";
 
 const id = () => randomUUID();
 afterAll(() => db.$client.end());
@@ -178,11 +179,7 @@ describe("estadísticas", () => {
   it("HTTP: lee from, to y tz de la URL; sin sesión → 401", async () => {
     const r = await getStats(new Request("http://localhost/api/v1/focus-sessions/stats?from=2026-11-30&to=2026-12-01"));
     expect(r.status).toBe(401);
-    const res = await auth.api.signUpEmail({
-      body: { email: `${id()}@test.local`, password: "contraseña-de-prueba-123", name: "Prueba" },
-      asResponse: true,
-    });
-    const cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+    const { cookie } = await crearSesion();
     const ok = await getStats(
       new Request("http://localhost/api/v1/focus-sessions/stats?from=2026-11-30&to=2026-12-01&tz=America/Bogota", { headers: { cookie } }),
     );
