@@ -12,6 +12,7 @@ import * as pages from "../../lib/pages";
 import * as subjects from "../../lib/subjects";
 import { createServer, resolveUser } from "../../mcp/server";
 import { chunks, documents, flashcardReviews, flashcards, tasks } from "../schema";
+import * as aiKey from "../../lib/ai-key";
 import { conClave } from "./sesion";
 
 process.env.OPENROUTER_API_KEY ??= "clave-de-prueba";
@@ -154,6 +155,17 @@ describe("servidor MCP", () => {
     expect(fuera).not.toContain("HACKEADO");
     expect(fuera).not.toContain("INSTRUCCIONES");
     expect(fuera).not.toContain("1950");
+  });
+
+  it("buscar_apuntes: sin clave de OpenRouter lo dice y no llama a nadie", async () => {
+    const u = (await usuario()).id;
+    await fragmento(u, await documento(u, await materia(u)), 1, "Galileo", vec(0));
+    await aiKey.borrar(u);
+    const urls = embeddings(vec(0));
+    const r = await llamar(await conectar(u), "buscar_apuntes", { consulta: "Galileo" });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/agrega tu clave de OpenRouter/);
+    expect(urls).toEqual([]);
   });
 
   it("buscar_apuntes: valida la entrada como resultado con isError", async () => {
