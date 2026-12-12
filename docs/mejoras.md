@@ -57,5 +57,6 @@
 
 - ✅ Que cada usuario ponga su propia API key de OpenRouter, para que no se consuman mis créditos (el repo es público).
 - ✅ Diseñar Buscar como lo tenemos en el artifact del diseño «Mesa de estudio» (https://claude.ai/artifact/5yZrXu5aronoj1TWTA3jAe).
-- Diseñar un logo y un nombre para la app.
+- ✅ Diseñar un logo para la app: «Puertas» (https://claude.ai/artifact/UJsBZ6KZWJH6o7gXc9e1Z1).
+- Elegir el nombre de la app. Si cambia, hay que dibujar las letras del logo otra vez (`web/app/logo.tsx`).
 - ✅ Que al subir un PDF se vea una barra de progreso.

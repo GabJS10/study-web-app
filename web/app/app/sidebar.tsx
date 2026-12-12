@@ -7,6 +7,7 @@ import { v7 } from "uuid";
 import { api, ApiRequestError, FLASHCARDS_CHANGED, notifyPagesChanged, PAGES_CHANGED } from "@/lib/api-client";
 import type { Id, PageSummary, Subject } from "@/lib/api-types";
 import { buildTree, dropTarget, isInside, positionAtEnd, type Drop, type TreeNode } from "@/lib/tree";
+import { Logo } from "../logo";
 import { SignOutButton } from "../sign-out-button";
 import { abrirBuscar } from "./buscar/abrir";
 
@@ -202,9 +203,8 @@ export function Sidebar() {
       )}
     <nav id="barra-lateral" hidden={!!plegada} data-anima={anima || undefined} aria-label="Materias y páginas" className="box-border flex w-64 shrink-0 flex-col gap-3 overflow-y-auto border-r border-line bg-sheet px-2.5 py-3.5 max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:border-r max-md:border-line max-md:shadow-lg">
       <div className="flex items-center gap-2.5 px-1.5">
-        <div className="flex size-6 items-center justify-center rounded-[4px] bg-accent text-[13px] font-semibold text-on-accent" aria-hidden="true">E</div>
-        <Link href="/app" className="font-display text-lg font-medium">
-          Estudio
+        <Link href="/app">
+          <Logo className="h-5 text-accent" />
         </Link>
         <button
           ref={ocultar}
