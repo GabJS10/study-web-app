@@ -110,3 +110,29 @@ Así, todos los cambios al árbol y a los enlaces de un mismo usuario se hacen u
 **Qué pasa:** `make evals` usa la cuenta `evals@estudio.local` y reutiliza sus documentos si ya existe. En local no importa, pero en una base con registro abierto alguien podría crear esa cuenta antes y controlar los PDF que miden los modelos. Desde la fase 8 ese veredicto decide qué modelos pueden elegir todos los usuarios.
 
 **Qué hacer:** al desplegar, crear la cuenta de evals antes de abrir el registro (o reservar su correo en Better Auth) y que los scripts comprueben el hash de cada PDF de la cuenta antes de reutilizarlo.
+
+## 15. `make dev` no arranca el worker (anotado el 7 dic. 2026, uso diario)
+
+**Qué pasa:** `make dev` levanta Postgres, Redis, el AWS Emulator y Next.js, pero no el worker de Python (`make worker`). Un PDF subido deja su mensaje en SQS y se queda en «Procesando» sin que nadie lo procese, y la interfaz no dice nada.
+
+**Qué hacer:** que `make dev` arranque también el worker en paralelo con `pnpm dev` (y que los dos se detengan juntos con Ctrl+C), o al menos que imprima un aviso de que hay que correr `make worker` en otra terminal.
+
+## 16. Documentos consulta cada 3 s para siempre si el worker no responde (anotado el 7 dic. 2026, uso diario)
+
+**Qué pasa:** `web/app/app/documentos/documentos.tsx` consulta `GET /subjects/{id}/documents` cada 3 s mientras algún documento siga en `uploading` o `processing`, como pide 00.2. Si el worker está caído, el documento nunca sale de ese estado y la página consulta indefinidamente sin avisar.
+
+**Qué hacer:** si un documento lleva más de N minutos en `processing` (según su `updated_at`), dejar de consultar o espaciar las consultas, y mostrar un aviso del tipo «está tardando más de lo normal» con el botón Reintentar.
+
+## 17. Antes de producción: SES y Google para la cuenta (anotado el 11 dic. 2026, plan de la cuenta)
+
+**Qué pasa:** `docs/plan-auth.md` y `docs/auth-adversarial.md` dejan listos para desarrollo los correos de la cuenta (crear la cuenta y recuperar la contraseña, por SES) y la entrada con Google: SES va al AWS Emulator y el cliente OAuth de Google está en modo prueba, con `http://localhost:3000` como origen y `http://localhost:3000/api/auth/callback/google` como redirección. En producción, sin estos pasos, los correos no llegan y Google rechaza la entrada.
+
+**Qué hacer al desplegar:**
+- **SES:**
+  - verificar el dominio del remitente (`SES_FROM`), con DKIM;
+  - pedir a AWS la salida del modo de prueba de SES, en el que solo se puede escribir a direcciones verificadas.
+- **Google Cloud Console:**
+  - añadir al cliente OAuth el origen `https://<dominio>` y la URI `https://<dominio>/api/auth/callback/google`, o crear un cliente aparte para producción;
+  - en «Público», pulsar «Publicar app». Mientras esté en modo prueba, solo entran los usuarios de prueba. Con los permisos básicos (`openid`, `email`, `profile`) no hace falta la revisión de Google; si se añade un logo, sí la verificación de marca, que tarda días;
+  - poner `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `BETTER_AUTH_URL` de producción en los secretos del despliegue.
+- **Proxy de la plataforma:** poner en `AUTH_TRUSTED_PROXIES` los rangos de IP del proxy (Railway u otro). Sin ellos, el límite por IP de Better Auth lo puede saltar cualquiera cambiando `X-Forwarded-For`. Los cupos por cuenta y por dirección siguen funcionando, porque no dependen de la IP (`docs/auth-adversarial.md`, F2).
