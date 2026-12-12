@@ -12,7 +12,7 @@ const h = vi.hoisted(() => ({
     deleteDocument: vi.fn(async () => undefined),
   },
 }));
-const upload = vi.hoisted(() => vi.fn(async () => undefined));
+const upload = vi.hoisted(() => vi.fn<(f: File, s: string, p: (n: number) => void) => Promise<void>>(async () => undefined));
 vi.mock("@/lib/api-client", () => ({ api: h.api, uploadDocument: upload }));
 
 const { Documentos } = await import("./documentos");
@@ -25,6 +25,7 @@ const doc = (extra: Partial<Document>): Document => ({
   bytes: 2 * 1024 * 1024,
   page_count: null,
   status: "processing",
+  progress: 0,
   error_message: null,
   created_at: "2026-12-01T00:00:00.000Z",
   processed_at: null,
@@ -81,6 +82,35 @@ describe("documentos", () => {
     expect(upload).not.toHaveBeenCalled();
     const pdf = new File(["%PDF"], "cap5.pdf", { type: "application/pdf" });
     fireEvent.drop(zona, { dataTransfer: { files: [pdf], types: ["Files"] } });
-    await vi.waitFor(() => expect(upload).toHaveBeenCalledWith(pdf, "s1"));
+    await vi.waitFor(() => expect(upload).toHaveBeenCalledWith(pdf, "s1", expect.any(Function)));
+  });
+
+  it("mientras sube muestra el porcentaje; si falla, quita la barra y dice por qué", async () => {
+    h.api.listDocuments.mockResolvedValue({ items: [] });
+    let avanzar!: (n: number) => void;
+    let fallar!: (e: Error) => void;
+    upload.mockImplementationOnce((_f, _s, onProgress) => ((avanzar = onProgress), new Promise((_, reject) => (fallar = reject))));
+    render(<Documentos />);
+    const pdf = new File(["%PDF"], "cap5.pdf", { type: "application/pdf" });
+    fireEvent.change(await screen.findByLabelText("Subir PDF"), { target: { files: [pdf] } });
+    expect(screen.getByText("Preparando…")).toBeTruthy();
+    act(() => avanzar(42));
+    expect(screen.getByRole("progressbar", { name: "Subida de cap5.pdf" }).getAttribute("aria-valuenow")).toBe("42");
+    expect(screen.getByText("Subiendo 42 %")).toBeTruthy();
+    act(() => avanzar(100));
+    expect(screen.getByText("Confirmando…")).toBeTruthy();
+    await act(async () => fallar(new Error("Se cortó la conexión")));
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toBe("Se cortó la conexión");
+  });
+
+  it("mientras se prepara muestra el avance; en 0 no inventa un porcentaje", async () => {
+    h.api.listDocuments.mockResolvedValueOnce({ items: [doc({})] }).mockResolvedValue({ items: [doc({ progress: 62 })] });
+    render(<Documentos />);
+    expect(await screen.findByText("Leyendo el PDF…")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(screen.getByRole("progressbar", { name: "Preparación de Capítulo 4" }).getAttribute("aria-valuenow")).toBe("62");
+    expect(screen.getByText("62 %")).toBeTruthy();
   });
 });

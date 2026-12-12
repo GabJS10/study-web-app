@@ -14,7 +14,6 @@ export const userRelations = relations(user, ({many}) => ({
 	subjects: many(subjects),
 	pages: many(pages),
 	images: many(images),
-	documents: many(documents),
 	highlights: many(highlights),
 	notes: many(notes),
 	links: many(links),
@@ -31,6 +30,7 @@ export const userRelations = relations(user, ({many}) => ({
 	quizAttempts: many(quizAttempts),
 	memories: many(memories),
 	aiSettings: many(aiSettings),
+	documents: many(documents),
 }));
 
 export const accountRelations = relations(account, ({one}) => ({
@@ -46,13 +46,13 @@ export const subjectsRelations = relations(subjects, ({one, many}) => ({
 		references: [user.id]
 	}),
 	pages: many(pages),
-	documents: many(documents),
 	notes: many(notes),
 	focusSessions: many(focusSessions),
 	tasks: many(tasks),
 	readings: many(readings),
 	flashcards: many(flashcards),
 	quizzes: many(quizzes),
+	documents: many(documents),
 }));
 
 export const pagesRelations = relations(pages, ({one, many}) => ({
@@ -89,7 +89,17 @@ export const imagesRelations = relations(images, ({one}) => ({
 	}),
 }));
 
+export const chunksRelations = relations(chunks, ({one}) => ({
+	document: one(documents, {
+		fields: [chunks.documentId],
+		references: [documents.id]
+	}),
+}));
+
 export const documentsRelations = relations(documents, ({one, many}) => ({
+	chunks: many(chunks),
+	highlights: many(highlights),
+	readings: many(readings),
 	user: one(user, {
 		fields: [documents.userId],
 		references: [user.id]
@@ -97,16 +107,6 @@ export const documentsRelations = relations(documents, ({one, many}) => ({
 	subject: one(subjects, {
 		fields: [documents.userId],
 		references: [subjects.id]
-	}),
-	chunks: many(chunks),
-	highlights: many(highlights),
-	readings: many(readings),
-}));
-
-export const chunksRelations = relations(chunks, ({one}) => ({
-	document: one(documents, {
-		fields: [chunks.documentId],
-		references: [documents.id]
 	}),
 }));
 

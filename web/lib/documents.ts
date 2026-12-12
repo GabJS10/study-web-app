@@ -26,6 +26,7 @@ const toDocument = (r: Row): Document => ({
   bytes: r.bytes,
   page_count: r.pageCount,
   status: r.status,
+  progress: r.progress,
   error_message: r.errorMessage,
   created_at: iso(r.createdAt),
   processed_at: r.processedAt ? iso(r.processedAt) : null,
@@ -139,7 +140,7 @@ export function retry(userId: string, id: string) {
   return withUser(userId, async (tx) => {
     const doc = await aliveDoc(tx, id, true);
     if (doc.status !== "error") throw new ApiErr(409, "invalid_state", "Solo se reintenta un documento con error.");
-    await tx.update(documents).set({ status: "processing", errorMessage: null, attempts: 0 }).where(eq(documents.id, id));
+    await tx.update(documents).set({ status: "processing", errorMessage: null, attempts: 0, progress: 0 }).where(eq(documents.id, id));
     await enviar(PDF_QUEUE, message(doc));
     return { status: "processing" as const };
   });

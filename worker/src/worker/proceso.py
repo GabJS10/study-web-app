@@ -15,7 +15,7 @@ from .pdf import PdfSinTexto, fragmentos, idioma, idioma_principal, paginas
 log = logging.getLogger("worker")
 MAX_INTENTOS = 5  # igual que maxReceiveCount de la DLQ (web/scripts/seed.mts)
 
-Embedder = Callable[[list[str]], tuple[list[list[float]], dict]]
+Embedder = Callable[[list[str], Callable[[int, int], None]], tuple[list[list[float]], dict]]
 
 
 def _como(conn: psycopg.Connection, user_id: str) -> None:
@@ -34,6 +34,16 @@ def _error(conn: psycopg.Connection, msg: dict, texto: str) -> None:
             "update documents set status = 'error', error_message = %s where id = %s and status = 'processing'",
             (texto[:500], msg["document_id"]),
         )
+
+
+def _avance(conn: psycopg.Connection, msg: dict, hechos: int, total: int) -> None:
+    """Guarda el % para la barra de Documentos. Solo informa: si falla, el documento se sigue procesando."""
+    try:
+        with conn.transaction():
+            _como(conn, msg["user_id"])
+            conn.execute("update documents set progress = %s where id = %s and status = 'processing'", (hechos * 100 // total, msg["document_id"]))
+    except psycopg.Error as e:
+        log.warning("documento %s: no se guardó el avance: %s", msg["document_id"], e)
 
 
 def _costo(conn: psycopg.Connection, msg: dict, uso: dict, error: str | None = None) -> None:
@@ -62,7 +72,7 @@ def procesar_documento(conn: psycopg.Connection, msg: dict, leer_pdf: Callable[[
     with conn.transaction():
         _como(conn, msg["user_id"])
         fila = conn.execute(
-            "update documents set attempts = attempts + 1 where id = %s and status = 'processing' and deleted_at is null"
+            "update documents set attempts = attempts + 1, progress = 0 where id = %s and status = 'processing' and deleted_at is null"
             " returning attempts",
             (msg["document_id"],),
         ).fetchone()
@@ -74,7 +84,7 @@ def procesar_documento(conn: psycopg.Connection, msg: dict, leer_pdf: Callable[[
     try:
         textos = paginas(leer_pdf(msg["s3_key"]))
         partes = fragmentos(textos)
-        vectores, uso = embed([t for _, t in partes])
+        vectores, uso = embed([t for _, t in partes], lambda hechos, total: _avance(conn, msg, hechos, total))
     except PdfSinTexto as e:
         _error(conn, msg, str(e))
         return "error"
