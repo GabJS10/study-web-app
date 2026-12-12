@@ -323,7 +323,9 @@ describe("arreglos de la revisión", () => {
     await waitFor(() => expect(h.view!.jump.highlightId).toBe(HL.id));
   });
 
-  it("escribir en Buscar (misma URL) no mueve el PDF; elegir un resultado de la misma página sí vuelve a ella", async () => {
+  it("escribir en Buscar (misma URL) no mueve el PDF; elegir un resultado del mismo lugar sí vuelve a él", async () => {
+    saved = [HL];
+    h.api.listNotes.mockResolvedValue({ items: [{ id: "nota-anclada", highlight_id: HL.id, subject_id: null, body: "n", origin: "user", created_at: "", updated_at: "" }], next_cursor: null });
     const { rerender } = render(<Reader id={DOC.id} />);
     await screen.findByTestId("visor");
     const { n } = h.view!.jump;
@@ -337,6 +339,12 @@ describe("arreglos de la revisión", () => {
     expect(h.view!.jump.n).toBe(n);
     elegir(`/app/d/${DOC.id}?page=3`);
     expect(h.view!.jump).toMatchObject({ page: 3, n: n + 1 });
+    elegir("/app/go/highlight/de-otro-pdf");
+    expect(h.view!.jump.n).toBe(n + 1);
+    elegir(`/app/go/highlight/${HL.id}`);
+    expect(h.view!.jump).toMatchObject({ highlightId: HL.id, n: n + 2 });
+    elegir("/app/go/note/nota-anclada");
+    expect(h.view!.jump).toMatchObject({ highlightId: HL.id, n: n + 3 });
   });
 
   it("al volver de la caché de Next (Activity) no repite el salto ni recarga encima de lo hecho (CodeRabbit, PR #7)", async () => {

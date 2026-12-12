@@ -54,6 +54,82 @@ describe("panel del asistente", () => {
     expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith("/assistant/ask"))).toBe(false);
   });
 
+  describe("lo que llega de Buscar no pisa el trabajo pendiente", () => {
+    const abrir = async () => {
+      render(<Assistant />);
+      fireEvent.click(screen.getByRole("button", { name: "Asistente" }));
+      const caja = (await screen.findByLabelText("Pregunta a tus apuntes")) as HTMLTextAreaElement;
+      await screen.findByText(/36 de 500/);
+      return caja;
+    };
+    const envios = () => vi.mocked(fetch).mock.calls.filter(([u]) => String(u).endsWith("/assistant/ask")).length;
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("el Enter que sigue pulsado desde Buscar no envía; una pulsación nueva sí", async () => {
+      askResponse = () => new Response(stream().body, { headers: { "Content-Type": "text/event-stream" } });
+      const caja = await abrir();
+      act(() => preguntarAlAsistente({ question: "Q1", subjectId: "" }));
+      fireEvent.keyDown(caja, { key: "Enter", ctrlKey: true, repeat: true });
+      expect(envios()).toBe(0);
+      expect(caja.value).toBe("Q1");
+      fireEvent.keyDown(caja, { key: "Enter" });
+      expect(envios()).toBe(1);
+    });
+
+    it("pide permiso para cambiar un borrador o soltar un subrayado adjunto; si no, los conserva", async () => {
+      const confirmar = vi.fn(() => false);
+      vi.stubGlobal("confirm", confirmar);
+      const caja = await abrir();
+      fireEvent.change(caja, { target: { value: "mi borrador" } });
+      act(() => preguntarAlAsistente({ question: "Q2", subjectId: "" }));
+      expect(caja.value).toBe("mi borrador");
+      confirmar.mockReturnValue(true);
+      act(() => preguntarAlAsistente({ question: "Q2", subjectId: "" }));
+      expect(caja.value).toBe("Q2");
+      expect(confirmar).toHaveBeenCalledTimes(2);
+      act(() => askAbout({ document_id: DOC.id, highlight: { id: "h1", text: "lo subrayado" } }));
+      confirmar.mockReturnValue(false);
+      act(() => preguntarAlAsistente({ question: "Q2", subjectId: "" }));
+      expect(screen.getByLabelText("Subrayado adjunto").textContent).toBe("lo subrayado");
+    });
+
+    it("si falla Q1 cuando ya hay Q2 escrita, se conserva Q2", async () => {
+      let fallar!: (r: Response) => void;
+      const normal = globalThis.fetch;
+      globalThis.fetch = vi.fn((u: RequestInfo | URL, i?: RequestInit) =>
+        String(u).endsWith("/assistant/ask") ? new Promise<Response>((ok) => (fallar = ok)) : normal(u, i),
+      ) as typeof fetch;
+      const caja = await abrir();
+      fireEvent.change(caja, { target: { value: "Q1" } });
+      fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+      act(() => preguntarAlAsistente({ question: "Q2", subjectId: "" }));
+      await act(async () => fallar(json({ error: { code: "ai_unavailable", message: "x" } }, 503)));
+      await screen.findByRole("alert");
+      expect(caja.value).toBe("Q2");
+    });
+
+    it("el historial de la materia anterior que llega tarde no se muestra en la nueva", async () => {
+      const otra = "0193f0aa-0000-7000-8000-0000000000a2";
+      const pendientes = new Map<string, (r: Response) => void>();
+      const normal = globalThis.fetch;
+      globalThis.fetch = vi.fn((u: RequestInfo | URL, i?: RequestInit) =>
+        String(u).startsWith("/api/v1/assistant/messages")
+          ? new Promise<Response>((ok) => pendientes.set(String(u).includes(otra) ? "nueva" : "vieja", ok))
+          : normal(u, i),
+      ) as typeof fetch;
+      await abrir();
+      await vi.waitFor(() => expect(pendientes.has("vieja")).toBe(true));
+      act(() => preguntarAlAsistente({ question: "Q", subjectId: otra }));
+      await vi.waitFor(() => expect(pendientes.has("nueva")).toBe(true));
+      const historial = (q: string) => json({ items: [{ id: q, question: q, answer: "r", found: true, citations: [] }], next_cursor: null });
+      await act(async () => pendientes.get("nueva")!(historial("de la nueva")));
+      await screen.findByText("de la nueva");
+      await act(async () => pendientes.get("vieja")!(historial("de la vieja")));
+      expect(screen.queryByText("de la vieja")).toBeNull();
+      expect(screen.getByText("de la nueva")).toBeTruthy();
+    });
+  });
+
   it("muestra la respuesta en vivo y al final las citas con enlace a la página del PDF", async () => {
     const s = stream();
     askResponse = () => new Response(s.body, { headers: { "Content-Type": "text/event-stream" } });

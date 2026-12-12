@@ -100,6 +100,21 @@ describe("búsqueda", () => {
     expect(h.api.search).toHaveBeenLastCalledWith("costo", {});
   });
 
+  it("«atrás» hacia otra búsqueda con la ventana abierta cambia el texto y la materia; las escrituras propias de la URL no", async () => {
+    ir("/app?buscar=costo");
+    render(<Buscar />);
+    await screen.findByText("4 resultados para «costo»");
+    fireEvent.change(campo(), { target: { value: "cost" } });
+    ir("/app?buscar=costo"); // replaceState: no es el historial
+    expect(campo().value).toBe("cost");
+    ir(`/app/d/d1?buscar=anterior&materia=${S}`);
+    act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+    expect(campo().value).toBe("anterior");
+    await screen.findByText("4 resultados para «anterior»", {}, { timeout: 2000 });
+    expect(h.api.search).toHaveBeenLastCalledWith("anterior", { subject_id: S });
+    expect(url()).toBe(`/app/d/d1?buscar=anterior&materia=${S}`);
+  });
+
   it("agrupa por tipo, cada resultado lleva a su lugar y las marcas son <mark> (nunca HTML)", async () => {
     ir("/app?buscar=costo");
     render(<Buscar />);

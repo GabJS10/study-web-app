@@ -60,17 +60,23 @@ export function Assistant() {
     window.addEventListener(PAGE_OPEN, sync);
     const ask = (e: Event) => (setAbout((e as CustomEvent<AskAbout>).detail), setOpen(true));
     window.addEventListener(ASK_ABOUT, ask);
+    return () => (window.removeEventListener(PAGE_OPEN, sync), window.removeEventListener(ASK_ABOUT, ask));
+  }, []);
+  useEffect(() => {
     const escribir = (e: Event) => {
       const p = (e as CustomEvent<Pregunta>).detail;
+      setOpen(true);
+      setEscrita((n) => n + 1);
+      // Lo que estaba a medias no se pierde sin permiso.
+      const pendiente = about || (question.trim() && question !== p.question);
+      if (pendiente && !confirm("Tienes una pregunta sin enviar en el asistente. ¿Cambiarla por la de la búsqueda?")) return;
       setAbout(null);
       if (p.subjectId) setChosen(p.subjectId);
       setQuestion(p.question);
-      setOpen(true);
-      setEscrita((n) => n + 1);
     };
     window.addEventListener(PREGUNTA, escribir);
-    return () => (window.removeEventListener(PAGE_OPEN, sync), window.removeEventListener(ASK_ABOUT, ask), window.removeEventListener(PREGUNTA, escribir));
-  }, []);
+    return () => window.removeEventListener(PREGUNTA, escribir);
+  }, [question, about]);
   // La pregunta que llega de Buscar deja el foco en su campo: solo falta Enter.
   useEffect(() => {
     if (escrita) campo.current?.focus();
@@ -89,14 +95,17 @@ export function Assistant() {
   useEffect(() => {
     if (!open || !scope) return;
     sent.current = new Set();
+    let live = true; // el historial de un alcance anterior que llega tarde no pisa al actual
     api
       .listAssistantMessages(scope)
       .then((r) => {
+        if (!live) return;
         const old: Turn[] = r.items.toReversed().map((m) => ({ id: m.id, question: m.question, answer: m.answer ?? "", found: m.found, citations: m.citations }));
         // Si el historial llega tarde, las preguntas ya enviadas (en vivo) se quedan al final.
         setTurns((ts) => [...old, ...ts.filter((t) => sent.current.has(t.id) && !old.some((o) => o.id === t.id))]);
       })
       .catch(() => {});
+    return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- scopeKey resume el alcance
   }, [open, scopeKey]);
 
@@ -133,7 +142,7 @@ export function Assistant() {
       });
     } catch (err) {
       setTurns((ts) => ts.filter((t) => t.id !== id));
-      setQuestion(q); // la pregunta no se pierde
+      setQuestion((actual) => (actual.trim() ? actual : q)); // la pregunta no se pierde, ni pisa la que se escribió después
       setAlert(notice(err));
     } finally {
       setBusy(false);
@@ -239,7 +248,9 @@ export function Assistant() {
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) send(e); // no mientras se compone un acento (IME)
+                if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return; // no mientras se compone un acento (IME)
+                e.preventDefault();
+                if (!e.repeat) send(e); // el Enter que sigue pulsado desde Buscar no envía
               }}
               rows={3}
               maxLength={4000}

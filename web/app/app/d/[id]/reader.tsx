@@ -110,15 +110,19 @@ export function Reader({ id }: { id: Id }) {
     setJump((j) => ({ page: Number(q.get("page")) || undefined, highlightId: q.get("h") ?? undefined, n: j.n + 1 }));
   }, [searchKey]);
 
-  // Un resultado de Buscar con la misma página de la URL: si se pasaron páginas desde entonces, igual vuelve a ella.
+  // Un resultado de Buscar con el mismo lugar de la URL: si se pasaron páginas desde entonces, igual vuelve a él.
   useEffect(() => {
     const onResult = (e: Event) => {
       const url = new URL((e as CustomEvent<string>).detail, location.origin);
-      if (url.pathname === `/app/d/${id}`) setJump((j) => ({ page: Number(url.searchParams.get("page")) || undefined, n: j.n + 1 }));
+      if (url.pathname === `/app/d/${id}`) return setJump((j) => ({ page: Number(url.searchParams.get("page")) || undefined, n: j.n + 1 }));
+      // Subrayados y notas pasan por /app/go, que vuelve al mismo ?h=.
+      const [, tipo, destino] = /^\/app\/go\/(highlight|note)\/(.+)$/.exec(url.pathname) ?? [];
+      const highlightId = tipo === "note" ? notes?.find((n) => n.id === destino)?.highlight_id : destino;
+      if (highlightId && highlights.some((h) => h.id === highlightId)) setJump((j) => ({ highlightId, n: j.n + 1 }));
     };
     window.addEventListener(RESULTADO, onResult);
     return () => window.removeEventListener(RESULTADO, onResult);
-  }, [id]);
+  }, [id, highlights, notes]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage solo existe en el cliente

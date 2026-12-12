@@ -88,6 +88,19 @@ function Ventana({ onClose }: { onClose: () => void }) {
     }, () => {}); // sin materias se busca en todas
   }, []);
 
+  // «Atrás» o «adelante» hacia otra búsqueda con la ventana abierta. popstate solo llega del historial: lo que escribe
+  // urlDeBuscar (replaceState) no lo dispara y no pisa lo que se está tecleando.
+  useEffect(() => {
+    const restaurar = () => {
+      const url = new URLSearchParams(location.search);
+      if (!url.has("buscar")) return; // la ventana se cierra
+      setQ(url.get("buscar") ?? "");
+      setSubjectId(url.get("materia") ?? "");
+    };
+    window.addEventListener("popstate", restaurar);
+    return () => window.removeEventListener("popstate", restaurar);
+  }, []);
+
   const text = q.trim();
   const key = `${text}|${subjectId}`;
   const results = found?.key === key ? found.items : null;
