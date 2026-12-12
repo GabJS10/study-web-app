@@ -8,6 +8,7 @@ import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useSt
 import { v7 } from "uuid";
 import { api, notifyFlashcardsChanged } from "@/lib/api-client";
 import type { AttemptResult, Flashcard, FlashcardRating, Id, Quiz, QuizSummary, Subject } from "@/lib/api-types";
+import { CuadroMateria } from "../color-materia";
 import { hrefFor } from "../references";
 
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -380,6 +381,7 @@ export function Repaso() {
         <h1 className="flex-1 font-display text-3xl font-medium">Repaso</h1>
         <label className="flex items-center gap-2 text-sm text-ink-2">
           Materia
+          {subjectId && <CuadroMateria id={subjectId} />}
           <select value={subjectId} onChange={(e) => setPicked(e.target.value)} className="h-[30px] rounded-control border border-line bg-sheet px-2 text-ink">
             <option value="">Todas</option>
             {subjects?.map((s) => (

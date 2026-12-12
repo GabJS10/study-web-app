@@ -7,6 +7,7 @@ import { api } from "@/lib/api-client";
 import type { Id, LocalDate, Reading, ReadingStatus, Subject, Task, TaskStatus, UpdateReading, UpdateTask } from "@/lib/api-types";
 import { addMonths, byPosition, dropInColumn, groupByDay, localDay, monthGrid, moveInColumn } from "@/lib/agenda";
 import { positionAtEnd } from "@/lib/tree";
+import { CuadroMateria } from "../color-materia";
 
 type View = "table" | "calendar" | "board";
 type Kind = "task" | "exam" | "reading";
@@ -202,6 +203,7 @@ export function Agenda() {
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2 text-sm text-ink-2">
               Materia
+              {subjectFilter && <CuadroMateria id={subjectFilter} />}
               <select
                 value={subjectFilter}
                 onChange={(e) => setSubjectFilter(e.target.value)}
@@ -249,7 +251,6 @@ export function Agenda() {
               month={month}
               today={today}
               items={[...shownTasks, ...shownReadings]}
-              subjectById={subjectById}
               onMonth={(n) => setMonth((m) => addMonths(m, n))}
               onToday={() => setMonth(today.slice(0, 7))}
               onOpen={(x) => setEditing(ref(x))}
@@ -303,8 +304,7 @@ function chipClass(x: Task | Reading) {
   return "border bg-sheet text-ink";
 }
 
-function Chip({ x, subjectById, onOpen }: { x: Task | Reading; subjectById: Map<Id, Subject>; onOpen: () => void }) {
-  const color = x.subject_id ? subjectById.get(x.subject_id)?.color : null;
+function Chip({ x, onOpen }: { x: Task | Reading; onOpen: () => void }) {
   const r = ref(x);
   return (
     <button
@@ -315,11 +315,10 @@ function Chip({ x, subjectById, onOpen }: { x: Task | Reading; subjectById: Map<
       }}
       onClick={onOpen}
       title={`${KIND_LABEL[kindOf(x)]}: ${x.title}`}
-      className={`block w-full truncate rounded-control px-1.5 py-0.5 text-left text-xs ${chipClass(x)}`}
-      // Las lecturas llevan el borde del color de su materia.
-      style={kindOf(x) === "reading" && color ? { borderColor: color } : undefined}
+      className={`flex w-full items-center gap-1 rounded-control px-1.5 py-0.5 text-left text-xs ${chipClass(x)}`}
     >
-      {x.title}
+      {x.subject_id && <CuadroMateria id={x.subject_id} />}
+      <span className="truncate">{x.title}</span>
     </button>
   );
 }
@@ -352,13 +351,12 @@ function Calendar(props: {
   month: string;
   today: LocalDate;
   items: (Task | Reading)[];
-  subjectById: Map<Id, Subject>;
   onMonth: (n: number) => void;
   onToday: () => void;
   onOpen: (x: Task | Reading) => void;
   onMoveToDay: (r: Ref, day: LocalDate) => void;
 }) {
-  const { month, today, items, subjectById, onOpen, onMoveToDay } = props;
+  const { month, today, items, onOpen, onMoveToDay } = props;
   const [expanded, setExpanded] = useState<LocalDate | null>(null);
   const grid = monthGrid(month);
   const title = `${MONTHS[Number(month.slice(5)) - 1]} de ${month.slice(0, 4)}`;
@@ -420,7 +418,7 @@ function Calendar(props: {
                     </span>
                     <div className="flex flex-col gap-0.5">
                       {((open ? all.get(day)?.shown : g?.shown) ?? []).map((x) => (
-                        <Chip key={x.id} x={x} subjectById={subjectById} onOpen={() => onOpen(x)} />
+                        <Chip key={x.id} x={x} onOpen={() => onOpen(x)} />
                       ))}
                       {g && g.more > 0 && (
                         <button onClick={() => setExpanded(open ? null : day)} className="text-left text-xs text-muted underline">
@@ -447,7 +445,7 @@ function Calendar(props: {
             </h3>
             <div className="flex flex-col gap-1">
               {all.get(d)!.shown.map((x) => (
-                <Chip key={x.id} x={x} subjectById={subjectById} onOpen={() => onOpen(x)} />
+                <Chip key={x.id} x={x} onOpen={() => onOpen(x)} />
               ))}
             </div>
           </li>
@@ -519,7 +517,12 @@ function Board<S extends string>(props: {
                     </button>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
                       <span className={`rounded-control px-1.5 ${chipClass(x)}`}>{KIND_LABEL[kindOf(x)]}</span>
-                      {x.subject_id && <span>{subjectById.get(x.subject_id)?.name}</span>}
+                      {x.subject_id && (
+                        <span className="flex items-center gap-1">
+                          <CuadroMateria id={x.subject_id} />
+                          {subjectById.get(x.subject_id)?.name}
+                        </span>
+                      )}
                       {dayOf(x) && <span className="font-mono">{dayOf(x)}</span>}
                       {!("kind" in x) && <Progress r={x} />}
                     </div>
@@ -625,7 +628,14 @@ function Table({ items, subjectById, onOpen }: { items: (Task | Reading)[]; subj
                 <td className="py-2 pr-3">
                   <span className={`rounded-control px-1.5 text-xs ${chipClass(x)}`}>{KIND_LABEL[kindOf(x)]}</span>
                 </td>
-                <td className="py-2 pr-3 text-ink-2">{subjectName(x)}</td>
+                <td className="py-2 pr-3 text-ink-2">
+                  {x.subject_id && (
+                    <span className="flex items-center gap-1.5">
+                      <CuadroMateria id={x.subject_id} />
+                      {subjectName(x)}
+                    </span>
+                  )}
+                </td>
                 <td className="py-2 pr-3 font-mono text-xs">
                   {dayOf(x) ?? <span className="text-muted">sin fecha</span>}
                   {"kind" in x && x.due_time && ` ${x.due_time}`}

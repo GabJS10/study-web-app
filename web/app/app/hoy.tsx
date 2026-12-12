@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { api, FLASHCARDS_CHANGED, FOCUS_CHANGED } from "@/lib/api-client";
 import type { Task, Today } from "@/lib/api-types";
 import { AiPreview } from "./ai-preview";
+import { CuadroMateria } from "./color-materia";
 import { hrefFor } from "./references";
 import { Alert, BTN, type Failure } from "./repaso/repaso";
 
@@ -39,6 +40,7 @@ function TaskRow({ t, date, overdue }: { t: Task; date: string; overdue?: boolea
   const kind = t.kind === "exam" ? "Examen" : "Tarea";
   return (
     <li className="flex items-baseline gap-2 py-1.5 text-sm">
+      {t.subject_id && <CuadroMateria id={t.subject_id} />}
       <span className="flex-1">{t.title}</span>
       <span className={overdue ? "font-medium text-focus-ink" : "text-muted"}>
         {overdue ? `Vencida · ${kind} del ${t.due_date}` : `${kind} · ${inDays(days)}`}
@@ -109,7 +111,10 @@ export function Hoy() {
             <ul className="flex flex-col divide-y divide-line">
               {review.by_subject.map((s) => (
                 <li key={s.subject_id ?? ""} className="flex flex-wrap items-center gap-3 py-2 text-sm">
-                  <span className="font-medium">{s.name}</span>
+                  <span className="flex items-center gap-1.5 font-medium">
+                    {s.subject_id && <CuadroMateria id={s.subject_id} />}
+                    {s.name}
+                  </span>
                   <span className="text-muted">{plural(s.due, "tarjeta", "tarjetas")}</span>
                   {s.next_exam && (
                     <span className="text-focus-ink">

@@ -10,6 +10,7 @@ import { buildTree, dropTarget, isInside, positionAtEnd, type Drop, type TreeNod
 import { Logo } from "../logo";
 import { SignOutButton } from "../sign-out-button";
 import { abrirBuscar } from "./buscar/abrir";
+import { publicarColores, SIN_COLOR } from "./color-materia";
 
 const DRAG_TYPE = "application/x-estudio-page";
 const PLEGADA_KEY = "estudio:barra:plegada";
@@ -78,6 +79,8 @@ export function Sidebar() {
       setError((e as Error).message);
     }
   }, []);
+
+  useEffect(() => publicarColores(subjects), [subjects]);
 
   useEffect(() => {
     // Carga inicial y recarga cuando otra parte de la app avisa de un cambio en las páginas.
@@ -505,8 +508,6 @@ function InlineName({ label, initial, onDone }: { label: string; initial: string
     />
   );
 }
-
-const SIN_COLOR = "#857e72"; // el selector necesita un color: este gris se ve en los dos temas
 
 /** El cuadrito de la materia es el selector de color del navegador: él muestra el color mientras se elige. */
 function ColorMateria({ label, color, onElegir }: { label: string; color: string | null; onElegir: (color: string, deshacer: () => void) => void }) {
