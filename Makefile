@@ -36,7 +36,7 @@ test:
 TEST_APP_URL = postgres://study_app:$(APP_DB_PASSWORD)@127.0.0.1:5433/$(TEST_DB)
 
 # Regenera web/db/schema.ts y relations.ts desde study_test (correr `make test` antes, tras cada migración nueva).
-# drizzle-kit no reconoce regconfig, tsvector ni halfvec: sed los cambia por los tipos de db/types.ts y halfvec.
+# drizzle-kit no reconoce regconfig, tsvector, bytea ni halfvec: sed los cambia por los tipos de db/types.ts y halfvec.
 # También corrige un error de drizzle-kit: DEFAULT '' sale como .default(') y no compila.
 db-pull:
 	cd web && t=$$(mktemp -d) && pnpm exec drizzle-kit pull --dialect postgresql \
@@ -46,8 +46,9 @@ db-pull:
 	  -e 's/language: unknown(/language: regconfig(/' \
 	  -e 's/search: unknown(/search: tsvector(/' \
 	  -e 's/embedding: unknown("embedding")/embedding: halfvec("embedding", { dimensions: 1024 })/' \
+	  -e 's/encrypted: unknown(/encrypted: bytea(/' \
 	  -e '1s/{ pgTable,/{ halfvec, pgTable,/' \
-	  -e '2a import { regconfig, tsvector } from "./types"' \
+	  -e '2a import { bytea, regconfig, tsvector } from "./types"' \
 	  $$t/schema.ts > db/schema.ts && cp $$t/relations.ts db/relations.ts && rm -rf $$t
 	! grep -n 'unknown(' web/db/schema.ts
 

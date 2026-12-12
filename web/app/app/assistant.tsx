@@ -36,6 +36,13 @@ export function notice(e: unknown) {
   if (e.code === "offline") return "Sin conexión con el servidor.";
   return e.message;
 }
+/** Falta la clave de OpenRouter o no sirve: el aviso lleva a Perfil, donde se pone. */
+export const esDeClave = (e: unknown) => e instanceof ApiRequestError && (e.code === "ai_key_missing" || e.code === "ai_key_rejected");
+export const IrAClave = ({ onClick }: { onClick?: () => void }) => (
+  <Link href="/app/perfil#clave" onClick={onClick} className="font-medium underline">
+    Ir a mi clave
+  </Link>
+);
 
 export function Assistant() {
   const [open, setOpen] = useState(false);
@@ -50,7 +57,8 @@ export function Assistant() {
   const campo = useRef<HTMLTextAreaElement>(null);
   const [busy, setBusy] = useState(false);
   const [quota, setQuota] = useState<Pick<Quota, "weekly_used" | "weekly_limit"> | null>(null);
-  const [alert, setAlert] = useState("");
+  const [alert, setAlert] = useState<{ text: string; clave: boolean } | null>(null);
+  const avisar = (e: unknown) => setAlert({ text: notice(e), clave: esDeClave(e) });
   const [about, setAbout] = useState<AskAbout | null>(null);
 
   // La página abierta manda: si hay una, se pregunta sobre ella (y su materia); si no, sobre la materia elegida.
@@ -122,7 +130,7 @@ export function Assistant() {
     if (!q || !scope || busy) return;
     const id = v7();
     setBusy(true);
-    setAlert("");
+    setAlert(null);
     setQuestion("");
     const highlightId = about?.highlight.id;
     sent.current.add(id);
@@ -137,13 +145,13 @@ export function Assistant() {
           setQuota(ev.data.quota);
         } else if (ev.event === "error") {
           update(id, () => ({ stage: undefined }));
-          setAlert(notice(new ApiRequestError(500, ev.data.code, ev.data.message)));
+          avisar(new ApiRequestError(500, ev.data.code, ev.data.message));
         }
       });
     } catch (err) {
       setTurns((ts) => ts.filter((t) => t.id !== id));
       setQuestion((actual) => (actual.trim() ? actual : q)); // la pregunta no se pierde, ni pisa la que se escribió después
-      setAlert(notice(err));
+      avisar(err);
     } finally {
       setBusy(false);
     }
@@ -225,7 +233,9 @@ export function Assistant() {
 
           {alert && (
             <p role="alert" className="rounded-control bg-err-soft px-3 py-2 text-sm text-err">
-              {alert}
+              {alert.text}
+              {/* Cierra el panel, que taparía el formulario; la pregunta sigue escrita al volver a abrirlo. */}
+              {alert.clave && <> <IrAClave onClick={cerrar} /></>}
             </p>
           )}
           <form onSubmit={send} className="flex flex-col gap-2">

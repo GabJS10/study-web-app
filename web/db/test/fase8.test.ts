@@ -12,6 +12,7 @@ import * as models from "../../lib/models";
 import * as pages from "../../lib/pages";
 import * as subjects from "../../lib/subjects";
 import { chunks, documents, evalRuns } from "../schema";
+import { conClave } from "./sesion";
 
 process.env.REDIS_URL = "redis://127.0.0.1:6379/14"; // base aparte, como en assistant.test.ts
 process.env.OPENROUTER_API_KEY ??= "clave-de-prueba";
@@ -24,7 +25,7 @@ afterEach(() => {
 afterAll(() => db.$client.end());
 
 const usuario = async () =>
-  (await auth.api.signUpEmail({ body: { email: `${id()}@test.local`, password: "contraseña-de-prueba-123", name: "P" } })).user.id;
+  conClave((await auth.api.signUpEmail({ body: { email: `${id()}@test.local`, password: "contraseña-de-prueba-123", name: "P" } })).user.id);
 const settle = <T>(p: Promise<T>) => p.then((v) => ({ ok: true as const, v }), (e: unknown) => ({ ok: false as const, e }));
 const apiErr = (status: number, code?: string) => expect.objectContaining({ ok: false, e: expect.objectContaining({ status, ...(code && { code }) }) });
 

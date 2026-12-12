@@ -1,15 +1,22 @@
 """Procesamiento contra la base de pruebas (la crea `make test`), como study_app con RLS. Sin S3 ni OpenRouter."""
 
 import os
+import secrets
 import uuid
 
 import psycopg
 import pytest
 
-from worker.embed import Transitorio
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+from worker.clave import clave_de, descifrar, secreto
+from worker.embed import LOTE, ClaveRechazada, Transitorio
 from worker.proceso import MAX_INTENTOS, procesar_documento
 
 from .pdfs import con_texto, en_blanco
+
+os.environ.setdefault("AI_KEYS_SECRET", "0" * 64)
+CLAVE = "sk-or-v1-clave-de-prueba"
 
 DB = os.environ.get("TEST_DB", "study_test")
 OWNER = f"postgres://study_owner:{os.environ.get('POSTGRES_PASSWORD', '')}@127.0.0.1:5433/{DB}"
@@ -21,7 +28,7 @@ except psycopg.OperationalError:
     pytest.skip(f"sin base de pruebas {DB} (correr con `make test`)", allow_module_level=True)
 
 
-def falso(textos, avance):
+def falso(textos, clave):
     """Embedder determinista: sin red, con el uso que registraría OpenRouter."""
     return [[(len(t) % 7 + 1) / 10] * 1024 for t in textos], {"input_tokens": 3 * len(textos), "cost_usd": 0.000001, "latency_ms": 5, "model": "baai/bge-m3"}
 
@@ -38,13 +45,25 @@ def app():
         yield c
 
 
-def documento(owner, status="processing") -> dict:
-    """Usuario, materia y documento recién creados (como dueño de la base, sin RLS)."""
+def poner_clave(owner, user, clave=CLAVE):
+    """Como web/lib/ai-key.ts: nonce + cifrado + etiqueta, con el user_id autenticado."""
+    nonce = secrets.token_bytes(12)
+    datos = nonce + AESGCM(secreto()).encrypt(nonce, clave.encode(), user.encode())
+    owner.execute(
+        "insert into ai_keys (user_id, encrypted, last4) values (%s, %s, 'ueba') on conflict (user_id) do update set encrypted = excluded.encrypted",
+        (user, datos),
+    )
+
+
+def documento(owner, status="processing", clave=True) -> dict:
+    """Usuario (con su clave), materia y documento recién creados (como dueño de la base, sin RLS)."""
     user, subject, doc = f"u-{uuid.uuid4()}", uuid.uuid4(), uuid.uuid4()
     owner.execute(
         'insert into "user" (id, name, email, "emailVerified", "createdAt", "updatedAt") values (%s, %s, %s, false, now(), now())',
         (user, "Prueba", f"{user}@test.local"),
     )
+    if clave:
+        poner_clave(owner, user)
     owner.execute("insert into subjects (id, user_id, name, position) values (%s, %s, 'Costos', 'a0')", (subject, user))
     key = f"pdfs/{user}/{doc}.pdf"
     owner.execute(
@@ -106,43 +125,133 @@ def test_documento_que_no_esta_procesando_se_descarta(owner, app):
     assert procesar_documento(app, msg, lambda key: PDF, falso) == "skip"
 
 
-def test_fallo_transitorio_reintenta_y_al_ultimo_queda_en_error(owner, app):
+def vectores(owner, doc_id):
+    return owner.execute("select status, vectors, error_message, progress, attempts from documents where id = %s", (doc_id,)).fetchone()
+
+
+def faltan(owner, doc_id):
+    return owner.execute("select count(*) from chunks where document_id = %s and embedding is null", (doc_id,)).fetchone()[0]
+
+
+def con_fragmentos(owner, n, **k):
+    """Documento listo con n fragmentos sin vector (el primer paso ya hecho)."""
+    msg = documento(owner, status="ready", **k)
+    for i in range(n):
+        owner.execute(
+            "insert into chunks (document_id, user_id, page_number, chunk_index, content) values (%s, %s, 1, %s, %s)",
+            (msg["document_id"], msg["user_id"], i, f"fragmento {i}"),
+        )
+    return msg
+
+
+def test_descifra_una_clave_cifrada_en_node(monkeypatch):
+    """Generada con cifrar() de web/lib/ai-key.ts y AI_KEYS_SECRET = 0f × 32."""
+    monkeypatch.setenv("AI_KEYS_SECRET", "0f" * 32)
+    datos = bytes.fromhex("0fc60012da4328a399ed9e301310a5ed14d63b32bb5cdb4b685d04ee7881f5b3e7124337596422a39ba9d4898c92153b7fc25fbd")
+    assert descifrar("usuario-ñ", datos) == CLAVE
+    with pytest.raises(ClaveRechazada):
+        descifrar("otro", datos)
+
+
+def test_sin_el_secreto_el_worker_no_arranca(monkeypatch):
+    for malo in ("", "corto"):
+        monkeypatch.setenv("AI_KEYS_SECRET", malo)
+        with pytest.raises(SystemExit, match="AI_KEYS_SECRET"):
+            secreto()
+
+
+def test_rls_un_usuario_no_lee_la_clave_de_otro(owner, app):
+    a, b = documento(owner)["user_id"], documento(owner, clave=False)["user_id"]
+    with app.transaction():
+        app.execute("select set_config('app.user_id', %s, true)", (b,))
+        assert clave_de(app, a) is None
+
+
+def test_sin_clave_queda_listo_para_leer_y_al_ponerla_se_completan_los_mismos_fragmentos(owner, app, monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "la-del-servidor")
+    msg = documento(owner, clave=False)
+    assert procesar_documento(app, msg, lambda key: PDF, lambda *a: pytest.fail("sin clave no se llama a nadie")) == "no_key"
+    assert vectores(owner, msg["document_id"])[:2] == ("ready", "no_key")
+    assert estado(owner, msg["document_id"])[1] == 2 and faltan(owner, msg["document_id"]) == 2
+    ids = lambda: owner.execute("select id from chunks where document_id = %s order by chunk_index", (msg["document_id"],)).fetchall()  # noqa: E731
+    antes = ids()
+
+    poner_clave(owner, msg["user_id"])
+    owner.execute("update documents set vectors = 'pending' where id = %s", (msg["document_id"],))
+    claves = []
+
+    def embed(textos, clave):
+        claves.append(clave)
+        return falso(textos, clave)
+
+    assert procesar_documento(app, msg, lambda key: pytest.fail("no se vuelve a leer el PDF"), embed) == "ready"
+    assert claves == [CLAVE]
+    assert vectores(owner, msg["document_id"])[:4] == ("ready", "ready", None, 100)
+    assert ids() == antes and faltan(owner, msg["document_id"]) == 0
+
+
+def test_si_falla_un_lote_el_reintento_no_vuelve_a_pagar_los_anteriores(owner, app):
+    msg = con_fragmentos(owner, LOTE * 2 + 1)
+    pedidos, avance = [], []
+
+    def a_medias(textos, clave):
+        avance.append(vectores(owner, msg["document_id"])[3])
+        if len(pedidos) == 2:
+            raise Transitorio("OpenRouter respondió 503")
+        pedidos.append(len(textos))
+        return falso(textos, clave)
+
+    with pytest.raises(Transitorio):
+        procesar_documento(app, msg, None, a_medias)
+    assert pedidos == [LOTE, LOTE] and avance == [0, 49, 98]
+    assert vectores(owner, msg["document_id"])[:2] == ("ready", "pending") and faltan(owner, msg["document_id"]) == 1
+
+    assert procesar_documento(app, msg, None, lambda t, c: (pedidos.append(len(t)), falso(t, c))[1]) == "ready"
+    assert pedidos == [LOTE, LOTE, 1]
+    assert owner.execute("select count(*) from ai_calls where user_id = %s and status = 'ok'", (msg["user_id"],)).fetchone()[0] == 3
+
+
+def test_clave_rechazada_queda_listo_con_el_motivo_y_sin_reintentar(owner, app):
+    msg = con_fragmentos(owner, 1)
+
+    def rechazada(textos, clave):
+        raise ClaveRechazada("Tu clave de OpenRouter no tiene saldo")
+
+    assert procesar_documento(app, msg, None, rechazada) == "error"
+    assert vectores(owner, msg["document_id"])[:3] == ("ready", "error", "Tu clave de OpenRouter no tiene saldo")
+
+
+def test_una_clave_que_no_se_puede_descifrar_lo_dice(owner, app):
+    msg = con_fragmentos(owner, 1)
+    owner.execute("update ai_keys set encrypted = %s where user_id = %s", (b"x" * 40, msg["user_id"]))
+    assert procesar_documento(app, msg, None, falso) == "error"
+    assert "Vuelve a ponerla" in vectores(owner, msg["document_id"])[2]
+
+
+def test_si_borra_el_pdf_o_la_clave_a_mitad_deja_de_pagar(owner, app):
+    for cambio, final in (("update documents set deleted_at = now() where user_id = %s", "skip"), ("delete from ai_keys where user_id = %s", "no_key")):
+        msg = con_fragmentos(owner, LOTE + 1)
+        pedidos = []
+
+        def embed(textos, clave):
+            pedidos.append(len(textos))
+            owner.execute(cambio, (msg["user_id"],))
+            return falso(textos, clave)
+
+        assert procesar_documento(app, msg, None, embed) == final
+        assert pedidos == [LOTE]
+
+
+def test_fallo_transitorio_reintenta_y_al_ultimo_queda_listo_sin_asistente(owner, app):
     msg = documento(owner)
 
-    def caido(textos, avance):
+    def caido(textos, clave):
         raise Transitorio("OpenRouter respondió 503")
 
     for _ in range(MAX_INTENTOS - 1):
         with pytest.raises(Transitorio):
             procesar_documento(app, msg, lambda key: PDF, caido)
-        assert estado(owner, msg["document_id"])[0] == "processing"
+        assert vectores(owner, msg["document_id"])[:2] == ("ready", "pending")
     assert procesar_documento(app, msg, lambda key: PDF, caido) == "error"
-    status, _, error, intentos, *_ = estado(owner, msg["document_id"])
-    assert (status, intentos) == ("error", MAX_INTENTOS) and f"{MAX_INTENTOS} intentos" in error
-
-
-def test_guarda_el_avance_por_lote_y_un_intento_nuevo_empieza_en_cero(owner, app):
-    msg = documento(owner)
-    progreso = lambda: owner.execute("select progress from documents where id = %s", (msg["document_id"],)).fetchone()[0]  # noqa: E731
-    vistos = []
-
-    def a_medias(textos, avance):
-        vistos.append(progreso())
-        avance(1, 3)
-        vistos.append(progreso())
-        raise Transitorio("OpenRouter respondió 503")
-
-    for _ in range(2):
-        with pytest.raises(Transitorio):
-            procesar_documento(app, msg, lambda key: PDF, a_medias)
-    assert vistos == [0, 33, 0, 33]
-
-
-def test_si_no_se_puede_guardar_el_avance_el_documento_igual_queda_listo(owner, app):
-    msg = documento(owner)
-
-    def embed(textos, avance):
-        avance(2, 1)  # 200 %: la base lo rechaza
-        return falso(textos, avance)
-
-    assert procesar_documento(app, msg, lambda key: PDF, embed) == "ready"
+    status, vec, error, _, intentos = vectores(owner, msg["document_id"])
+    assert (status, vec, intentos) == ("ready", "error", MAX_INTENTOS) and "503" in error

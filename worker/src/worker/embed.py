@@ -1,11 +1,9 @@
-"""Vectores bge-m3 por OpenRouter, en lotes. Devuelve también el uso, para registrarlo en ai_calls."""
+"""Vectores bge-m3 por OpenRouter, un lote por llamada. Devuelve también el uso, para registrarlo en ai_calls."""
 
 import json
-import os
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
 
 URL = "https://openrouter.ai/api/v1/embeddings"
 MODEL = "baai/bge-m3"
@@ -21,36 +19,34 @@ class Transitorio(Exception):
     """Fallo que se arregla reintentando (red, 5xx, 429): el mensaje vuelve a la cola."""
 
 
-def openrouter(textos: list[str], avance: Callable[[int, int], None]) -> tuple[list[list[float]], dict]:
-    """(vectores en el mismo orden, uso sumado {input_tokens, cost_usd, latency_ms, model}).
-    `avance(hechos, total)` se llama al terminar cada lote."""
-    vectores: list[list[float]] = []
-    uso = {"input_tokens": 0, "cost_usd": 0.0, "latency_ms": 0, "model": MODEL}
-    try:
-        for i in range(0, len(textos), LOTE):
-            lote = textos[i : i + LOTE]
-            t0 = time.monotonic()
-            req = urllib.request.Request(
-                URL,
-                data=json.dumps({"model": MODEL, "input": lote, "provider": PROVEEDORES}).encode(),
-                headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}", "Content-Type": "application/json"},
-            )
-            data = _pedir(req)
-            if "error" in data:
-                raise Transitorio(f"OpenRouter: {data['error']}")
-            u = data.get("usage") or {}  # se suma antes de validar: un lote inválido igual se cobró
-            uso["input_tokens"] += int(u.get("prompt_tokens") or 0)
-            uso["cost_usd"] += float(u.get("cost") or 0)
-            uso["latency_ms"] += int((time.monotonic() - t0) * 1000)
-            filas = sorted(data["data"], key=lambda d: d["index"])
-            if len(filas) != len(lote) or any(len(f["embedding"]) != DIM for f in filas):
-                raise RuntimeError("OpenRouter devolvió vectores incompletos o de otra dimensión")
-            vectores += [f["embedding"] for f in filas]
-            avance(len(vectores), len(textos))
-    except Exception as e:
-        e.uso = uso  # lo ya cobrado de los lotes anteriores, para registrarlo aunque falle este
-        raise
-    return vectores, uso
+class ClaveRechazada(Exception):
+    """La clave del estudiante no sirve (inválida, sin saldo o en su límite): reintentar no lo arregla."""
+
+
+def openrouter(textos: list[str], clave: str) -> tuple[list[list[float]], dict]:
+    """Un lote: (vectores en el mismo orden, uso {input_tokens, cost_usd, latency_ms, model})."""
+    t0 = time.monotonic()
+    req = urllib.request.Request(
+        URL,
+        data=json.dumps({"model": MODEL, "input": textos, "provider": PROVEEDORES}).encode(),
+        headers={"Authorization": f"Bearer {clave}", "Content-Type": "application/json"},
+    )
+    data = _pedir(req)
+    if "error" in data:
+        raise Transitorio(f"OpenRouter: {data['error']}")
+    u = data.get("usage") or {}
+    uso = {
+        "input_tokens": int(u.get("prompt_tokens") or 0),
+        "cost_usd": float(u.get("cost") or 0),
+        "latency_ms": int((time.monotonic() - t0) * 1000),
+        "model": MODEL,
+    }
+    filas = sorted(data["data"], key=lambda d: d["index"])
+    if len(filas) != len(textos) or any(len(f["embedding"]) != DIM for f in filas):
+        e = RuntimeError("OpenRouter devolvió vectores incompletos o de otra dimensión")
+        e.uso = uso  # un lote inválido igual se cobró
+        raise e
+    return [f["embedding"] for f in filas], uso
 
 
 def _detalle(e: urllib.error.HTTPError) -> str:
@@ -72,7 +68,16 @@ def _pedir(req: urllib.request.Request, dormir=time.sleep) -> dict:
                 return json.load(r)
         except urllib.error.HTTPError as e:
             if e.code != 429 and e.code < 500:
-                raise RuntimeError(f"OpenRouter respondió {e.code}: {e.read()[:200]!r}") from e
+                detalle = _detalle(e)
+                # Como errorDeClave en web/lib/ai-key.ts: el 403 también es de la moderación; solo cuenta si habla del límite.
+                if e.code == 401:
+                    raise ClaveRechazada("OpenRouter no acepta tu clave. Cámbiala en tu Perfil de estudio.") from e
+                if e.code == 402 or (e.code == 403 and "limit" in detalle.lower()):
+                    raise ClaveRechazada(
+                        "Tu clave de OpenRouter no tiene saldo o llegó a su límite de gasto."
+                        " Agrégale saldo en OpenRouter o cámbiala en tu Perfil de estudio."
+                    ) from e
+                raise RuntimeError(f"OpenRouter respondió {e.code}{detalle}") from e
             error = Transitorio(f"OpenRouter respondió {e.code}{_detalle(e)}")
             espera = float(e.headers.get("Retry-After") or 2 ** (intento + 1))
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:

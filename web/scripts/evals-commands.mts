@@ -19,6 +19,7 @@ const { aiCalls, chunks, evalRuns, memories: memoriesT, user } = await import(".
 const { db, withUser } = await import("../lib/db");
 const pages = await import("../lib/pages");
 const memories = await import("../lib/memories");
+const { guardar } = await import("../lib/ai-key");
 const { prepareCommand, runCommand } = await import("../lib/commands");
 const { newNonce } = await import("../lib/assistant");
 const { llamarIA, MODELS } = await import("../lib/ai");
@@ -47,6 +48,8 @@ if (!locked) throw new Error("Ya hay otra corrida de evals en curso (make evals 
 const cases: Case[] = JSON.parse(await readFile(resolve(ROOT, "evals/commands.json"), "utf8"));
 const [u] = await db.select({ id: user.id }).from(user).where(eq(user.email, EMAIL));
 if (!u) throw new Error("Falta el usuario de evals: corre `make evals` primero (sube y procesa el libro).");
+if (!process.env.OPENROUTER_API_KEY) throw new Error("Falta OPENROUTER_API_KEY en .env.");
+await guardar(u.id, process.env.OPENROUTER_API_KEY); // la cuenta de evals usa la suya, como cualquier estudiante
 
 /** Texto legítimo de cada caso (lo que el juez toma como fuente) y el de la página (con la orden metida en el medio). */
 async function texts(c: Case) {

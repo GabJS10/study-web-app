@@ -54,6 +54,15 @@ describe("panel del asistente", () => {
     expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith("/assistant/ask"))).toBe(false);
   });
 
+  it("sin clave de OpenRouter: dice qué pasa, lleva a Perfil y conserva la pregunta", async () => {
+    askResponse = () => json({ error: { code: "ai_key_missing", message: "Para usar la IA, agrega tu clave." } }, 409);
+    await preguntar("¿Qué es el costo?");
+    const aviso = await screen.findByRole("alert");
+    expect(aviso.textContent).toContain("agrega tu clave");
+    expect(within(aviso).getByRole("link").getAttribute("href")).toBe("/app/perfil#clave");
+    expect((screen.getByLabelText("Pregunta a tus apuntes") as HTMLTextAreaElement).value).toBe("¿Qué es el costo?");
+  });
+
   describe("lo que llega de Buscar no pisa el trabajo pendiente", () => {
     const abrir = async () => {
       render(<Assistant />);

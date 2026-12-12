@@ -173,6 +173,15 @@ export async function consume(userId: string, tz: unknown, now = Date.now()): Pr
   return { weekly_limit: WEEKLY_LIMIT, weekly_used: r.used, resets_at: r.resetsAt };
 }
 
+/** Devuelve la pregunta gastada: la clave del estudiante no sirvió y no hubo respuesta. */
+export async function refund(userId: string, tz: string, now = Date.now()) {
+  const c = await redis();
+  const zone = (c && (await c.get(tzKey(userId)).catch(() => null))) ?? memTz.get(userId) ?? tz;
+  const key = `rl:${userId}:${weekWindow(now, zone).start}`;
+  if (c) await c.eval("if tonumber(redis.call('GET', KEYS[1]) or '0') > 0 then redis.call('DECR', KEYS[1]) end return 0", { keys: [key] }).catch(() => {});
+  else mem.set(key, Math.max(0, ((mem.get(key) as number | undefined) ?? 0) - 1));
+}
+
 /** Cupo de la semana sin gastar nada (GET /assistant/quota). */
 export async function quota(userId: string, tz: unknown, now = Date.now()): Promise<Quota> {
   const zone = await assertTimeZone(tz);

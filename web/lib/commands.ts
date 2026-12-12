@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { chunks, pages } from "../db/schema";
 import type { CommandEvent, CommandName, CommandRequest, CommandResult, CommandSource, Quota, QuizQuestion } from "./api-types";
+import { claveDe } from "./ai-key";
 import { llamarIA, MODELS, type ChatMessage, type ChatTask } from "./ai";
 import { answerModel } from "./models";
 import { newNonce, quoted } from "./assistant";
@@ -13,7 +14,7 @@ import { withUser } from "./db";
 import { aliveHighlight } from "./highlights";
 import { preferencesBlock } from "./memories";
 import { ApiErr, assertTimeZone, check, invalid, notFound } from "./http";
-import { consume, redis } from "./quota";
+import { consume, redis, refund } from "./quota";
 
 const COMMANDS: readonly CommandName[] = ["summarize", "explain", "mindmap", "flashcards", "quiz"];
 export const MAX_WORDS = 6000;
@@ -116,6 +117,7 @@ export async function prepareCommand(userId: string, body: unknown, opts: { quot
   if (source.text.length > MAX_CHARS + ctx * CONTEXT_CHARS || words(source.text).length > MAX_WORDS + ctx * CONTEXT_WORDS)
     throw new ApiErr(413, "too_large", `El texto pasa de ${MAX_WORDS} palabras o ${MAX_CHARS} caracteres: elige algunos bloques.`);
   // shortcut: dos POST simultáneos con el mismo id gastan y generan dos veces (sin reserva); basta mientras el cliente no repita en paralelo.
+  await claveDe(userId); // sin clave no se gasta cupo
   const quota = opts.quota === false ? null : await consume(userId, req.tz);
   return { userId, req, source, quota, cached: null };
 }
@@ -231,6 +233,15 @@ const stripFences = (t: string) => t.trim().replace(/^```(?:mermaid)?\s*\n?/, ""
 
 /** Genera el borrador (en vivo por `send` para resumir y explicar), lo guarda 24 h por id y manda `done`. */
 export async function runCommand(p: PreparedCommand, send: Send = () => {}, signal?: AbortSignal): Promise<CommandResult> {
+  try {
+    return await generate(p, send, signal);
+  } catch (e) {
+    if (p.quota && e instanceof ApiErr && e.code.startsWith("ai_key_")) await refund(p.userId, p.req.tz);
+    throw e;
+  }
+}
+
+async function generate(p: PreparedCommand, send: Send, signal?: AbortSignal): Promise<CommandResult> {
   const { userId, req } = p;
   const done = (result: CommandResult) => {
     send({ event: "done", data: { result, quota: p.quota && { weekly_used: p.quota.weekly_used, weekly_limit: p.quota.weekly_limit } } });

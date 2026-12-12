@@ -20,6 +20,7 @@ const { db, withUser } = await import("../lib/db");
 const { auth } = await import("../lib/auth");
 const subjects = await import("../lib/subjects");
 const documents = await import("../lib/documents");
+const { guardar } = await import("../lib/ai-key");
 const { ask } = await import("../lib/assistant");
 const memories = await import("../lib/memories");
 const { llamarIA, MODELS } = await import("../lib/ai");
@@ -51,7 +52,12 @@ const direct = (url: string) => (url.startsWith("/_s3") ? process.env.AWS_ENDPOI
 
 async function ensureDocument(u: string, d: (typeof DOCS)[number]) {
   const existing = await documents.get(u, d.id).catch(() => null);
-  if (existing?.status === "ready" || existing?.status === "processing") return;
+  if (existing?.status === "ready") {
+    // Desde que los vectores se pagan con la clave de la cuenta pueden faltar aunque el PDF esté listo.
+    if (existing.vectors === "no_key" || existing.vectors === "error") await documents.retry(u, d.id);
+    return;
+  }
+  if (existing?.status === "processing") return;
   if (existing?.status === "error") return void (await documents.retry(u, d.id));
   if (!d.path) throw new Error("Falta EVAL_BOOK_PDF en .env (ruta del libro, que no está en el repo).");
   const pdf = await readFile(d.path);
@@ -77,9 +83,9 @@ async function waitReady(u: string) {
   try {
     for (;;) {
       const docs = await Promise.all(DOCS.map((d) => documents.get(u, d.id)));
-      const bad = docs.find((d) => d.status === "error");
+      const bad = docs.find((d) => d.status === "error" || d.vectors === "error" || d.vectors === "no_key");
       if (bad) throw new Error(`${bad.title} quedó en error: ${bad.error_message}`);
-      if (docs.every((d) => d.status === "ready")) return;
+      if (docs.every((d) => d.status === "ready" && d.vectors === "ready")) return;
       worker ??= spawn("uv", ["run", "-q", "worker"], { cwd: resolve(ROOT, "worker"), stdio: ["ignore", "ignore", "inherit"] });
       if (Date.now() - t0 > WAIT_MS) throw new Error("Los documentos no quedaron listos en 10 min.");
       await new Promise((r) => setTimeout(r, 2000));
@@ -132,6 +138,8 @@ if (!locked) throw new Error("Ya hay otra corrida de evals en curso (make evals 
 
 const qs: Question[] = JSON.parse(await readFile(resolve(ROOT, "evals/questions.json"), "utf8"));
 const u = await evalUser();
+if (!process.env.OPENROUTER_API_KEY) throw new Error("Falta OPENROUTER_API_KEY en .env.");
+await guardar(u, process.env.OPENROUTER_API_KEY); // la cuenta de evals usa la suya, como cualquier estudiante
 await subjects.create(u, { id: SUBJECT, name: "Evals", position: "a0" }).catch(() => undefined); // ya existe
 for (const d of DOCS) await ensureDocument(u, d);
 console.log("Esperando a que los documentos estén listos…");

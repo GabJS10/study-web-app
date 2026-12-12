@@ -1,7 +1,9 @@
 // Gateway de IA (06): el único punto por donde la app habla con los modelos. Todo pasa por llamarIA()
-// y cada llamada queda en ai_calls (tokens, costo, latencia, primera palabra, estado).
+// y cada llamada queda en ai_calls (tokens, costo, latencia, primera palabra, estado). Cada estudiante paga con su clave;
+// la del .env es solo para las llamadas sin usuario (el juez de las evals).
 import { sql } from "drizzle-orm";
 import { aiCalls } from "../db/schema";
+import { claveDe, errorDeClave } from "./ai-key";
 import { db, withUser } from "./db";
 import { ApiErr } from "./http";
 
@@ -58,8 +60,8 @@ async function logCall(c: Call): Promise<string> {
       });
 }
 
-function headers() {
-  const key = process.env.OPENROUTER_API_KEY;
+async function headers(userId: string | null) {
+  const key = userId ? await claveDe(userId) : process.env.OPENROUTER_API_KEY; // nunca de una a otra
   if (!key) throw new ApiErr(503, "ai_unavailable", "Falta la clave de OpenRouter.");
   return { Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
 }
@@ -88,12 +90,13 @@ export function llamarIA(args: ChatArgs | EmbedArgs): Promise<ChatResult | Embed
 }
 
 async function embed({ task, userId, input }: EmbedArgs): Promise<EmbedResult> {
+  const h = await headers(userId);
   const t0 = performance.now();
   let res: Response;
   try {
     // Mismo proveedor que el worker (worker/src/worker/embed.py): solo DeepInfra.
     const provider = { only: ["deepinfra"] };
-    res = await fetch(`${BASE}/embeddings`, { method: "POST", headers: headers(), body: JSON.stringify({ model: MODELS.embed, input, provider }) });
+    res = await fetch(`${BASE}/embeddings`, { method: "POST", headers: h, body: JSON.stringify({ model: MODELS.embed, input, provider }) });
   } catch (e) {
     await logCall({ userId, task, model: MODELS.embed, latencyMs: performance.now() - t0, status: "error", error: String(e) });
     throw unavailable();
@@ -109,7 +112,7 @@ async function embed({ task, userId, input }: EmbedArgs): Promise<EmbedResult> {
   if (!res.ok || !body?.data || badDim) {
     const error = badDim ? `vector de dimensión distinta de ${EMBED_DIM}` : (body?.error?.message ?? `HTTP ${res.status}`);
     await logCall({ userId, task, model: MODELS.embed, latencyMs, status: "error", error, inputTokens: body?.usage?.prompt_tokens, costUsd: body?.usage?.cost });
-    throw unavailable();
+    throw (userId && errorDeClave(res.status, body?.error?.message)) || unavailable();
   }
   const aiCallId = await logCall({
     userId,
@@ -136,6 +139,7 @@ async function chat({ task, userId, messages, models, onToken, signal, jsonSchem
   // Sin respaldo (AI_MODEL_ANSWER_FALLBACK vacío, como en las evals con --model) la lista queda de uno.
   // Sin repetidos: si el elegido es el mismo que el respaldo, no se registra como «fallback».
   const list = [...new Set((models ?? (task === "eval_judge" ? [MODELS.judge] : [MODELS.answer, MODELS.answerFallback])).filter(Boolean))];
+  const h = await headers(userId);
   const t0 = performance.now();
   let first: number | null = null;
   let text = "";
@@ -147,7 +151,7 @@ async function chat({ task, userId, messages, models, onToken, signal, jsonSchem
   // Tope de tiempo: un proveedor colgado no deja la petición abierta para siempre.
   AbortSignal.timeout(CHAT_TIMEOUT_MS).addEventListener("abort", () => abort.abort(), { once: true });
   // Con lo que se sepa del uso: si el stream se cortó a mitad, los tokens que llegaron ya se cobraron.
-  const fail = async (error: string) => {
+  const fail = async (error: string, code = 0) => {
     abort.abort();
     await logCall({
       userId,
@@ -161,14 +165,14 @@ async function chat({ task, userId, messages, models, onToken, signal, jsonSchem
       status: "error",
       error,
     });
-    throw unavailable();
+    throw (userId && errorDeClave(code, error)) || unavailable();
   };
 
   let res: Response;
   try {
     res = await fetch(`${BASE}/chat/completions`, {
       method: "POST",
-      headers: headers(),
+      headers: h,
       // models: OpenRouter prueba la lista en orden si el primero falla. usage.include: tokens y costo en el último evento.
       body: JSON.stringify({
         model: list[0],
@@ -184,7 +188,7 @@ async function chat({ task, userId, messages, models, onToken, signal, jsonSchem
   } catch (e) {
     return fail(String(e));
   }
-  if (!res.ok || !res.body) return fail(`HTTP ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`);
+  if (!res.ok || !res.body) return fail(`HTTP ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`, res.status);
 
   // Streaming SSE de OpenRouter: líneas "data: {...}" y al final "data: [DONE]". Las líneas ": ..." son comentarios.
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -207,11 +211,11 @@ async function chat({ task, userId, messages, models, onToken, signal, jsonSchem
         }
         const chunk = JSON.parse(data) as {
           model?: string;
-          error?: { message?: string };
+          error?: { message?: string; code?: number };
           choices?: { delta?: { content?: string } }[];
           usage?: typeof usage;
         };
-        if (chunk.error) throw new Error(chunk.error.message ?? "error del proveedor");
+        if (chunk.error) return fail(chunk.error.message ?? "error del proveedor", chunk.error.code);
         if (chunk.model) model = chunk.model;
         if (chunk.usage) usage = chunk.usage;
         const piece = chunk.choices?.[0]?.delta?.content;

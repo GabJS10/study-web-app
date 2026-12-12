@@ -4,13 +4,14 @@ import { randomBytes } from "node:crypto";
 import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { assistantMessages } from "../db/schema";
 import type { AskEvent, AskRequest, AskScope, AssistantMessage, Citation, Quota } from "./api-types";
+import { claveDe } from "./ai-key";
 import { llamarIA, MODELS, type ChatMessage } from "./ai";
 import { answerModel } from "./models";
 import { withUser } from "./db";
 import { ApiErr, assertTimeZone, check, invalid } from "./http";
 import { aliveHighlight } from "./highlights";
 import { preferencesBlock } from "./memories";
-import { consume, quota as peekQuota } from "./quota";
+import { consume, quota as peekQuota, refund } from "./quota";
 import { scopeFilter, search, type Fragment } from "./rag";
 import { iso } from "./subjects";
 
@@ -131,6 +132,7 @@ export async function prepareAsk(userId: string, body: unknown, opts: { quota?: 
   // Reintento del mismo POST ya respondido: se devuelve lo guardado.
   if ("replay" in prev) return { userId, req, quota: null, replay: toMessage(prev.replay), reservedAt: null };
   try {
+    await claveDe(userId); // sin clave no se gasta cupo
     const quota = opts.quota === false ? null : await consume(userId, req.tz);
     return { userId, req, quota, replay: null, reservedAt: prev.reservedAt, highlight };
   } catch (e) {
@@ -220,6 +222,7 @@ export async function runAsk(p: Prepared, send: Send = () => {}, signal?: AbortS
     if (!saved.length) throw new ApiErr(409, "invalid_state", "Esa pregunta la está respondiendo otro intento.");
   } catch (e) {
     await release(userId, req.id, p.reservedAt!);
+    if (p.quota && e instanceof ApiErr && e.code.startsWith("ai_key_")) await refund(userId, req.tz);
     throw e;
   }
   return done({ message_id: req.id, answer: answer!, found: found!, citations, ai_call_ids: ids });

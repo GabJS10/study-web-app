@@ -8,7 +8,7 @@ import { v7 } from "uuid";
 import { api, ApiRequestError, commandStream, notifyFlashcardsChanged } from "@/lib/api-client";
 import type { CommandName, CommandResult, CommandSource, Id, QuizQuestion } from "@/lib/api-types";
 import { renderMermaid } from "@/lib/mermaid";
-import { notice } from "./assistant";
+import { esDeClave, IrAClave, notice } from "./assistant";
 
 const STAGE = { reading: "Leyendo tu página…", generating: "Generando…" } as const;
 const TITLE: Record<CommandName, string> = { summarize: "Resumen", explain: "Explicación", mindmap: "Mapa conceptual", flashcards: "Tarjetas", quiz: "Quiz" };
@@ -22,6 +22,7 @@ type Question = QuizQuestion & { id: Id };
 
 function failure(e: unknown) {
   if (e instanceof ApiRequestError && e.code === "rate_limited") return notice(e);
+  if (esDeClave(e)) return (e as Error).message;
   if (e instanceof ApiRequestError && e.code === "too_large") return "La página es muy larga para la IA (más de 6.000 palabras). Divídela en páginas más cortas.";
   return "No se pudo generar.";
 }
@@ -41,6 +42,7 @@ export function AiPreview(p: {
   const [text, setText] = useState("");
   const [result, setResult] = useState<CommandResult | null>(null);
   const [error, setError] = useState("");
+  const [clave, setClave] = useState(false); // el error se arregla en Perfil
   const [cards, setCards] = useState<Card[]>([]);
   const [quiz, setQuiz] = useState<{ id: Id; title: string; questions: Question[] } | null>(null);
   const [svg, setSvg] = useState("");
@@ -61,7 +63,7 @@ export function AiPreview(p: {
     const c = (ctl.current = new AbortController());
     running.current = true;
     const live = () => ctl.current === c && !c.signal.aborted; // cancelado: ni error ni eventos
-    const fail = (e: unknown) => live() && setError(failure(e));
+    const fail = (e: unknown) => live() && (setError(failure(e)), setClave(esDeClave(e)));
     let ended = false;
     (async () => {
       try {
@@ -136,6 +138,7 @@ export function AiPreview(p: {
     setQuiz(null);
     setResult(null);
     setError("");
+    setClave(false);
     setSvg("");
     setSaved("");
     setRun(v7());
@@ -255,6 +258,7 @@ export function AiPreview(p: {
       {error && (
         <p role="alert" className="rounded-control bg-err-soft px-3 py-2 text-sm text-err">
           {error}
+          {clave && <> <IrAClave /></>}
         </p>
       )}
       {saved && (p.command === "flashcards" || p.command === "quiz") && (

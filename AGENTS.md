@@ -19,7 +19,7 @@ App de estudio tipo Notion con IA: materias y páginas con bloques, PDFs con sub
 | Editor | BlockNote; el contenido de la página es una columna `jsonb` |
 | Archivos y colas | S3 y SQS. En local: AWS Emulator (HTTPS en `127.0.0.1:9297`), con `forcePathStyle: true`, solo presigned **PUT** y el worker leyendo SQS directamente (no Lambda) |
 | Caché y límites | Redis |
-| IA | **Solo OpenRouter**, también en desarrollo (sin Ollama). Vectores: bge-m3 (1.024 dim.). Toda llamada pasa por un único módulo gateway (`llamarIA()`) que registra en `ai_calls` |
+| IA | **Solo OpenRouter**, también en desarrollo (sin Ollama). Vectores: bge-m3 (1.024 dim.). Toda llamada pasa por un único módulo gateway (`llamarIA()`) que registra en `ai_calls`. **Cada usuario paga con su propia clave** (Perfil, `ai_keys`, cifrada con `AI_KEYS_SECRET`); la del `.env` es solo para las evals y nunca se usa en lugar de la del usuario |
 
 ## Entorno local
 
@@ -32,7 +32,7 @@ App de estudio tipo Notion con IA: materias y páginas con bloques, PDFs con sub
 - IDs: UUIDv7 generados por el cliente en cada `POST`; repetir un `POST` con el mismo ID no duplica.
 - Un recurso ajeno responde `404`, nunca `403`. Los errores usan el formato `{ error: { code, message, details } }` de 00.2.
 - El asistente del MVP es **solo lectura**. El texto de los PDFs se pasa al modelo como contenido citado, nunca como instrucciones.
-- El esquema lo controla `/web`; el worker solo lee y escribe `documents` y `chunks`, y **solo inserta** en `ai_calls` (el costo de los vectores, tarea `embed_document`).
+- El esquema lo controla `/web`; el worker solo lee y escribe `documents` y `chunks`, lee `ai_keys`, y **solo inserta** en `ai_calls` (el costo de los vectores, tarea `embed_document`).
 - Los PDF con derechos de autor (p. ej. el libro de las evals) nunca van al repo: `/*.pdf` está en `.gitignore` y su ruta va en `EVAL_BOOK_PDF` (`.env`).
 - Secretos solo en `.env` (no se versiona). Nunca desactivar la verificación TLS: para el certificado del emulador se usan `NODE_EXTRA_CA_CERTS` y `AWS_CA_BUNDLE`.
 - Commits sin atribución a Claude ni a ningún agente (sin `Co-Authored-By`, sin "Generated with").

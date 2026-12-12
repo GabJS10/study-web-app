@@ -27,6 +27,7 @@ const toDocument = (r: Row): Document => ({
   page_count: r.pageCount,
   status: r.status,
   progress: r.progress,
+  vectors: r.vectors,
   error_message: r.errorMessage,
   created_at: iso(r.createdAt),
   processed_at: r.processedAt ? iso(r.processedAt) : null,
@@ -135,10 +136,32 @@ export function fileUrl(userId: string, id: string) {
   });
 }
 
-/** Reintento manual: solo desde «error»; vuelve a «procesando» y a la cola. */
+const sinVectores = and(eq(documents.status, "ready"), inArray(documents.vectors, ["no_key", "error"]), alive);
+
+/** Vuelve a pedir los vectores que falten; el PDF sigue listo mientras tanto. */
+async function pedirVectores(tx: Tx, doc: Row) {
+  await tx.update(documents).set({ vectors: "pending", errorMessage: null, attempts: 0 }).where(eq(documents.id, doc.id));
+  await enviar(PDF_QUEUE, message(doc));
+}
+
+/** Al guardar una clave: cada PDF listo sin vectores vuelve a la cola. Si la cola falla con uno, queda como estaba. */
+export async function reanudarVectores(userId: string) {
+  const ids = await withUser(userId, (tx) => tx.select({ id: documents.id }).from(documents).where(sinVectores));
+  for (const { id } of ids)
+    await withUser(userId, async (tx) => {
+      const [doc] = await tx.select().from(documents).where(and(eq(documents.id, id), sinVectores)).for("update");
+      if (doc) await pedirVectores(tx, doc);
+    }).catch((e) => console.error(`[documentos] ${id}: no se pudo volver a la cola`, e));
+}
+
+/** Reintento manual: desde «error» vuelve a «procesando»; un PDF listo sin vectores solo los vuelve a pedir. */
 export function retry(userId: string, id: string) {
   return withUser(userId, async (tx) => {
     const doc = await aliveDoc(tx, id, true);
+    if (doc.status === "ready" && (doc.vectors === "error" || doc.vectors === "no_key")) {
+      await pedirVectores(tx, doc);
+      return { status: "ready" as const };
+    }
     if (doc.status !== "error") throw new ApiErr(409, "invalid_state", "Solo se reintenta un documento con error.");
     await tx.update(documents).set({ status: "processing", errorMessage: null, attempts: 0, progress: 0 }).where(eq(documents.id, id));
     await enviar(PDF_QUEUE, message(doc));

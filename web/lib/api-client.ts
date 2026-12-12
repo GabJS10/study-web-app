@@ -1,6 +1,7 @@
 // Cliente de la API /api/v1 para la interfaz (navegador). Contrato: lib/api-types.ts.
 import { v7 } from "uuid";
 import type {
+  AiKey,
   AiSettings,
   ModelComparison,
   UpdateAiSettings,
@@ -139,7 +140,7 @@ export const api = {
 
   listDocuments: (subjectId: Id) => call<List<Document>>(`/subjects/${subjectId}/documents`),
   getDocument: (id: Id) => call<Document>(`/documents/${id}`),
-  retryDocument: (id: Id) => call<{ status: "processing" }>(`/documents/${id}/retry`, "POST"),
+  retryDocument: (id: Id) => call<{ status: "processing" | "ready" }>(`/documents/${id}/retry`, "POST"),
   completeDocument: (id: Id) => call<{ status: "processing" }>(`/documents/${id}/complete`, "POST"),
   deleteDocument: (id: Id) => call<void>(`/documents/${id}`, "DELETE"),
 
@@ -185,6 +186,9 @@ export const api = {
   mastery: (subject_id?: Id) => call<List<TopicMastery>>(`/mastery${subject_id ? `?${new URLSearchParams({ subject_id })}` : ""}`),
   today: (tz: string) => call<Today>(`/today?${new URLSearchParams({ tz })}`),
   evalModels: () => call<List<ModelComparison>>("/evals/models"),
+  aiKey: () => call<AiKey>("/ai/key"),
+  putAiKey: (key: string) => call<AiKey>("/ai/key", "PUT", { key }),
+  deleteAiKey: () => call<AiKey>("/ai/key", "DELETE"),
   aiSettings: () => call<AiSettings>("/ai/settings"),
   updateAiSettings: (b: UpdateAiSettings) => call<AiSettings>("/ai/settings", "PUT", b),
   search: (q: string, opts: { subject_id?: Id; types?: EntityType[]; limit?: number } = {}) =>
