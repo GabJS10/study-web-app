@@ -74,6 +74,7 @@ export function Sidebar() {
     try {
       const { items } = await api.listSubjects();
       if (n !== loadSeq.current) return;
+      publicarColores(items);
       // Si las páginas fallan, las materias que ya se ven quedan al día. Las nuevas esperan a sus páginas: crear una
       // página o mandar la materia a la papelera las necesita.
       setSubjects((antes) => antes.map((s) => items.find((x) => x.id === s.id) ?? s));
@@ -86,8 +87,6 @@ export function Sidebar() {
       if (n === loadSeq.current) setError((e as Error).message);
     }
   }, []);
-
-  useEffect(() => publicarColores(subjects), [subjects]);
 
   useEffect(() => {
     // Carga inicial y recarga cuando otra parte de la app avisa de un cambio en las páginas.

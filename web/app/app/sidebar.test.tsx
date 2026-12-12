@@ -173,10 +173,13 @@ describe("color de la materia", () => {
 
   it("una materia no se ve hasta tener sus páginas", async () => {
     let llegan!: (x: { items: [] }) => void;
+    h.api.listSubjects.mockResolvedValue(materia("#123456"));
     h.api.listPages.mockReturnValue(new Promise((r) => (llegan = r)));
     render(<Sidebar />);
     await waitFor(() => expect(h.api.listPages).toHaveBeenCalled());
     expect(screen.queryByLabelText("Color de Cálculo")).toBeNull();
+    // Su color sí: Hoy y Agenda lo usan aunque las páginas fallen.
+    expect(document.documentElement.style.getPropertyValue("--materia-m1")).toBe("#123456");
     await act(async () => llegan({ items: [] }));
     expect(await selector()).toBeTruthy();
   });

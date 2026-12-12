@@ -321,7 +321,7 @@ function Chip({ x, materia, lista, onOpen }: { x: Task | Reading; materia?: stri
     >
       {x.subject_id && <CuadroMateria id={x.subject_id} />}
       <span className="truncate">{x.title}</span>
-      {materia && <span className={lista ? "ml-auto max-w-[40%] shrink-0 truncate" : "sr-only"}> · {materia}</span>}
+      {materia && <span className={lista ? "ml-auto max-w-[40%] shrink-0 truncate" : "sr-only"}><span className="sr-only"> · </span>{materia}</span>}
     </button>
   );
 }
