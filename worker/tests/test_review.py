@@ -44,7 +44,7 @@ def test_r8_7_lote_ya_pagado_queda_en_ai_calls_si_falla_uno_posterior(owner, app
     error = Transitorio("OpenRouter respondió 503")
     error.uso = {"input_tokens": 32, "cost_usd": 0.0002, "latency_ms": 10, "model": "baai/bge-m3"}
 
-    def a_medias(textos):
+    def a_medias(textos, avance):
         raise error
 
     with pytest.raises(Transitorio):
@@ -67,9 +67,11 @@ def test_r8_7_embed_adjunta_el_uso_de_los_lotes_pagados(monkeypatch):
         return r
 
     monkeypatch.setattr(embed, "_pedir", pedir)
+    avances = []
     with pytest.raises(Transitorio) as e:
-        embed.openrouter(["t"] * (embed.LOTE + 1))
+        embed.openrouter(["t"] * (embed.LOTE + 1), lambda *a: avances.append(a))
     assert e.value.uso["cost_usd"] == 0.001 and e.value.uso["input_tokens"] == 5
+    assert avances == [(embed.LOTE, embed.LOTE + 1)]  # solo los lotes que llegaron
 
 
 def test_r7_16_dos_workers_a_la_vez_no_chocan_y_ambos_registran_costo(owner):  # noqa: F811
@@ -78,9 +80,9 @@ def test_r7_16_dos_workers_a_la_vez_no_chocan_y_ambos_registran_costo(owner):  #
     barrera = threading.Barrier(2)
     resultados = []
 
-    def emb(textos):
+    def emb(textos, avance):
         barrera.wait(timeout=10)
-        return falso(textos)
+        return falso(textos, avance)
 
     def correr():
         with psycopg.connect(APP, autocommit=True) as c:
@@ -100,7 +102,7 @@ def test_coderabbit_un_lote_invalido_igual_registra_su_costo(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "x")
     monkeypatch.setattr(embed, "_pedir", lambda _r: {"data": [{"index": 0, "embedding": [0.1] * 3}], "usage": {"prompt_tokens": 7, "cost": 0.5}})
     with pytest.raises(RuntimeError) as e:
-        embed.openrouter(["hola"])
+        embed.openrouter(["hola"], lambda *a: None)
     assert e.value.uso["cost_usd"] == 0.5 and e.value.uso["input_tokens"] == 7
 
 

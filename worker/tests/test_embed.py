@@ -97,5 +97,5 @@ def test_pide_solo_deepinfra(monkeypatch):
 
     monkeypatch.setattr(embed, "_pedir", pedir)
     monkeypatch.setenv("OPENROUTER_API_KEY", "k")
-    embed.openrouter(["hola"])
+    embed.openrouter(["hola"], lambda *a: None)
     assert enviados[0]["provider"] == {"only": ["deepinfra"]}

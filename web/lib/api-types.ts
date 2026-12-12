@@ -184,6 +184,7 @@ export type Document = {
   bytes: number;
   page_count: number | null;
   status: DocumentStatus;
+  progress: number; // % de la preparación mientras está en processing; 0 = leyendo el PDF
   error_message: string | null;
   created_at: string;
   processed_at: string | null;

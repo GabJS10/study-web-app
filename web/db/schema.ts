@@ -1,4 +1,4 @@
-import { halfvec, pgTable, unique, uniqueIndex, text, boolean, timestamp, index, foreignKey, uuid, integer, pgPolicy, check, jsonb, char, bigint, smallint, date, time, numeric, doublePrecision, primaryKey, pgEnum } from "drizzle-orm/pg-core"
+import { halfvec, pgTable, unique, text, boolean, timestamp, index, foreignKey, uniqueIndex, uuid, integer, pgPolicy, check, jsonb, smallint, date, time, numeric, doublePrecision, char, bigint, primaryKey, pgEnum } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 import { regconfig, tsvector } from "./types"
 
@@ -61,8 +61,8 @@ export const account = pgTable("account", {
 	createdAt: timestamp({ withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 	updatedAt: timestamp({ withTimezone: true, mode: 'string' }).notNull(),
 }, (table) => [
-	index("account_userId_idx").using("btree", table.userId.asc().nullsLast().op("text_ops")),
 	uniqueIndex("account_provider_cuenta_unica").using("btree", table.providerId.asc().nullsLast().op("text_ops"), table.accountId.asc().nullsLast().op("text_ops")),
+	index("account_userId_idx").using("btree", table.userId.asc().nullsLast().op("text_ops")),
 	foreignKey({
 			columns: [table.userId],
 			foreignColumns: [user.id],
@@ -183,45 +183,6 @@ export const images = pgTable("images", {
 	pgPolicy("images_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
 	check("images_mime_type_check", sql`mime_type = ANY (ARRAY['image/png'::text, 'image/jpeg'::text, 'image/webp'::text, 'image/gif'::text])`),
 	check("images_bytes_check", sql`(bytes >= 1) AND (bytes <= 10485760)`),
-]);
-
-export const documents = pgTable("documents", {
-	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
-	userId: text("user_id").notNull(),
-	subjectId: uuid("subject_id").notNull(),
-	title: text().notNull(),
-	fileName: text("file_name").notNull(),
-	s3Key: text("s3_key").notNull(),
-	sha256: char({ length: 64 }),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	bytes: bigint({ mode: "number" }).notNull(),
-	pageCount: integer("page_count"),
-	language: regconfig("language"),
-	status: documentStatus().default('uploading').notNull(),
-	errorMessage: text("error_message"),
-	attempts: smallint().default(0).notNull(),
-	processedAt: timestamp("processed_at", { withTimezone: true, mode: 'string' }),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
-}, (table) => [
-	index("documents_status_idx").using("btree", table.status.asc().nullsLast().op("enum_ops")).where(sql`(status = ANY (ARRAY['uploading'::document_status, 'processing'::document_status]))`),
-	index("documents_subject_idx").using("btree", table.subjectId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")).where(sql`(deleted_at IS NULL)`),
-	foreignKey({
-			columns: [table.userId],
-			foreignColumns: [user.id],
-			name: "documents_user_id_fkey"
-		}).onDelete("cascade"),
-	foreignKey({
-			columns: [table.userId, table.subjectId],
-			foreignColumns: [subjects.id, subjects.userId],
-			name: "documents_subject_id_user_id_fkey"
-		}).onDelete("cascade"),
-	unique("documents_id_user_id_key").on(table.id, table.userId),
-	unique("documents_s3_key_key").on(table.s3Key),
-	pgPolicy("documents_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
-	check("documents_title_check", sql`(length(title) >= 1) AND (length(title) <= 300)`),
-	check("documents_bytes_check", sql`(bytes >= 1) AND (bytes <= 104857600)`),
 ]);
 
 export const chunks = pgTable("chunks", {
@@ -733,6 +694,47 @@ export const evalRuns = pgTable("eval_runs", {
 	passed: boolean(),
 }, (table) => [
 	index("eval_runs_model_idx").using("btree", table.model.asc().nullsLast().op("text_ops"), table.startedAt.desc().nullsFirst().op("text_ops")).where(sql`(finished_at IS NOT NULL)`),
+]);
+
+export const documents = pgTable("documents", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	userId: text("user_id").notNull(),
+	subjectId: uuid("subject_id").notNull(),
+	title: text().notNull(),
+	fileName: text("file_name").notNull(),
+	s3Key: text("s3_key").notNull(),
+	sha256: char({ length: 64 }),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	bytes: bigint({ mode: "number" }).notNull(),
+	pageCount: integer("page_count"),
+	language: regconfig("language"),
+	status: documentStatus().default('uploading').notNull(),
+	errorMessage: text("error_message"),
+	attempts: smallint().default(0).notNull(),
+	processedAt: timestamp("processed_at", { withTimezone: true, mode: 'string' }),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
+	progress: smallint().default(0).notNull(),
+}, (table) => [
+	index("documents_status_idx").using("btree", table.status.asc().nullsLast().op("enum_ops")).where(sql`(status = ANY (ARRAY['uploading'::document_status, 'processing'::document_status]))`),
+	index("documents_subject_idx").using("btree", table.subjectId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")).where(sql`(deleted_at IS NULL)`),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "documents_user_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.userId, table.subjectId],
+			foreignColumns: [subjects.id, subjects.userId],
+			name: "documents_subject_id_user_id_fkey"
+		}).onDelete("cascade"),
+	unique("documents_id_user_id_key").on(table.id, table.userId),
+	unique("documents_s3_key_key").on(table.s3Key),
+	pgPolicy("documents_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("documents_title_check", sql`(length(title) >= 1) AND (length(title) <= 300)`),
+	check("documents_bytes_check", sql`(bytes >= 1) AND (bytes <= 104857600)`),
+	check("documents_progress_check", sql`(progress >= 0) AND (progress <= 100)`),
 ]);
 
 export const evalResults = pgTable("eval_results", {

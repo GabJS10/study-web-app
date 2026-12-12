@@ -21,7 +21,7 @@ except psycopg.OperationalError:
     pytest.skip(f"sin base de pruebas {DB} (correr con `make test`)", allow_module_level=True)
 
 
-def falso(textos):
+def falso(textos, avance):
     """Embedder determinista: sin red, con el uso que registraría OpenRouter."""
     return [[(len(t) % 7 + 1) / 10] * 1024 for t in textos], {"input_tokens": 3 * len(textos), "cost_usd": 0.000001, "latency_ms": 5, "model": "baai/bge-m3"}
 
@@ -109,7 +109,7 @@ def test_documento_que_no_esta_procesando_se_descarta(owner, app):
 def test_fallo_transitorio_reintenta_y_al_ultimo_queda_en_error(owner, app):
     msg = documento(owner)
 
-    def caido(textos):
+    def caido(textos, avance):
         raise Transitorio("OpenRouter respondió 503")
 
     for _ in range(MAX_INTENTOS - 1):
@@ -119,3 +119,30 @@ def test_fallo_transitorio_reintenta_y_al_ultimo_queda_en_error(owner, app):
     assert procesar_documento(app, msg, lambda key: PDF, caido) == "error"
     status, _, error, intentos, *_ = estado(owner, msg["document_id"])
     assert (status, intentos) == ("error", MAX_INTENTOS) and f"{MAX_INTENTOS} intentos" in error
+
+
+def test_guarda_el_avance_por_lote_y_un_intento_nuevo_empieza_en_cero(owner, app):
+    msg = documento(owner)
+    progreso = lambda: owner.execute("select progress from documents where id = %s", (msg["document_id"],)).fetchone()[0]  # noqa: E731
+    vistos = []
+
+    def a_medias(textos, avance):
+        vistos.append(progreso())
+        avance(1, 3)
+        vistos.append(progreso())
+        raise Transitorio("OpenRouter respondió 503")
+
+    for _ in range(2):
+        with pytest.raises(Transitorio):
+            procesar_documento(app, msg, lambda key: PDF, a_medias)
+    assert vistos == [0, 33, 0, 33]
+
+
+def test_si_no_se_puede_guardar_el_avance_el_documento_igual_queda_listo(owner, app):
+    msg = documento(owner)
+
+    def embed(textos, avance):
+        avance(2, 1)  # 200 %: la base lo rechaza
+        return falso(textos, avance)
+
+    assert procesar_documento(app, msg, lambda key: PDF, embed) == "ready"

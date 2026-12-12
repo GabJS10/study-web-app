@@ -5,6 +5,7 @@ import os
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 
 URL = "https://openrouter.ai/api/v1/embeddings"
 MODEL = "baai/bge-m3"
@@ -20,8 +21,9 @@ class Transitorio(Exception):
     """Fallo que se arregla reintentando (red, 5xx, 429): el mensaje vuelve a la cola."""
 
 
-def openrouter(textos: list[str]) -> tuple[list[list[float]], dict]:
-    """(vectores en el mismo orden, uso sumado {input_tokens, cost_usd, latency_ms, model})."""
+def openrouter(textos: list[str], avance: Callable[[int, int], None]) -> tuple[list[list[float]], dict]:
+    """(vectores en el mismo orden, uso sumado {input_tokens, cost_usd, latency_ms, model}).
+    `avance(hechos, total)` se llama al terminar cada lote."""
     vectores: list[list[float]] = []
     uso = {"input_tokens": 0, "cost_usd": 0.0, "latency_ms": 0, "model": MODEL}
     try:
@@ -44,6 +46,7 @@ def openrouter(textos: list[str]) -> tuple[list[list[float]], dict]:
             if len(filas) != len(lote) or any(len(f["embedding"]) != DIM for f in filas):
                 raise RuntimeError("OpenRouter devolvió vectores incompletos o de otra dimensión")
             vectores += [f["embedding"] for f in filas]
+            avance(len(vectores), len(textos))
     except Exception as e:
         e.uso = uso  # lo ya cobrado de los lotes anteriores, para registrarlo aunque falle este
         raise

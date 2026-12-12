@@ -17,12 +17,22 @@ const POLL_MS = 3000; // 00.2: la app consulta cada 3 s mientras hay algo proces
 
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
+/** La barra de 4 px del lienzo. `tono`: la subida va en el acento; la preparación, en el color de «Procesando». */
+function Barra({ valor, etiqueta, tono }: { valor: number; etiqueta: string; tono: "bg-accent" | "bg-warn" }) {
+  return (
+    <div role="progressbar" aria-label={etiqueta} aria-valuenow={valor} aria-valuemin={0} aria-valuemax={100} className="h-1 w-full overflow-hidden rounded-full bg-soft">
+      <div className={`h-full rounded-full transition-[width] duration-(--dur-2) ${tono}`} style={{ width: `${valor}%` }} />
+    </div>
+  );
+}
+
 export function Documentos() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [subjectId, setSubjectId] = useState<Id | "">("");
   const [docs, setDocs] = useState<Document[]>([]);
   const [error, setError] = useState("");
-  const [uploading, setUploading] = useState(false);
+  // `percent` null: todavía se calcula la huella.
+  const [uploading, setUploading] = useState<{ name: string; percent: number | null } | null>(null);
 
   useEffect(() => {
     api.listSubjects().then(
@@ -58,14 +68,14 @@ export function Documentos() {
 
   async function upload(file: File) {
     if (!subjectId) return;
-    setUploading(true);
+    setUploading({ name: file.name, percent: null });
     setError("");
     try {
-      await uploadDocument(file, subjectId);
+      await uploadDocument(file, subjectId, (percent) => setUploading({ name: file.name, percent }));
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setUploading(false);
+      setUploading(null);
       load();
     }
   }
@@ -125,15 +135,27 @@ export function Documentos() {
             </svg>
           </span>
           <div className="min-w-0 flex-1">
-            <p className="font-medium">Arrastra un PDF aquí</p>
-            <p className="text-sm text-muted">Se prepara para el asistente en unos minutos.</p>
+            {uploading ? (
+              <div className="flex flex-col gap-1.5">
+                <p className="truncate font-medium">{uploading.name}</p>
+                <Barra valor={uploading.percent ?? 0} etiqueta={`Subida de ${uploading.name}`} tono="bg-accent" />
+                <p className="cifra text-xs text-muted">
+                  {uploading.percent === null ? "Preparando…" : uploading.percent < 100 ? `Subiendo ${uploading.percent} %` : "Confirmando…"}
+                </p>
+              </div>
+            ) : (
+              <>
+                <p className="font-medium">Arrastra un PDF aquí</p>
+                <p className="text-sm text-muted">Se prepara para el asistente en unos minutos.</p>
+              </>
+            )}
           </div>
           <label className="flex cursor-pointer items-center rounded-control bg-accent px-3 py-1 text-sm font-medium text-on-accent hover:opacity-90 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
             {uploading ? "Subiendo…" : "Subir PDF"}
             <input
               type="file"
               accept="application/pdf"
-              disabled={uploading}
+              disabled={!!uploading}
               className="sr-only"
               onChange={(e) => {
                 const f = e.target.files?.[0];
@@ -182,6 +204,13 @@ export function Documentos() {
                     >
                       {STATUS[d.status]}
                     </span>
+                    {/* Fuera del role="status": el lector de pantalla no anuncia cada cambio de porcentaje. */}
+                    {d.status === "processing" && (
+                      <div className="mt-1.5 flex flex-col gap-1">
+                        {d.progress > 0 && <Barra valor={d.progress} etiqueta={`Preparación de ${d.title}`} tono="bg-warn" />}
+                        <span className="cifra text-xs text-muted">{d.progress > 0 ? `${d.progress} %` : "Leyendo el PDF…"}</span>
+                      </div>
+                    )}
                   </td>
                   <td className="border-b border-line px-4 py-2.5">
                     <div className="flex flex-wrap justify-end gap-1.5">

@@ -224,8 +224,22 @@ export const notifyFocusChanged = () => window.dispatchEvent(new Event(FOCUS_CHA
 
 const MAX_PDF_BYTES = 100 * 1024 * 1024;
 
-/** Sube un PDF: huella SHA-256, enlace firmado, PUT directo a S3 y confirmación (queda «procesando»). Devuelve su id. */
-export async function uploadDocument(file: File, subjectId: Id): Promise<Id> {
+/** PUT a S3 con XMLHttpRequest: fetch no informa del avance de la subida. Devuelve el estado HTTP. */
+function putWithProgress(up: DocumentUpload, file: File, onProgress: (percent: number) => void): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.upload.onprogress = (e) => onProgress(Math.floor((e.loaded / file.size) * 100));
+    xhr.onload = () => resolve(xhr.status);
+    xhr.onerror = () => reject(new ApiRequestError(0, "offline", "Se cortó la conexión mientras se subía el PDF."));
+    xhr.open(up.method, up.upload_url);
+    for (const [k, v] of Object.entries(up.headers)) xhr.setRequestHeader(k, v);
+    xhr.send(file);
+  });
+}
+
+/** Sube un PDF: huella SHA-256, enlace firmado, PUT directo a S3 y confirmación (queda «procesando»). Devuelve su id.
+ * `onProgress`: % subido a S3 (100 = falta confirmar). */
+export async function uploadDocument(file: File, subjectId: Id, onProgress: (percent: number) => void): Promise<Id> {
   if (file.type !== "application/pdf") throw new Error("Solo se pueden subir archivos PDF.");
   if (file.size > MAX_PDF_BYTES) throw new Error("El PDF pesa más de 100 MB.");
   const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
@@ -233,8 +247,8 @@ export async function uploadDocument(file: File, subjectId: Id): Promise<Id> {
   const id = v7();
   const title = file.name.replace(/\.pdf$/i, "").slice(0, 300) || "Documento";
   const up = await call<DocumentUpload>("/documents/upload-url", "POST", { id, subject_id: subjectId, title, file_name: file.name.slice(0, 255), bytes: file.size, sha256 });
-  const put = await fetch(up.upload_url, { method: up.method, headers: up.headers, body: file });
-  if (!put.ok) throw new Error(`La subida del PDF falló (${put.status}).`);
+  const status = await putWithProgress(up, file, onProgress);
+  if (status < 200 || status >= 300) throw new Error(`La subida del PDF falló (${status}).`);
   await call(`/documents/${id}/complete`, "POST");
   return id;
 }

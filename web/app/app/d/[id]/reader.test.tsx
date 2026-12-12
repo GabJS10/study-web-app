@@ -67,6 +67,7 @@ const DOC: Document = {
   file_name: "costos.pdf",
   bytes: 1000,
   page_count: 30,
+  progress: 100,
   status: "ready",
   error_message: null,
   created_at: "",
