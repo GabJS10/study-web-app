@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { auth } from "@/lib/auth";
 import { Assistant } from "./assistant";
+import { Buscar } from "./buscar/buscar";
 import { Pomodoro } from "./pomodoro";
 import { Sidebar } from "./sidebar";
 import { TransicionRuta } from "./transicion-ruta";
@@ -22,6 +23,7 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
             </div>
             <TransicionRuta>{children}</TransicionRuta>
           </main>
+          <Buscar />
         </div>
       </RequireSession>
     </Suspense>

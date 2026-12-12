@@ -1,21 +1,28 @@
 "use client";
 
-// Búsqueda (fase 5b): páginas, notas, subrayados y texto de los PDFs, en español e inglés (GET /search).
-// Busca 300 ms después de la última tecla; q y la materia quedan en la URL para que «atrás» vuelva aquí.
+// Buscar (fase 5b): páginas, notas, subrayados y texto de los PDFs, en español e inglés (GET /search). Es una ventana
+// sobre la pantalla abierta, con el diseño del lienzo (MesaBuscar). Busca 300 ms después de la última tecla.
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { api } from "@/lib/api-client";
 import type { EntityType, SearchResult, Subject } from "@/lib/api-types";
+import { preguntarAlAsistente } from "../assistant";
 import { hrefFor } from "../references";
+import { ABRIR, RESULTADO, urlDeBuscar } from "./abrir";
 
 const DELAY_MS = 300;
-const GROUPS: [EntityType, string][] = [
-  ["page", "Páginas"],
-  ["note", "Notas"],
-  ["highlight", "Subrayados"],
-  ["document", "En tus PDFs"],
+const GROUPS: [EntityType, string, string][] = [
+  ["document", "En tus PDF", "PDF"],
+  ["page", "Páginas", "¶"],
+  ["note", "Notas", "✎"],
+  ["highlight", "Subrayados", "❝"],
 ];
+const PREGUNTAR = "buscar-preguntar";
+const ICONO = "grid size-8 shrink-0 place-items-center rounded-[8px]";
+const OPCION = "flex gap-3 rounded-block p-2.5 text-left";
+const TECLA = "cifra rounded-[5px] border border-line px-1.5 text-[11px] text-muted";
 
 const hrefOf = (r: SearchResult) => (r.type === "document" ? `/app/d/${r.document_id ?? r.id}?page=${r.page_number ?? 1}` : hrefFor(r.type, r.id));
 
@@ -38,28 +45,40 @@ function Snippet({ text }: { text: string }) {
   );
 }
 
-/** q y la materia en la URL sin navegar: un router.replace tardío pisaría el clic en un resultado. Next lo refleja en
- * useSearchParams. Solo si seguimos en la búsqueda. */
-function setUrl(q: string, materia: string) {
-  if (location.pathname !== "/app/buscar") return;
-  const qs = new URLSearchParams({ ...(q && { q }), ...(materia && { materia }) }).toString();
-  const url = `/app/buscar${qs ? `?${qs}` : ""}`;
-  if (location.pathname + location.search !== url) window.history.replaceState(null, "", url);
+export function Buscar() {
+  const enUrl = useSearchParams().has("buscar");
+  const [open, setOpen] = useState(enUrl);
+  const [prev, setPrev] = useState(enUrl);
+  if (enUrl !== prev) {
+    setPrev(enUrl);
+    setOpen(enUrl); // «atrás», un enlace o elegir un resultado
+  }
+  useEffect(() => {
+    const abrir = () => flushSync(() => setOpen(true)); // ya: la siguiente tecla tiene que caer en el campo
+    window.addEventListener(ABRIR, abrir);
+    return () => window.removeEventListener(ABRIR, abrir);
+  }, []);
+  return open ? <Ventana onClose={() => (setOpen(false), urlDeBuscar(null))} /> : null;
 }
 
-export function Buscar() {
+function Ventana({ onClose }: { onClose: () => void }) {
   const params = useSearchParams();
-  const [q, setQ] = useState(() => params.get("q") ?? "");
+  const [q, setQ] = useState(() => params.get("buscar") ?? "");
   const [subjectId, setSubjectId] = useState(() => params.get("materia") ?? "");
   const [subjects, setSubjects] = useState<Subject[]>([]);
   // Con la búsqueda que los trajo: mientras llega la nueva no se muestran los de la anterior.
   const [found, setFound] = useState<{ key: string; items: SearchResult[] } | null>(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const [moved, setMoved] = useState<{ key: string; i: number } | null>(null); // selección hecha en esta búsqueda
 
+  // <dialog> modal: el navegador deja inactivo el resto, cierra con Esc y devuelve el foco a donde estaba.
+  const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  // Foco al abrir y también al volver desde la caché de Next (Activity repite los efectos; autoFocus no).
-  useEffect(() => input.current?.focus(), []);
+  useLayoutEffect(() => {
+    if (!dialog.current?.open) dialog.current?.showModal();
+    input.current?.focus();
+  }, []);
 
   useEffect(() => {
     api.listSubjects().then((r) => {
@@ -67,6 +86,19 @@ export function Buscar() {
       // Una materia de la URL que ya no existe: el selector mostraría «Todas» pero se seguiría filtrando por ella.
       setSubjectId((id) => (id && !r.items.some((x) => x.id === id) ? "" : id));
     }, () => {}); // sin materias se busca en todas
+  }, []);
+
+  // «Atrás» o «adelante» hacia otra búsqueda con la ventana abierta. popstate solo llega del historial: lo que escribe
+  // urlDeBuscar (replaceState) no lo dispara y no pisa lo que se está tecleando.
+  useEffect(() => {
+    const restaurar = () => {
+      const url = new URLSearchParams(location.search);
+      if (!url.has("buscar")) return; // la ventana se cierra
+      setQ(url.get("buscar") ?? "");
+      setSubjectId(url.get("materia") ?? "");
+    };
+    window.addEventListener("popstate", restaurar);
+    return () => window.removeEventListener("popstate", restaurar);
   }, []);
 
   const text = q.trim();
@@ -77,12 +109,12 @@ export function Buscar() {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- campo vacío: no hay búsqueda
       setFound(null);
       setError("");
-      const t = setTimeout(() => setUrl("", subjectId), DELAY_MS);
+      const t = setTimeout(() => urlDeBuscar({ q: "", materia: subjectId }), DELAY_MS);
       return () => clearTimeout(t);
     }
     let live = true; // solo la última búsqueda pinta: una respuesta vieja no pisa a la nueva
     const t = setTimeout(() => {
-      setUrl(text, subjectId);
+      urlDeBuscar({ q: text, materia: subjectId });
       api.search(text, subjectId ? { subject_id: subjectId } : {}).then(
         (r) => live && (setFound({ key: `${text}|${subjectId}`, items: r.items }), setError("")),
         (e: Error) => live && setError(e.message),
@@ -94,87 +126,182 @@ export function Buscar() {
     };
   }, [text, subjectId, retry]);
 
+  const shown = !error && results ? GROUPS.map(([type, label, icon]) => ({ type, label, icon, items: results.filter((r) => r.type === type) })).filter((g) => g.items.length) : [];
+  const idOf = (r: SearchResult) => `buscar-${r.type}-${r.id}-${r.page_number ?? ""}`;
+  const options = text ? [...shown.flatMap((g) => g.items.map(idOf)), PREGUNTAR] : [];
+  // Con resultados, el primero queda elegido. Mientras busca no hay ninguno: un Enter rápido no debe abrir el asistente.
+  const index = moved?.key === key && moved.i < options.length ? moved.i : results && !error ? 0 : -1;
+  const active = options[index];
+  useEffect(() => {
+    if (active) document.getElementById(active)?.scrollIntoView?.({ block: "nearest" });
+  }, [active]);
+
+  const close = () => dialog.current?.close();
+  function ask() {
+    if (!text) return;
+    close(); // antes: devuelve el foco, y el asistente lo toma después
+    preguntarAlAsistente({ question: text, subjectId });
+  }
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (e.nativeEvent.isComposing) return;
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && options.length) {
+      e.preventDefault();
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setMoved({ key, i: index < 0 ? (step > 0 ? 0 : options.length - 1) : (index + step + options.length) % options.length });
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) ask();
+      else if (active) document.getElementById(active)?.click();
+    }
+  }
+  const option = (id: string) => ({
+    id,
+    role: "option",
+    "aria-selected": id === active,
+    tabIndex: -1, // el foco se queda en el campo (aria-activedescendant)
+    onMouseMove: () => id !== active && setMoved({ key, i: options.indexOf(id) }),
+  });
+
   return (
-    <section aria-label="Búsqueda" className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-8 py-6">
-      <h1 className="font-display text-3xl font-medium">Buscar</h1>
-      <div className="flex flex-wrap items-center gap-3 rounded-sheet border border-line bg-sheet p-2 shadow-sheet">
-        <label className="sr-only" htmlFor="buscar-q">
-          Buscar
-        </label>
+    <dialog
+      ref={dialog}
+      aria-label="Buscar"
+      // El evento llega tarde: si en desarrollo React volvió a montar la ventana, ya está abierta otra vez.
+      onClose={() => !dialog.current?.open && onClose()}
+      onPointerDown={(e) => e.target === dialog.current && close()} // el fondo
+      onKeyDown={(e) => {
+        e.stopPropagation(); // los atajos de la pantalla de atrás (lector, repaso, barra) no actúan
+        if ((e.ctrlKey || e.metaKey) && e.key?.toLowerCase() === "k") e.preventDefault(); // ni el buscador del navegador
+      }}
+      className="aparece-sube mx-auto mt-[min(110px,10dvh)] max-h-[80dvh] w-[calc(100%-2rem)] max-w-[640px] flex-col overflow-hidden rounded-[16px] border border-line bg-sheet text-ink shadow-sheet backdrop:bg-scrim open:flex"
+    >
+      <div className="flex items-center gap-2.5 border-b border-line px-4 py-3">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true" className="shrink-0">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
         <input
-          id="buscar-q"
           ref={input}
-          type="search"
+          type="text"
+          role="combobox"
+          aria-label="Buscar"
+          aria-expanded={options.length > 0}
+          aria-controls="buscar-resultados"
+          aria-activedescendant={active}
+          aria-autocomplete="list"
+          autoComplete="off"
           value={q}
           maxLength={200}
           onChange={(e) => setQ(e.target.value)}
+          onKeyDown={onKeyDown}
           placeholder="Páginas, notas, subrayados y PDFs…"
-          className="min-w-0 flex-1 rounded-control bg-transparent px-2 py-1.5 text-base text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
+          className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted"
         />
-        <label className="flex items-center gap-2 text-sm text-ink-2">
-          Materia
-          <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="h-[30px] rounded-control border border-line bg-sheet px-2 text-ink">
-            <option value="">Todas</option>
-            {subjects.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <select
+          aria-label="Materia"
+          value={subjectId}
+          onChange={(e) => setSubjectId(e.target.value)}
+          className="h-[30px] max-w-[35%] rounded-control border border-line bg-sheet px-2 text-sm text-ink-2"
+        >
+          <option value="">Todas</option>
+          {subjects.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+        <button type="button" aria-label="Cerrar" onClick={close} className={`${TECLA} hover:text-ink`}>
+          Esc
+        </button>
       </div>
 
-      <p aria-live="polite" className="cifra text-xs text-muted">
-        {!text
-          ? "Escribe para buscar."
-          : !results && !error
-            ? "Buscando…"
-            : results && !error
-              ? results.length
-                ? `${results.length} ${results.length === 1 ? "resultado" : "resultados"} para «${text}»`
-                : `Sin resultados para «${text}».`
-              : ""}
-      </p>
-
-      {error && text && (
-        <p role="alert" className="rounded-control bg-err-soft px-3 py-2 text-sm text-err">
-          {error}{" "}
-          <button type="button" onClick={() => (setError(""), setRetry((n) => n + 1))} className="underline">
-            Reintentar
-          </button>
+      <div className="flex min-h-0 flex-col gap-0.5 overflow-y-auto p-2">
+        <p aria-live="polite" className="px-2.5 py-1 text-xs text-muted empty:hidden">
+          {!text
+            ? "Escribe para buscar."
+            : error
+              ? ""
+              : !results
+                ? "Buscando…"
+                : results.length
+                  ? `${results.length} ${results.length === 1 ? "resultado" : "resultados"} para «${text}»`
+                  : `Sin resultados para «${text}».`}
         </p>
-      )}
 
-      {text &&
-        !error &&
-        results &&
-        GROUPS.map(([type, label]) => {
-          const items = results.filter((r) => r.type === type);
-          if (!items.length) return null;
-          return (
-            <section key={type} aria-label={label} className="flex flex-col gap-1">
-              <h2 className="etiqueta px-3">{label}</h2>
-              <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-sheet border border-line bg-sheet">
-                {items.map((r) => (
-                  <li key={`${r.type}:${r.id}:${r.page_number ?? ""}`}>
-                    <Link
-                      href={hrefOf(r)}
-                      className="flex flex-col gap-0.5 px-4 py-2.5 transition-colors duration-(--dur-1) hover:bg-accent-soft focus-visible:bg-accent-soft focus-visible:outline-none"
-                    >
-                      <span className="font-medium">
-                        {r.title}
-                        {r.type === "document" && r.page_number && <span className="cifra ml-2 text-xs text-accent-ink">pág. {r.page_number}</span>}
+        {error && text && (
+          <p role="alert" className="rounded-control bg-err-soft px-3 py-2 text-sm text-err">
+            {error}{" "}
+            <button type="button" onClick={() => (setError(""), setRetry((n) => n + 1))} className="underline">
+              Reintentar
+            </button>
+          </p>
+        )}
+
+        <div id="buscar-resultados" role="listbox" aria-label="Resultados" className="flex flex-col gap-0.5">
+          {shown.map(({ type, label, icon, items }) => (
+            <div key={type} role="group" aria-label={label} className="flex flex-col gap-0.5">
+              <p aria-hidden="true" className="px-2.5 pt-2 pb-1 text-xs text-muted">
+                {label}
+              </p>
+              {items.map((r) => {
+                const id = idOf(r);
+                return (
+                  <Link
+                    key={id}
+                    {...option(id)}
+                    href={hrefOf(r)}
+                    onClick={(e) => {
+                      if (!e.ctrlKey && !e.metaKey && !e.shiftKey) window.dispatchEvent(new CustomEvent<string>(RESULTADO, { detail: hrefOf(r) }));
+                    }}
+                    className={`${OPCION} ${id === active ? "bg-accent-soft" : ""}`}
+                  >
+                    <span aria-hidden="true" className={`${ICONO} ${type === "document" ? "bg-err-soft text-[10px] font-bold text-err" : "bg-soft"}`}>
+                      {icon}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex justify-between gap-2">
+                        <span className="min-w-0 font-medium break-words">{r.title}</span>
+                        {type === "document" && r.page_number ? (
+                          <span className={`cifra shrink-0 text-xs ${id === active ? "text-accent-ink" : "text-muted"}`}>pág. {r.page_number}</span>
+                        ) : (
+                          <span className="max-w-[40%] shrink-0 truncate text-xs text-muted">{subjects.find((s) => s.id === r.subject_id)?.name}</span>
+                        )}
                       </span>
-                      <span className="line-clamp-3 font-read text-sm leading-relaxed text-ink-2">
+                      <span className="mt-0.5 line-clamp-2 font-read text-ink-2">
                         <Snippet text={r.snippet} />
                       </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })}
-    </section>
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
+          {text && (
+            <div role="group" aria-label="Acciones" className="flex flex-col gap-0.5">
+              <p aria-hidden="true" className="px-2.5 pt-2 pb-1 text-xs text-muted">
+                Acciones
+              </p>
+              <button type="button" {...option(PREGUNTAR)} onClick={ask} className={`${OPCION} items-center ${active === PREGUNTAR ? "bg-accent-soft" : ""}`}>
+                <span aria-hidden="true" className={`${ICONO} bg-soft text-accent`}>
+                  ✦
+                </span>
+                <span className="min-w-0 flex-1 truncate">Preguntar al asistente: «{text}»</span>
+                <kbd aria-hidden="true" className={TECLA}>
+                  Ctrl ↵
+                </kbd>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <p aria-hidden="true" className="flex flex-wrap gap-x-4 border-t border-line px-4 py-2 text-xs text-muted max-md:hidden">
+        <span>↑↓ moverse</span>
+        <span>↵ abrir</span>
+        <span>
+          <span className="cifra">Ctrl ↵</span> preguntar a la IA
+        </span>
+      </p>
+    </dialog>
   );
 }

@@ -17,6 +17,10 @@ const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 type AskAbout = { document_id: Id; highlight: { id: Id; text: string } };
 const ASK_ABOUT = "estudio:ask-about";
 export const askAbout = (d: AskAbout) => window.dispatchEvent(new CustomEvent<AskAbout>(ASK_ABOUT, { detail: d }));
+/** «Preguntar al asistente» desde Buscar: abre el panel con la pregunta escrita. No la envía: cuesta dinero. */
+type Pregunta = { question: string; subjectId: Id | "" };
+const PREGUNTA = "estudio:preguntar";
+export const preguntarAlAsistente = (p: Pregunta) => window.dispatchEvent(new CustomEvent<Pregunta>(PREGUNTA, { detail: p }));
 const STAGE = { searching: "Buscando en tus apuntes…", answering: "Escribiendo la respuesta…" } as const;
 
 /** Aviso en palabras para los errores que el estudiante puede entender (429, 503, sin conexión). */
@@ -42,6 +46,8 @@ export function Assistant() {
   const [titles, setTitles] = useState<Map<Id, string>>(new Map());
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
+  const [escrita, setEscrita] = useState(0);
+  const campo = useRef<HTMLTextAreaElement>(null);
   const [busy, setBusy] = useState(false);
   const [quota, setQuota] = useState<Pick<Quota, "weekly_used" | "weekly_limit"> | null>(null);
   const [alert, setAlert] = useState("");
@@ -56,6 +62,25 @@ export function Assistant() {
     window.addEventListener(ASK_ABOUT, ask);
     return () => (window.removeEventListener(PAGE_OPEN, sync), window.removeEventListener(ASK_ABOUT, ask));
   }, []);
+  useEffect(() => {
+    const escribir = (e: Event) => {
+      const p = (e as CustomEvent<Pregunta>).detail;
+      setOpen(true);
+      setEscrita((n) => n + 1);
+      // Lo que estaba a medias no se pierde sin permiso.
+      const pendiente = about || (question.trim() && question !== p.question);
+      if (pendiente && !confirm("Tienes una pregunta sin enviar en el asistente. ¿Cambiarla por la de la búsqueda?")) return;
+      setAbout(null);
+      if (p.subjectId) setChosen(p.subjectId);
+      setQuestion(p.question);
+    };
+    window.addEventListener(PREGUNTA, escribir);
+    return () => window.removeEventListener(PREGUNTA, escribir);
+  }, [question, about]);
+  // La pregunta que llega de Buscar deja el foco en su campo: solo falta Enter.
+  useEffect(() => {
+    if (escrita) campo.current?.focus();
+  }, [escrita]);
   const subjectId = page.subject_id ?? (chosen || subjects[0]?.id || null);
   const scope: AskScope | null = about ? { type: "document", id: about.document_id } : page.page_id ? { type: "page", id: page.page_id } : subjectId ? { type: "subject", id: subjectId } : null;
   const scopeKey = scope ? `${scope.type}:${scope.id}` : "";
@@ -70,14 +95,17 @@ export function Assistant() {
   useEffect(() => {
     if (!open || !scope) return;
     sent.current = new Set();
+    let live = true; // el historial de un alcance anterior que llega tarde no pisa al actual
     api
       .listAssistantMessages(scope)
       .then((r) => {
+        if (!live) return;
         const old: Turn[] = r.items.toReversed().map((m) => ({ id: m.id, question: m.question, answer: m.answer ?? "", found: m.found, citations: m.citations }));
         // Si el historial llega tarde, las preguntas ya enviadas (en vivo) se quedan al final.
         setTurns((ts) => [...old, ...ts.filter((t) => sent.current.has(t.id) && !old.some((o) => o.id === t.id))]);
       })
       .catch(() => {});
+    return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- scopeKey resume el alcance
   }, [open, scopeKey]);
 
@@ -114,7 +142,7 @@ export function Assistant() {
       });
     } catch (err) {
       setTurns((ts) => ts.filter((t) => t.id !== id));
-      setQuestion(q); // la pregunta no se pierde
+      setQuestion((actual) => (actual.trim() ? actual : q)); // la pregunta no se pierde, ni pisa la que se escribió después
       setAlert(notice(err));
     } finally {
       setBusy(false);
@@ -215,11 +243,14 @@ export function Assistant() {
               Pregunta a tus apuntes
             </label>
             <textarea
+              ref={campo}
               id="pregunta-asistente"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) send(e); // no mientras se compone un acento (IME)
+                if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return; // no mientras se compone un acento (IME)
+                e.preventDefault();
+                if (!e.repeat) send(e); // el Enter que sigue pulsado desde Buscar no envía
               }}
               rows={3}
               maxLength={4000}

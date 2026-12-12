@@ -8,6 +8,7 @@ import { api, ApiRequestError, FLASHCARDS_CHANGED, notifyPagesChanged, PAGES_CHA
 import type { Id, PageSummary, Subject } from "@/lib/api-types";
 import { buildTree, dropTarget, isInside, positionAtEnd, type Drop, type TreeNode } from "@/lib/tree";
 import { SignOutButton } from "../sign-out-button";
+import { abrirBuscar } from "./buscar/abrir";
 
 const DRAG_TYPE = "application/x-estudio-page";
 const PLEGADA_KEY = "estudio:barra:plegada";
@@ -119,13 +120,11 @@ export function Sidebar() {
       // `key` falta en el keydown del autocompletado de Chrome.
       if (e.key?.toLowerCase() !== "k" || e.altKey) return;
       e.preventDefault();
-      // Ya en la búsqueda: solo el foco al campo (navegar perdería q de la URL).
-      if (pathname === "/app/buscar") document.getElementById("buscar-q")?.focus();
-      else router.push("/app/buscar");
+      abrirBuscar();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [router, pathname, alternar]);
+  }, [alternar]);
 
   async function run(action: () => Promise<unknown>) {
     try {
@@ -233,11 +232,12 @@ export function Sidebar() {
         </svg>
         Hoy
       </Link>
-      <Link
-        href="/app/buscar"
-        aria-current={pathname === "/app/buscar" ? "page" : undefined}
+      <button
+        type="button"
+        aria-haspopup="dialog"
         aria-keyshortcuts="Control+K Meta+K"
-        className={`flex h-[30px] items-center gap-2.5 rounded-control px-2.5 transition-colors duration-(--dur-1) ${pathname === "/app/buscar" ? "bg-accent-soft font-medium text-accent-ink" : "text-ink-2 hover:bg-soft hover:text-ink"}`}
+        onClick={abrirBuscar}
+        className="flex h-[30px] shrink-0 items-center gap-2.5 rounded-control px-2.5 text-ink-2 hover:bg-soft hover:text-ink"
       >
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <circle cx="11" cy="11" r="7" />
@@ -247,7 +247,7 @@ export function Sidebar() {
         <kbd aria-hidden="true" className="cifra ml-auto rounded-[4px] border border-line px-1 text-[11px] text-muted">
           Ctrl K
         </kbd>
-      </Link>
+      </button>
       <Link
         href="/app/repaso"
         aria-current={pathname === "/app/repaso" ? "page" : undefined}

@@ -159,6 +159,8 @@ Diseño: `MesaBuscar` y `MesaBuscarOscuro`, en la página «Mesa de estudio» de
    - si la URL trae `buscar`, la ventana se abre sola. Así «atrás» la recupera. Cerrarla quita los dos parámetros;
    - **el lector** (`d/[id]/reader.tsx`) hoy salta de página ante cualquier cambio de la URL, así que escribir en Buscar lo movería. Su efecto pasa a comparar solo `page` y `h`;
    - `/app/buscar?q=…&materia=…` pasa a redirigir a `/app?buscar=…&materia=…`.
+   - la ventana se abre con un evento, sin esperar a la URL: Next tardaba hasta 230 ms en reflejarla (medido en desarrollo) y lo tecleado entretanto se perdía;
+   - elegir un resultado del PDF abierto debajo salta a su página aunque la URL no cambie (parte del pendiente 9).
 4. **Barra lateral** (`sidebar.tsx`): «Buscar» pasa a ser un botón. Ctrl+K sigue sin actuar mientras se escribe en un campo o en el editor, como hoy.
 5. **Asistente** (`assistant.tsx`): un evento nuevo, como el de `askAbout`, abre el panel con la pregunta escrita. No se envía sola, porque cuesta dinero.
 6. **Movimiento:** entra como los menús del plan del diseño, y respeta «reducir movimiento».

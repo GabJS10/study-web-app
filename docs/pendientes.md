@@ -79,6 +79,8 @@ Así, todos los cambios al árbol y a los enlaces de un mismo usuario se hacen u
 
 **Qué pasa:** el lector salta solo cuando cambia la URL (así, al volver desde la caché de Next no pierde dónde ibas). Si abres «Libro, p. 12» desde la búsqueda, avanzas a la 30, vuelves y pulsas otra vez «p. 12», el lector sale de la caché con la misma URL y se queda en la 30.
 
+**Resuelto en parte (12 dic. 2026):** con Buscar como ventana, elegir un resultado del PDF que está abierto debajo siempre salta a su página, aunque la URL no cambie. Sigue pasando si el lector sale de la caché desde otra pantalla, o al pulsar otra vez la misma cita del asistente.
+
 **Qué hacer:** distinguir «atrás» de un clic nuevo, por ejemplo reflejando la página actual en la URL (`?page=` con `history.replaceState` al desplazarse, sin disparar el salto), de modo que un clic a otra página siempre cambie la URL.
 
 ## 10. `highlight_id` no se guarda en `assistant_messages` (anotado el 5 dic. 2026, revisión de la fase 6)

@@ -11,6 +11,7 @@ import type { Document, Highlight, HighlightColor, HighlightLabels, HighlightPos
 import { COLOR_BG, COLORS, DEFAULT_LABELS } from "@/lib/highlight-colors";
 import { AiPreview } from "../../ai-preview";
 import { askAbout } from "../../assistant";
+import { RESULTADO } from "../../buscar/abrir";
 import { notifyPageOpen } from "../../pomodoro";
 import { References } from "../../references";
 import Link from "next/link";
@@ -98,8 +99,9 @@ export function Reader({ id }: { id: Id }) {
   }, [id, reloadNotes]);
 
   // ?page= y ?h= también con el lector ya abierto (una cita o un chip del mismo documento solo cambian la URL).
-  // Solo si la URL cambió: el salto inicial ya está en el estado, y al volver de la caché no se repite.
-  const searchKey = search.toString();
+  // Solo si cambió el lugar: el salto inicial ya está en el estado, al volver de la caché no se repite, y Buscar guarda en
+  // la misma URL lo que se escribe, que no debe mover el PDF.
+  const searchKey = new URLSearchParams([...search].filter(([k]) => k === "page" || k === "h")).toString();
   const lastKey = useRef(searchKey);
   useEffect(() => {
     if (searchKey === lastKey.current) return;
@@ -107,6 +109,20 @@ export function Reader({ id }: { id: Id }) {
     const q = new URLSearchParams(searchKey);
     setJump((j) => ({ page: Number(q.get("page")) || undefined, highlightId: q.get("h") ?? undefined, n: j.n + 1 }));
   }, [searchKey]);
+
+  // Un resultado de Buscar con el mismo lugar de la URL: si se pasaron páginas desde entonces, igual vuelve a él.
+  useEffect(() => {
+    const onResult = (e: Event) => {
+      const url = new URL((e as CustomEvent<string>).detail, location.origin);
+      if (url.pathname === `/app/d/${id}`) return setJump((j) => ({ page: Number(url.searchParams.get("page")) || undefined, n: j.n + 1 }));
+      // Subrayados y notas pasan por /app/go, que vuelve al mismo ?h=.
+      const [, tipo, destino] = /^\/app\/go\/(highlight|note)\/(.+)$/.exec(url.pathname) ?? [];
+      const highlightId = tipo === "note" ? notes?.find((n) => n.id === destino)?.highlight_id : destino;
+      if (highlightId && highlights.some((h) => h.id === highlightId)) setJump((j) => ({ highlightId, n: j.n + 1 }));
+    };
+    window.addEventListener(RESULTADO, onResult);
+    return () => window.removeEventListener(RESULTADO, onResult);
+  }, [id, highlights, notes]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage solo existe en el cliente

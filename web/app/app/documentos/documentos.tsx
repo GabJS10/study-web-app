@@ -21,7 +21,7 @@ const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 function Barra({ valor, etiqueta, tono }: { valor: number; etiqueta: string; tono: "bg-accent" | "bg-warn" }) {
   return (
     <div role="progressbar" aria-label={etiqueta} aria-valuenow={valor} aria-valuemin={0} aria-valuemax={100} className="h-1 w-full overflow-hidden rounded-full bg-soft">
-      <div className={`h-full rounded-full transition-[width] duration-(--dur-2) ${tono}`} style={{ width: `${valor}%` }} />
+      <div className={`h-full origin-left rounded-full transition-transform duration-(--dur-3) ease-out ${tono}`} style={{ transform: `scaleX(${valor / 100})` }} />
     </div>
   );
 }
