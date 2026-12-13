@@ -1,7 +1,7 @@
 "use client";
 
-// Lector de PDF (fase 5): barra (página y zoom), visor con subrayado y panel lateral con los subrayados por página,
-// las referencias y la leyenda de colores editable. `?page=N` y `?h=<id>` abren en ese lugar.
+// Lector de PDF (fase 5): barra (página y zoom), visor con subrayado y notas al margen, mapa de subrayados y un panel
+// lateral para las referencias o la leyenda de colores editable. `?page=N` y `?h=<id>` abren en ese lugar.
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -16,6 +16,8 @@ import { notifyPageOpen } from "../../pomodoro";
 import { References } from "../../references";
 import Link from "next/link";
 import { useTemaEfectivo } from "@/lib/use-tema";
+import { MARGEN_ANCHO } from "./colocar";
+import { Mapa, Tarjeta } from "./margen";
 import type { Jump, Theme } from "./pdf-view";
 import { LinkPanel, type LinkSource, NotePanel } from "./side";
 
@@ -29,6 +31,12 @@ const THEMES: [SheetTheme, string][] = [
   ["light", "Claro"],
   ["sepia", "Sepia"],
   ["auto", "Auto"],
+];
+type Panel = "margen" | "refs" | "colores";
+const PANELES: [Panel, string][] = [
+  ["margen", "Subrayados"],
+  ["refs", "Referencias"],
+  ["colores", "Colores"],
 ];
 const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
@@ -55,20 +63,25 @@ export function Reader({ id }: { id: Id }) {
   const app = useTemaEfectivo();
   const sheet: Theme = theme === "auto" ? app : theme;
   const [pageDraft, setPageDraft] = useState<string | null>(null); // lo escrito en «Página», hasta Enter
-  const [panel, setPanel] = useState(true);
-  const [tab, setTab] = useState<"highlights" | "refs">("highlights");
+  const [panel, setPanel] = useState<Panel | null>("margen"); // lo que se ve al lado del PDF
+  const [sel, setSel] = useState<Id | null>(() => search.get("h")); // subrayado elegido
   // null mientras cargan: hasta entonces no se crean ni editan notas (la carga pisaría esos cambios).
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [notesError, setNotesError] = useState("");
-  // Panel abierto desde un subrayado: sus notas o «Enlazar a página».
-  const [side, setSide] = useState<{ kind: "note"; h: Highlight } | { kind: "link"; source: LinkSource } | { kind: "ai"; command: "explain" | "flashcards"; h: Highlight; key: string } | null>(
-    null,
-  );
+  // Lo abierto en la tarjeta de un subrayado: sus notas, «Enlazar a página» o la IA.
+  const [side, setSide] = useState<
+    { kind: "note"; h: Highlight } | { kind: "link"; h: Highlight; source: LinkSource } | { kind: "ai"; command: "explain" | "flashcards"; h: Highlight; key: string } | null
+  >(null);
   const [jump, setJump] = useState<Jump>(() => ({
     page: Number(search.get("page")) || undefined,
     highlightId: search.get("h") ?? undefined,
     n: 0,
   }));
+
+  const go = useCallback((j: Omit<Jump, "n">) => {
+    if (j.highlightId) setSel(j.highlightId);
+    setJump((x) => ({ ...j, n: x.n + 1 }));
+  }, []);
 
   const reloadNotes = useCallback(() => {
     setNotesError("");
@@ -107,26 +120,27 @@ export function Reader({ id }: { id: Id }) {
     if (searchKey === lastKey.current) return;
     lastKey.current = searchKey;
     const q = new URLSearchParams(searchKey);
-    setJump((j) => ({ page: Number(q.get("page")) || undefined, highlightId: q.get("h") ?? undefined, n: j.n + 1 }));
-  }, [searchKey]);
+    go({ page: Number(q.get("page")) || undefined, highlightId: q.get("h") ?? undefined });
+  }, [searchKey, go]);
 
   // Un resultado de Buscar con el mismo lugar de la URL: si se pasaron páginas desde entonces, igual vuelve a él.
   useEffect(() => {
     const onResult = (e: Event) => {
       const url = new URL((e as CustomEvent<string>).detail, location.origin);
-      if (url.pathname === `/app/d/${id}`) return setJump((j) => ({ page: Number(url.searchParams.get("page")) || undefined, n: j.n + 1 }));
+      if (url.pathname === `/app/d/${id}`) return go({ page: Number(url.searchParams.get("page")) || undefined });
       // Subrayados y notas pasan por /app/go, que vuelve al mismo ?h=.
       const [, tipo, destino] = /^\/app\/go\/(highlight|note)\/(.+)$/.exec(url.pathname) ?? [];
       const highlightId = tipo === "note" ? notes?.find((n) => n.id === destino)?.highlight_id : destino;
-      if (highlightId && highlights.some((h) => h.id === highlightId)) setJump((j) => ({ highlightId, n: j.n + 1 }));
+      if (highlightId && highlights.some((h) => h.id === highlightId)) go({ highlightId });
     };
     window.addEventListener(RESULTADO, onResult);
     return () => window.removeEventListener(RESULTADO, onResult);
-  }, [id, highlights, notes]);
+  }, [id, highlights, notes, go]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage solo existe en el cliente
     setTheme(readTheme());
+    if (window.innerWidth < 768) setPanel(null); // en el celular las notas taparían la hoja: se abren con su botón
   }, []);
   const chooseTheme = (t: SheetTheme) => {
     setTheme(t);
@@ -163,9 +177,10 @@ export function Reader({ id }: { id: Id }) {
     for (const n of notes ?? []) if (n.highlight_id) m.set(n.highlight_id, [...(m.get(n.highlight_id) ?? []), n]);
     return m;
   }, [notes]);
-  const onNote = (h: Highlight) => (setPanel(true), setTab("highlights"), setSide({ kind: "note", h }));
-  const onLink = (h: Highlight) => (setPanel(true), setSide({ kind: "link", source: { type: "highlight", id: h.id, label: h.text } }));
-  const ai = (command: "explain" | "flashcards") => (h: Highlight) => (setPanel(true), setSide({ kind: "ai", command, h, key: v7() }));
+  const abrir = (s: NonNullable<typeof side>) => (setPanel("margen"), setSel(s.h.id), setSide(s));
+  const onNote = (h: Highlight) => abrir({ kind: "note", h });
+  const onLink = (h: Highlight) => abrir({ kind: "link", h, source: { type: "highlight", id: h.id, label: h.text } });
+  const ai = (command: "explain" | "flashcards") => (h: Highlight) => abrir({ kind: "ai", command, h, key: v7() });
   const aiActions = [
     { label: "Explicar", run: ai("explain") },
     { label: "Flashcard", run: ai("flashcards") },
@@ -173,12 +188,10 @@ export function Reader({ id }: { id: Id }) {
     { label: "Preguntar", run: (h: Highlight) => askAbout({ document_id: id, highlight: { id: h.id, text: h.text } }) },
   ];
 
-  const byPage = useMemo(() => {
-    const m = new Map<number, Highlight[]>();
-    for (const h of [...highlights].sort((a, b) => a.page_number - b.page_number || a.position.boundingRect.y1 - b.position.boundingRect.y1))
-      m.set(h.page_number, [...(m.get(h.page_number) ?? []), h]);
-    return [...m];
-  }, [highlights]);
+  const orden = useMemo(
+    () => [...highlights].sort((a, b) => a.page_number - b.page_number || a.position.boundingRect.y1 - b.position.boundingRect.y1),
+    [highlights],
+  );
 
   async function run<T>(f: () => Promise<T>): Promise<T | null> {
     setError("");
@@ -194,6 +207,7 @@ export function Reader({ id }: { id: Id }) {
     run(async () => {
       const h = await api.createHighlight({ id: v7(), document_id: id, page_number: position.pageNumber, color, text, position });
       setHighlights((hs) => [...hs, h]);
+      setSel(h.id);
       return h;
     });
   const onColor = (h: Highlight, color: HighlightColor) =>
@@ -206,12 +220,10 @@ export function Reader({ id }: { id: Id }) {
       await api.deleteHighlight(h.id);
       setHighlights((hs) => hs.filter((x) => x.id !== h.id));
       // Sus notas van a la papelera con él (servidor): se quitan, y se cierra el panel que lo tenía abierto.
-      const gone = new Set([h.id, ...(notesOf.get(h.id) ?? []).map((n) => n.id)]);
       setNotes((ns) => ns && ns.filter((n) => n.highlight_id !== h.id));
-      setSide((s) => (s && gone.has(s.kind === "link" ? s.source.id : s.h.id) ? null : s));
+      setSide((s) => (s?.h.id === h.id ? null : s));
     });
   const zoom = (f: number) => setScale((s) => String(Math.min(4, Math.max(0.5, (Number(s) || 1) * f))));
-  const go = (j: Omit<Jump, "n">) => setJump((x) => ({ ...j, n: x.n + 1 }));
   const goPage = (n: number) => go({ page: Math.min(pages, Math.max(1, Math.round(n) || 1)) });
 
   // Si pdf.js no puede abrirlo, el PDF todavía se puede probar en el visor del navegador, o volver a subirlo.
@@ -234,6 +246,54 @@ export function Reader({ id }: { id: Id }) {
       </div>
     );
   if (!doc) return <p className="p-6 text-muted">Cargando…</p>;
+
+  const abierto = (h: Highlight) => {
+    if (side?.h.id !== h.id) return null;
+    const onClose = () => setSide(null);
+    if (side.kind === "link") return <LinkPanel key={side.source.id} source={side.source} onClose={onClose} run={run} />;
+    if (side.kind === "ai")
+      return (
+        <AiPreview
+          key={side.key}
+          command={side.command}
+          source={{ type: "highlight", id: h.id }}
+          onSaveNote={(body, noteId) => api.createNote({ id: noteId, body, highlight_id: h.id }).then((n) => setNotes((ns) => ns && [...ns, n]))}
+          onClose={onClose}
+        />
+      );
+    if (!notes) return notesError ? null : <p className="text-xs text-muted">Cargando notas…</p>;
+    return (
+      <NotePanel
+        highlight={h}
+        notes={notesOf.get(h.id) ?? []}
+        onCreated={(n) => setNotes((ns) => ns && [...ns, n])}
+        // Una edición nunca da de alta: si la nota ya se borró, su respuesta tardía se descarta.
+        onSaved={(n) => setNotes((ns) => ns && ns.map((x) => (x.id === n.id ? n : x)))}
+        onDeleted={(nid) => setNotes((ns) => ns && ns.filter((x) => x.id !== nid))}
+        onLink={(source) => setSide({ kind: "link", h, source })}
+        onClose={onClose}
+        run={run}
+      />
+    );
+  };
+  const tarjetas = orden.map((h) => {
+    const notas = notesOf.get(h.id) ?? [];
+    return {
+      h,
+      node: (
+        <Tarjeta
+          h={h}
+          notas={notas}
+          significado={labels[h.color]}
+          abierta={sel === h.id}
+          onAbrir={() => setSel((s) => (s === h.id ? null : h.id))}
+          acciones={[{ label: notas.length ? "Editar nota" : "Nota", run: onNote }, { label: "Enlazar", run: onLink }, aiActions[0]]}
+        >
+          {abierto(h)}
+        </Tarjeta>
+      ),
+    };
+  });
 
   const btn = "rounded-control px-2 py-0.5 text-sm text-ink-2 hover:bg-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40";
   const grupo = "flex items-center gap-0.5 rounded-control bg-soft p-0.5";
@@ -262,19 +322,32 @@ export function Reader({ id }: { id: Id }) {
             ))}
           </select>
         </label>
-        <button
-          type="button"
-          className={`${btn} border border-line ${panel ? "bg-accent-soft text-accent-ink" : ""}`}
-          aria-expanded={panel}
-          aria-controls="lector-panel"
-          onClick={() => setPanel((x) => !x)}
-        >
-          Subrayados
-        </button>
+        <div className={grupo}>
+          {PANELES.map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              className={`${btn} ${panel === k ? "bg-accent-soft text-accent-ink" : ""}`}
+              aria-expanded={panel === k}
+              aria-controls={k === "margen" ? "lector-margen" : "lector-panel"}
+              onClick={() => setPanel((x) => (x === k ? null : k))}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </header>
       {error && (
         <p role="alert" className="mx-4 mt-2 rounded-control bg-err-soft px-3 py-2 text-sm text-err">
           {error}
+        </p>
+      )}
+      {notesError && (
+        <p role="alert" className="mx-4 mt-2 rounded-control bg-err-soft px-3 py-2 text-sm text-err">
+          No se pudieron cargar las notas: {notesError}{" "}
+          <button type="button" onClick={reloadNotes} className="underline">
+            Reintentar
+          </button>
         </p>
       )}
       {/* min-h-80: un título largo en una ventana baja no deja el visor en cero; si no cabe, scrollea el contenido. */}
@@ -282,7 +355,11 @@ export function Reader({ id }: { id: Id }) {
         <div className="relative min-w-0 flex-1 bg-app">
           {/* z-20: por debajo del menú de selección del visor (z-30 en pdf-view.tsx). */}
           {pages > 0 && (
-            <div className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-block border border-line bg-sheet p-1 shadow-sheet">
+            <div
+              // Centrada en la hoja, no en el visor: las notas al margen ocupan su lado derecho.
+              style={{ left: panel === "margen" ? `max(6.5rem, (100% - ${MARGEN_ANCHO}px) / 2)` : "50%" }}
+              className="absolute bottom-4 z-20 flex -translate-x-1/2 items-center gap-1 rounded-block border border-line bg-sheet p-1 shadow-sheet"
+            >
               <button type="button" className={btn} aria-label="Página anterior" aria-keyshortcuts="ArrowLeft" disabled={page <= 1} onClick={() => goPage(page - 1)}>
                 ‹
               </button>
@@ -327,114 +404,28 @@ export function Reader({ id }: { id: Id }) {
               onNote={onNote}
               onLink={onLink}
               aiActions={aiActions}
+              selected={sel}
+              onSelect={setSel}
+              margen={{ abierto: panel === "margen", tarjetas }}
               fallback={fallback}
             />
           ) : (
             <p className="p-6 text-muted">Este PDF todavía no está listo para leer.</p>
           )}
         </div>
-        {/* Oculto, no desmontado: la vista previa de la IA no vuelve a pedir ni pierde lo generado. */}
-        <aside id="lector-panel" hidden={!panel} aria-label="Panel del lector" className="entra-derecha relative flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-sheet p-3">
-            <Legend labels={labels} onSave={(l) => run(async () => (setLabels(await api.putHighlightLabels(l)), true))} />
-            {notesError && (
-              <p role="alert" className="rounded-control bg-err-soft px-3 py-2 text-xs text-err">
-                No se pudieron cargar las notas: {notesError}{" "}
-                <button type="button" onClick={reloadNotes} className="underline">
-                  Reintentar
-                </button>
-              </p>
-            )}
-            {side?.kind === "note" && !notes && !notesError && <p className="text-xs text-muted">Cargando notas…</p>}
-            {side?.kind === "note" && notes && (
-              <NotePanel
-                key={side.h.id}
-                highlight={side.h}
-                notes={notesOf.get(side.h.id) ?? []}
-                onCreated={(n) => setNotes((ns) => ns && [...ns, n])}
-                // Una edición nunca da de alta: si la nota ya se borró, su respuesta tardía se descarta.
-                onSaved={(n) => setNotes((ns) => ns && ns.map((x) => (x.id === n.id ? n : x)))}
-                onDeleted={(nid) => setNotes((ns) => ns && ns.filter((x) => x.id !== nid))}
-                onLink={(source) => setSide({ kind: "link", source })}
-                onClose={() => setSide(null)}
-                run={run}
+        {panel === "margen" && orden.length > 0 && <Mapa orden={orden} page={page} sel={sel} onIr={(h) => go({ highlightId: h.id })} />}
+        {(panel === "refs" || panel === "colores") && (
+          <aside id="lector-panel" aria-label="Panel del lector" className="entra-derecha relative flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-sheet p-3">
+            {panel === "colores" ? (
+              <Legend labels={labels} onSave={(l) => run(async () => (setLabels(await api.putHighlightLabels(l)), true))} />
+            ) : (
+              <References
+                targets={[{ type: "document", id }, ...highlights.map((h) => ({ type: "highlight" as const, id: h.id }))]}
+                empty="Todavía nada enlaza a este documento ni a sus subrayados."
               />
             )}
-            {side?.kind === "ai" && (
-              <AiPreview
-                key={side.key}
-                command={side.command}
-                source={{ type: "highlight", id: side.h.id }}
-                onSaveNote={(body, noteId) =>
-                  api.createNote({ id: noteId, body, highlight_id: side.h.id }).then((n) => setNotes((ns) => ns && [...ns, n]))
-                }
-                onClose={() => setSide(null)}
-              />
-            )}
-            {side?.kind === "link" && <LinkPanel key={side.source.id} source={side.source} onClose={() => setSide(null)} run={run} />}
-            <div role="tablist" aria-label="Contenido del panel" className="flex gap-1">
-              {(
-                [
-                  ["highlights", "Subrayados"],
-                  ["refs", "Referencias"],
-                ] as const
-              ).map(([k, label]) => (
-                <button
-                  key={k}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === k}
-                  onClick={() => setTab(k)}
-                  className={`rounded-control px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-accent ${tab === k ? "bg-accent-soft text-accent-ink" : "text-ink-2"}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div role="tabpanel" aria-label={tab === "highlights" ? "Subrayados" : "Referencias"}>
-              {tab === "refs" ? (
-                <References
-                  targets={[{ type: "document", id }, ...highlights.map((h) => ({ type: "highlight" as const, id: h.id }))]}
-                  empty="Todavía nada enlaza a este documento ni a sus subrayados."
-                />
-              ) : byPage.length ? (
-                byPage.map(([n, hs]) => (
-                  <section key={n} aria-label={`Página ${n}`} className="mb-3">
-                    <h2 className="etiqueta mb-1">Página {n}</h2>
-                    <ul className="flex flex-col gap-1">
-                      {hs.map((h) => (
-                        <li key={h.id}>
-                          <button
-                            type="button"
-                            onClick={() => go({ highlightId: h.id })}
-                            className="flex w-full items-start gap-2 rounded-control p-1.5 text-left text-sm hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent"
-                          >
-                            <span aria-hidden className={`mt-1 size-3 shrink-0 rounded-full ${COLOR_BG[h.color]}`} />
-                            <span className="line-clamp-3 text-ink-2">
-                              <span className="sr-only">{labels[h.color]}: </span>
-                              {h.text}
-                            </span>
-                          </button>
-                          {(notesOf.get(h.id) ?? []).map((n) => (
-                            <button
-                              key={n.id}
-                              type="button"
-                              onClick={() => (onNote(h), go({ highlightId: h.id }))}
-                              className="ml-5 block w-[calc(100%-1.25rem)] rounded-control border-l-2 border-line px-2 py-1 text-left text-xs whitespace-pre-line text-ink-2 hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent"
-                            >
-                              <span className="sr-only">Nota: </span>
-                              {n.body}
-                            </button>
-                          ))}
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ))
-              ) : (
-                <p className="text-sm text-muted">Selecciona texto en el PDF para subrayarlo.</p>
-              )}
-            </div>
           </aside>
+        )}
       </div>
     </section>
   );
