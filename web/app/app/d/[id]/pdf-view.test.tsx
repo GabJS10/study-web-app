@@ -121,6 +121,9 @@ describe("visor", () => {
       </Activity>,
     );
     await waitFor(() => expect(scrollSets).toContain(2000 - 16));
+    const visor = document.querySelector<HTMLElement>(".overflow-auto")!;
+    visor.scrollTop = 500; // siguió leyendo en otro sitio
+    fireEvent.scroll(visor);
     scrollSets.length = 0;
     rerender(
       <Activity mode="hidden">
@@ -309,6 +312,20 @@ describe("notas al margen", () => {
     expect(boton.isConnected).toBe(true);
     expect(screen.queryByRole("button", { name: "nota b" })).toBeNull();
   });
+});
+
+it("ocultar las notas no mueve el PDF aunque una tarjeta sobresalga por debajo de la última página (CodeRabbit, PR #54)", async () => {
+  let alto = 5000; // con las tarjetas; las páginas miden siempre lo mismo
+  Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get: () => alto });
+  onTestFinished(() => void delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight);
+  const margen = { abierto: true, tarjetas: [{ h: HL, node: <p>nota</p> }] };
+  const p = props({ jump: { page: 2, n: 1 }, margen });
+  const { rerender } = render(<PdfView {...p} />);
+  await waitFor(() => expect(scrollSets).toContain(2000 - 16));
+  scrollSets.length = 0;
+  alto = 3000;
+  rerender(<PdfView {...p} margen={{ ...margen, abierto: false }} />);
+  expect(scrollSets.at(-1)).toBe(2000 - 16);
 });
 
 describe("ancho del visor", () => {

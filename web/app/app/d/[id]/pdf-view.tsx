@@ -171,9 +171,11 @@ export default function PdfView(p: PdfViewProps) {
   }, [ids]);
 
   // Al cambiar el ancho (zoom, ventana) las páginas crecen o se achican: se conserva el mismo punto del documento.
+  // Fracción del alto de las páginas, sin contar las tarjetas que sobresalen por debajo de la última.
   const frac = useRef(0);
+  const hojas = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (box.current) box.current.scrollTop = frac.current * box.current.scrollHeight;
+    if (box.current && hojas.current) box.current.scrollTop = frac.current * hojas.current.offsetHeight;
   }, [width]);
 
   // Saltos: a una página (?page=) o a un subrayado (?h= o clic en el panel). Espera a conocer el ancho real.
@@ -194,7 +196,7 @@ export default function PdfView(p: PdfViewProps) {
     const b = box.current;
     if (!b) return; // puede llegar un scroll con el visor ya desmontado u oculto
     setMenu(null);
-    frac.current = b.scrollTop / b.scrollHeight;
+    frac.current = b.scrollTop / (hojas.current?.offsetHeight || 1);
     if (pinned.current && Math.abs(b.scrollTop - pinned.current.top) < 1) return p.onPage(pinned.current.page);
     pinned.current = null;
     const top = b.scrollTop + b.clientHeight / 3;
@@ -303,7 +305,7 @@ export default function PdfView(p: PdfViewProps) {
     >
       <div className="flex w-max min-w-full">
       {/* El teclado solo aquí: Escape dentro de una nota al margen no es del menú del visor. */}
-      <div className="flex-1" onKeyUp={(e) => (e.key === "Escape" ? close() : e.shiftKey && onSelectEnd())}>
+      <div ref={hojas} className="flex-1" onKeyUp={(e) => (e.key === "Escape" ? close() : e.shiftKey && onSelectEnd())}>
       {/* suspense={false}: con Suspense (lo que hace react-pdf por defecto) cada página nueva suspendía y el límite
           de dynamic() ocultaba todo el visor un instante (el parpadeo, y el scroll se cortaba), y un PDF que no carga
           rompía la ruta en vez de mostrar `error`. */}

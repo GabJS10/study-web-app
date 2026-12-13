@@ -414,18 +414,23 @@ export function Reader({ id }: { id: Id }) {
           )}
         </div>
         {panel === "margen" && orden.length > 0 && <Mapa orden={orden} page={page} sel={sel} onIr={(h) => go({ highlightId: h.id })} />}
-        {(panel === "refs" || panel === "colores") && (
-          <aside id="lector-panel" aria-label="Panel del lector" className="entra-derecha relative flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-sheet p-3">
-            {panel === "colores" ? (
-              <Legend labels={labels} onSave={(l) => run(async () => (setLabels(await api.putHighlightLabels(l)), true))} />
-            ) : (
-              <References
-                targets={[{ type: "document", id }, ...highlights.map((h) => ({ type: "highlight" as const, id: h.id }))]}
-                empty="Todavía nada enlaza a este documento ni a sus subrayados."
-              />
-            )}
-          </aside>
-        )}
+        <aside
+          id="lector-panel"
+          hidden={panel !== "refs" && panel !== "colores"}
+          aria-label="Panel del lector"
+          className="entra-derecha relative flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-sheet p-3"
+        >
+          {/* Oculta, no desmontada: lo escrito en la leyenda sin guardar no se pierde al mirar otro panel. */}
+          <div hidden={panel !== "colores"}>
+            <Legend labels={labels} onSave={(l) => run(async () => (setLabels(await api.putHighlightLabels(l)), true))} />
+          </div>
+          {panel === "refs" && (
+            <References
+              targets={[{ type: "document", id }, ...highlights.map((h) => ({ type: "highlight" as const, id: h.id }))]}
+              empty="Todavía nada enlaza a este documento ni a sus subrayados."
+            />
+          )}
+        </aside>
       </div>
     </section>
   );

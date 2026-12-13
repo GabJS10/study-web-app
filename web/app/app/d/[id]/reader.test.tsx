@@ -202,6 +202,10 @@ describe("lector", () => {
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await screen.findByText("Sin conexión.");
     expect((screen.getByLabelText("Significado del color Duda") as HTMLInputElement).value).toBe("No entiendo");
+    fireEvent.click(screen.getByRole("button", { name: "Referencias" })); // mirar otro panel no lo borra (CodeRabbit, PR #54)
+    expect(screen.queryByRole("form", { name: "Editar colores" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Colores" }));
+    expect((screen.getByLabelText("Significado del color Duda") as HTMLInputElement).value).toBe("No entiendo");
   });
 
   it("si el lector no puede cargar, ofrece abrir el PDF en el navegador (CodeRabbit, PR #5)", async () => {
