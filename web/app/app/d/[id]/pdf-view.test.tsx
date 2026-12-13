@@ -121,6 +121,9 @@ describe("visor", () => {
       </Activity>,
     );
     await waitFor(() => expect(scrollSets).toContain(2000 - 16));
+    const visor = document.querySelector<HTMLElement>(".overflow-auto")!;
+    visor.scrollTop = 500; // siguió leyendo en otro sitio
+    fireEvent.scroll(visor);
     scrollSets.length = 0;
     rerender(
       <Activity mode="hidden">
@@ -285,6 +288,44 @@ describe("visor", () => {
     fireEvent.scroll(visor);
     expect(onPage).toHaveBeenLastCalledWith(1);
   });
+});
+
+describe("notas al margen", () => {
+  it("cada tarjeta queda a la altura de su subrayado sin pisarse; Escape en ella no toca el menú; oculta no se desmonta", async () => {
+    const b = { ...HL, id: "b", position: { ...HL.position, boundingRect: { ...rect, y1: 0.21 } } };
+    const tarjetas = [HL, b].map((h) => ({ h, node: <button type="button">nota {h.id}</button> }));
+    const p = props({ highlights: [HL, b], margen: { abierto: true, tarjetas } });
+    const { rerender } = render(<PdfView {...p} />);
+    const boton = await screen.findByRole("button", { name: "nota b" });
+    const tops = () => [...document.querySelectorAll<HTMLElement>("[data-tarjeta]")].map((e) => parseFloat(e.style.top));
+    // Hoja: 600 - 320 (notas) - 32 = 248 de ancho y 322,4 de alto; la página 2 empieza en 16 + 322,4 + 16.
+    const y = 16 + 322.4 + 16 - 8;
+    await waitFor(() => expect(tops()[0]).toBeCloseTo(y + 0.2 * 322.4));
+    expect(tops()[1]).toBeCloseTo(y + 0.2 * 322.4 + 40 + 8); // se pisaban: baja
+    rerender(<PdfView {...p} selected="b" />);
+    expect(tops()[1]).toBeCloseTo(y + 0.21 * 322.4); // elegida: junto a su línea
+    fireEvent.click(await screen.findAllByRole("button", { name: "Subrayado Definición: Costo fijo" }).then((x) => x[0]));
+    boton.focus();
+    fireEvent.keyUp(boton, { key: "Escape" });
+    expect(document.activeElement).toBe(boton);
+    rerender(<PdfView {...p} margen={{ abierto: false, tarjetas }} />);
+    expect(boton.isConnected).toBe(true);
+    expect(screen.queryByRole("button", { name: "nota b" })).toBeNull();
+  });
+});
+
+it("ocultar las notas no mueve el PDF aunque una tarjeta sobresalga por debajo de la última página (CodeRabbit, PR #54)", async () => {
+  let alto = 5000; // con las tarjetas; las páginas miden siempre lo mismo
+  Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get: () => alto });
+  onTestFinished(() => void delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight);
+  const margen = { abierto: true, tarjetas: [{ h: HL, node: <p>nota</p> }] };
+  const p = props({ jump: { page: 2, n: 1 }, margen });
+  const { rerender } = render(<PdfView {...p} />);
+  await waitFor(() => expect(scrollSets).toContain(2000 - 16));
+  scrollSets.length = 0;
+  alto = 3000;
+  rerender(<PdfView {...p} margen={{ ...margen, abierto: false }} />);
+  expect(scrollSets.at(-1)).toBe(2000 - 16);
 });
 
 describe("ancho del visor", () => {

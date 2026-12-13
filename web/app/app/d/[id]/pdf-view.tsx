@@ -3,12 +3,13 @@
 // Visor de PDF con subrayado (fase 5) sobre react-pdf (pdf.js). Solo se dibujan las páginas visibles y las cercanas;
 // las demás son un hueco del mismo tamaño. La capa de subrayado es nuestra: rectángulos en 0..1 de la página
 // (no dependen del zoom), un botón accesible por subrayado y los menús de color. Se carga solo en el cliente.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/TextLayer.css";
-import type { Highlight, HighlightColor, HighlightLabels, HighlightPosition } from "@/lib/api-types";
+import type { Highlight, HighlightColor, HighlightLabels, HighlightPosition, Id } from "@/lib/api-types";
 import { clipToPage, toPosition } from "@/lib/highlight-geometry";
 import { COLOR_BG } from "@/lib/highlight-colors";
+import { colocar, MARGEN_ANCHO } from "./colocar";
 import { ColorMenu } from "./menus";
 
 // El worker sale del bundle (misma versión que fija react-pdf), sin CDN.
@@ -50,6 +51,11 @@ export type PdfViewProps = {
   onLink?: (h: Highlight) => void;
   /** Opciones con IA del subrayado (fase 6): Explicar, Flashcard, Preguntar. */
   aiActions?: { label: string; run: (h: Highlight) => void }[];
+  /** El subrayado elegido: va enmarcado y su tarjeta queda junto a su línea. */
+  selected?: Id | null;
+  onSelect?: (id: Id) => void;
+  /** Notas al margen, en el orden del documento. Cerrado se oculta sin desmontar: no se pierde lo que hace la IA. */
+  margen?: { abierto: boolean; tarjetas: { h: Highlight; node: React.ReactNode }[] };
   fallback?: React.ReactNode; // enlace para abrir el PDF de otra forma si pdf.js no puede
 };
 
@@ -70,7 +76,6 @@ export default function PdfView(p: PdfViewProps) {
   const [ventana, setVentana] = useState(() => window.innerWidth); // ver «Dos anchos», abajo
   const [near, setNear] = useState<Set<number>>(() => new Set([1]));
   const [menu, setMenu] = useState<Menu | null>(null);
-  const [flash, setFlash] = useState<string | null>(null);
   const [opener, setOpener] = useState<HTMLElement | null>(null); // dónde estaba el foco al abrir el menú: vuelve ahí al cerrarlo
   const applied = useRef(-1); // último salto aplicado: al reaparecer (caché de Next) no se repite
   // Cada carga del documento vuelve a montar sus páginas (p. ej. al reaparecer de la caché de Next), aunque sean
@@ -81,7 +86,8 @@ export default function PdfView(p: PdfViewProps) {
   const pinned = useRef<{ page: number; top: number } | null>(null);
 
   const theme = p.theme ?? "light";
-  const width = Math.max(200, (boxWidth - 2 * GAP) * (Number(p.scale) || 1));
+  const margen = p.margen?.abierto ? MARGEN_ANCHO : 0;
+  const width = Math.max(200, (boxWidth - margen - 2 * GAP) * (Number(p.scale) || 1));
   const dibujo = Math.max(width, (ventana - 2 * GAP) * (Number(p.scale) || 1)); // ancho al que se dibujan
   const pageEl = (n: number) => box.current?.querySelector<HTMLElement>(`[data-page="${n}"]`) ?? null;
 
@@ -140,10 +146,36 @@ export default function PdfView(p: PdfViewProps) {
     };
   }, [pages, loads]);
 
+  // Notas al margen: cada tarjeta a la altura de su subrayado. Se recolocan en cada render y cuando una cambia de alto
+  // (al abrirla, al escribir una nota o mientras responde la IA). Sin páginas (cargando o con error) van en lista.
+  // Antes que el efecto del scroll de abajo: una tarjeta en su sitio viejo alarga el documento y lo movería de página.
+  const columna = useRef<HTMLElement>(null);
+  const tarjetas = p.margen?.tarjetas ?? [];
+  const acomodar = () => {
+    if (!margen || !columna.current) return;
+    const tops = [0]; // dónde empieza cada página: el hueco y las anteriores
+    for (let n = 0; n < pages; n++) tops.push(tops[n] + GAP + width * ratios[n]);
+    const ys = tarjetas.map(({ h }) => (pages ? (tops[h.page_number - 1] ?? 0) + GAP + h.position.boundingRect.y1 * width * (ratios[h.page_number - 1] ?? 0) - 8 : 0));
+    const els = [...columna.current.querySelectorAll<HTMLElement>(":scope > [data-tarjeta]")];
+    const alturas = colocar(ys, els.map((el) => el.offsetHeight), tarjetas.findIndex(({ h }) => h.id === p.selected));
+    els.forEach((el, i) => (el.style.top = `${alturas[i]}px`));
+  };
+  useLayoutEffect(acomodar);
+  const alCambiarDeAlto = useEffectEvent(acomodar);
+  const ids = tarjetas.map(({ h }) => h.id).join();
+  useEffect(() => {
+    if (!ids) return;
+    const ro = new ResizeObserver(() => alCambiarDeAlto());
+    columna.current?.querySelectorAll(":scope > [data-tarjeta]").forEach((el) => ro.observe(el));
+    return () => ro.disconnect();
+  }, [ids]);
+
   // Al cambiar el ancho (zoom, ventana) las páginas crecen o se achican: se conserva el mismo punto del documento.
+  // Fracción del alto de las páginas, sin contar las tarjetas que sobresalen por debajo de la última.
   const frac = useRef(0);
+  const hojas = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (box.current) box.current.scrollTop = frac.current * box.current.scrollHeight;
+    if (box.current && hojas.current) box.current.scrollTop = frac.current * hojas.current.offsetHeight;
   }, [width]);
 
   // Saltos: a una página (?page=) o a un subrayado (?h= o clic en el panel). Espera a conocer el ancho real.
@@ -157,8 +189,6 @@ export default function PdfView(p: PdfViewProps) {
     pinned.current = { page: Number(el.dataset.page), top: box.current.scrollTop };
     onScroll(); // ya, sin esperar al evento de scroll (a veces no llega): guarda la posición y la página del contador
     applied.current = p.jump.n;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- marca el subrayado al que se saltó
-    if (h) setFlash(h.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- el salto se aplica cuando cambia su contador o al cargar
   }, [p.jump.n, pages, boxWidth > 0]);
 
@@ -166,7 +196,7 @@ export default function PdfView(p: PdfViewProps) {
     const b = box.current;
     if (!b) return; // puede llegar un scroll con el visor ya desmontado u oculto
     setMenu(null);
-    frac.current = b.scrollTop / b.scrollHeight;
+    frac.current = b.scrollTop / (hojas.current?.offsetHeight || 1);
     if (pinned.current && Math.abs(b.scrollTop - pinned.current.top) < 1) return p.onPage(pinned.current.page);
     pinned.current = null;
     const top = b.scrollTop + b.clientHeight / 3;
@@ -219,6 +249,7 @@ export default function PdfView(p: PdfViewProps) {
 
   function openHighlight(h: Highlight, el: HTMLElement) {
     const r = h.position.boundingRect;
+    p.onSelect?.(h.id);
     open({ kind: "highlight", h, x: el.offsetLeft + r.x1 * el.offsetWidth, y: el.offsetTop + r.y2 * el.offsetHeight + 6, above: el.offsetTop + r.y1 * el.offsetHeight - 6 });
   }
 
@@ -228,12 +259,13 @@ export default function PdfView(p: PdfViewProps) {
     const m = menuBox.current;
     const b = box.current;
     if (!m || !b || !menu) return;
-    m.style.maxWidth = `${b.clientWidth - 2 * MARGEN}px`;
-    const left = Math.min(menu.x, b.scrollLeft + b.clientWidth - m.offsetWidth - MARGEN);
+    const ancho = b.clientWidth - margen;
+    m.style.maxWidth = `${ancho - 2 * MARGEN}px`;
+    const left = Math.min(menu.x, b.scrollLeft + ancho - m.offsetWidth - MARGEN);
     m.style.left = `${Math.max(b.scrollLeft + MARGEN, left)}px`;
     const below = menu.y + m.offsetHeight <= b.scrollTop + b.clientHeight - MARGEN;
     m.style.top = `${below ? menu.y : Math.max(b.scrollTop + MARGEN, menu.above - m.offsetHeight)}px`;
-  }, [menu]);
+  }, [menu, margen]);
 
   // Clic sobre un subrayado (los rectángulos dejan pasar el ratón para que el texto se pueda seguir seleccionando).
   function onClick(e: React.MouseEvent) {
@@ -268,10 +300,12 @@ export default function PdfView(p: PdfViewProps) {
       ref={box}
       onScroll={onScroll}
       onMouseUp={onSelectEnd}
-      onKeyUp={(e) => (e.key === "Escape" ? close() : e.shiftKey && onSelectEnd())}
       onClick={onClick}
       className="absolute inset-0 overflow-auto"
     >
+      <div className="flex w-max min-w-full">
+      {/* El teclado solo aquí: Escape dentro de una nota al margen no es del menú del visor. */}
+      <div ref={hojas} className="flex-1" onKeyUp={(e) => (e.key === "Escape" ? close() : e.shiftKey && onSelectEnd())}>
       {/* suspense={false}: con Suspense (lo que hace react-pdf por defecto) cada página nueva suspendía y el límite
           de dynamic() ocultaba todo el visor un instante (el parpadeo, y el scroll se cortaba), y un PDF que no carga
           rompía la ruta en vez de mostrar `error`. */}
@@ -334,7 +368,7 @@ export default function PdfView(p: PdfViewProps) {
                       key={i}
                       aria-hidden
                       // Multiply sobre fondo oscuro no se ve: ahí el color va con transparencia.
-                      className={`pointer-events-none absolute ${theme === "dark" ? "opacity-40" : "mix-blend-multiply"} ${COLOR_BG[h.color]} ${flash === h.id ? "outline-2 outline-accent" : ""}`}
+                      className={`pointer-events-none absolute ${theme === "dark" ? "opacity-40" : "mix-blend-multiply"} ${COLOR_BG[h.color]} ${p.selected === h.id ? "outline-2 outline-accent" : ""}`}
                       style={{ left: `${q.x1 * 100}%`, top: `${q.y1 * 100}%`, width: `${(q.x2 - q.x1) * 100}%`, height: `${(q.y2 - q.y1) * 100}%` }}
                     />
                   ))}
@@ -391,6 +425,31 @@ export default function PdfView(p: PdfViewProps) {
           </div>
         )}
       </Document>
+      </div>
+      {/* Dentro del mismo scroll que las páginas, y pegada a la derecha si el zoom las ensancha. Pulsar en ella suelta
+          la selección del PDF: si no, al soltar el ratón se abriría el menú de subrayar. */}
+      {p.margen && (
+        <aside
+          ref={columna}
+          id="lector-margen"
+          hidden={!p.margen.abierto}
+          aria-label="Notas al margen"
+          onMouseDown={() => window.getSelection()?.removeAllRanges()}
+          style={{ width: MARGEN_ANCHO }}
+          className="sticky right-0 z-10 shrink-0 bg-app"
+        >
+          {tarjetas.length ? (
+            tarjetas.map(({ h, node }) => (
+              <div key={h.id} data-tarjeta className={`absolute right-3 left-1 ${p.selected === h.id ? "z-10" : ""}`}>
+                {node}
+              </div>
+            ))
+          ) : (
+            <p className="sticky top-4 py-4 pr-4 pl-2 text-sm text-muted">Selecciona texto en el PDF para subrayarlo.</p>
+          )}
+        </aside>
+      )}
+      </div>
     </div>
   );
 }

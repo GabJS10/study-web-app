@@ -36,7 +36,15 @@ vi.mock("../../pomodoro", () => ({ notifyPageOpen: h.notifyPageOpen }));
 vi.mock("next/dynamic", () => ({
   default: () => (p: PdfViewProps) => {
     h.view = p;
-    return <div data-testid="visor" />;
+    return (
+      <div data-testid="visor">
+        <aside aria-label="Notas al margen" hidden={!p.margen!.abierto}>
+          {p.margen!.tarjetas.map((t) => (
+            <div key={t.h.id}>{t.node}</div>
+          ))}
+        </aside>
+      </div>
+    );
   },
 }));
 vi.mock("@/lib/api-client", () => ({ api: h.api, call: vi.fn() }));
@@ -56,6 +64,10 @@ vi.mock("../../ai-preview", async () => {
   };
 });
 
+globalThis.ResizeObserver = class {
+  observe() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
 const { Reader } = await import("./reader");
 const { ColorMenu } = await import("./menus");
 const { DEFAULT_LABELS } = await import("@/lib/highlight-colors");
@@ -109,7 +121,7 @@ describe("notas y enlaces desde un subrayado", () => {
     await screen.findByTestId("visor");
     act(() => h.view!.aiActions![0].run(HL));
     expect(await screen.findByRole("region", { name: "vista previa" })).toBeTruthy();
-    const toggle = document.querySelector<HTMLButtonElement>('[aria-controls="lector-panel"]')!;
+    const toggle = screen.getByRole("button", { name: "Subrayados" });
     fireEvent.click(toggle);
     expect(screen.queryByRole("region", { name: "vista previa" })).toBeNull(); // oculto
     fireEvent.click(toggle);
@@ -127,8 +139,9 @@ describe("notas y enlaces desde un subrayado", () => {
     fireEvent.change(await screen.findByLabelText("Nueva nota del subrayado"), { target: { value: "Preguntar en clase" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar nota" }));
     await waitFor(() => expect(h.api.createNote).toHaveBeenCalledWith(expect.objectContaining({ body: "Preguntar en clase", highlight_id: HL.id })));
-    const panel = screen.getByRole("tabpanel", { name: "Subrayados" });
-    await within(panel).findByText("Preguntar en clase");
+    const panel = screen.getByRole("complementary", { name: "Notas al margen" });
+    fireEvent.click(await within(panel).findByRole("button", { name: "Cerrar notas" }));
+    within(panel).getByRole("button", { name: /Nota:\s*Preguntar en clase/ });
   });
 
   it("«Enlazar a página» busca páginas y crea el enlace desde el subrayado", async () => {
@@ -158,21 +171,21 @@ describe("lector", () => {
 
     await h.view!.onCreate(POS, "Costo fijo: no cambia con la producción", "green");
     expect(h.api.createHighlight).toHaveBeenCalledWith(expect.objectContaining({ document_id: DOC.id, page_number: 2, color: "green", position: POS }));
-    const panel = screen.getByRole("tabpanel", { name: "Subrayados" });
+    const panel = screen.getByRole("complementary", { name: "Notas al margen" });
     await within(panel).findByRole("button", { name: /Fórmula:\s*Costo fijo/ });
     unmount();
 
     render(<Reader id={DOC.id} />);
-    const otra = await screen.findByRole("tabpanel", { name: "Subrayados" });
-    within(otra).getByRole("heading", { name: "Página 2" });
-    const item = await within(otra).findByRole("button", { name: /Fórmula:\s*Costo fijo/ });
-    fireEvent.click(item);
+    const otra = await screen.findByRole("complementary", { name: "Notas al margen" });
+    await within(otra).findByRole("article", { name: "Subrayado de la página 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Página 2: 1 subrayado" })); // en el mapa
     await waitFor(() => expect(h.view!.jump.highlightId).toBe(saved[0].id));
   });
 
   it("la leyenda de colores se edita y se guarda", async () => {
     render(<Reader id={DOC.id} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Editar colores" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Colores" }));
+    fireEvent.click(screen.getByRole("button", { name: "Editar colores" }));
     const input = screen.getByLabelText("Significado del color Duda");
     fireEvent.change(input, { target: { value: "No entiendo" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
@@ -183,10 +196,15 @@ describe("lector", () => {
   it("si guardar la leyenda falla, el borrador queda para reintentar (CodeRabbit, PR #5)", async () => {
     h.api.putHighlightLabels.mockRejectedValueOnce(new Error("Sin conexión."));
     render(<Reader id={DOC.id} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Editar colores" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Colores" }));
+    fireEvent.click(screen.getByRole("button", { name: "Editar colores" }));
     fireEvent.change(screen.getByLabelText("Significado del color Duda"), { target: { value: "No entiendo" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await screen.findByText("Sin conexión.");
+    expect((screen.getByLabelText("Significado del color Duda") as HTMLInputElement).value).toBe("No entiendo");
+    fireEvent.click(screen.getByRole("button", { name: "Referencias" })); // mirar otro panel no lo borra (CodeRabbit, PR #54)
+    expect(screen.queryByRole("form", { name: "Editar colores" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Colores" }));
     expect((screen.getByLabelText("Significado del color Duda") as HTMLInputElement).value).toBe("No entiendo");
   });
 
@@ -270,6 +288,30 @@ describe("mejoras del uso diario", () => {
     await waitFor(() => expect(h.view!.theme).toBe("dark"));
     document.documentElement.removeAttribute("data-theme");
     localStorage.clear();
+  });
+});
+
+describe("mapa de subrayados", () => {
+  it("↑ y ↓ van de un subrayado a otro; si se pasó de página, desde la que se está leyendo", async () => {
+    const en = (id: string, page_number: number) => ({ ...HL, id, page_number });
+    saved = [en("c", 9), en("a", 2), en("b", 2)];
+    render(<Reader id={DOC.id} />);
+    await screen.findByTestId("visor");
+    const pulsar = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    act(() => h.view!.onPage(2));
+    pulsar("Subrayado siguiente");
+    expect(h.view!.jump.highlightId).toBe("a");
+    pulsar("Subrayado siguiente");
+    expect(h.view!.jump.highlightId).toBe("b");
+    act(() => h.view!.onPage(5)); // siguió leyendo
+    pulsar("Subrayado siguiente");
+    expect(h.view!.jump.highlightId).toBe("c");
+    act(() => h.view!.onPage(5));
+    pulsar("Subrayado anterior");
+    expect(h.view!.jump.highlightId).toBe("b");
+    act(() => h.view!.onPage(9));
+    pulsar("Subrayado anterior");
+    expect(h.view!.jump.highlightId).toBe("b");
   });
 });
 
@@ -402,7 +444,7 @@ describe("arreglos de la revisión", () => {
     h.api.listNotes.mockResolvedValueOnce({ items: [NOTE], next_cursor: null });
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     await screen.findByLabelText("Nueva nota del subrayado");
-    expect(within(screen.getByRole("tabpanel", { name: "Subrayados" })).getByText("Preguntar en clase")).toBeTruthy();
+    expect(within(screen.getByRole("complementary", { name: "Notas al margen" })).getByText("Preguntar en clase")).toBeTruthy();
   });
 
   it("«Guardar nota»: sin doble envío, mismo id al reintentar tras un fallo y no borra lo escrito mientras guardaba", async () => {
@@ -442,7 +484,7 @@ describe("arreglos de la revisión", () => {
     await waitFor(() => expect(screen.queryByRole("article", { name: "Nota" })).toBeNull());
     await act(async () => lento.resolve({ ...NOTE, body: "Otra cosa" }));
     expect(screen.queryByText("Otra cosa")).toBeNull();
-    expect(within(screen.getByRole("tabpanel", { name: "Subrayados" })).queryByText(/Preguntar en clase|Otra cosa/)).toBeNull();
+    expect(within(screen.getByRole("complementary", { name: "Notas al margen" })).queryByText(/Preguntar en clase|Otra cosa/)).toBeNull();
   });
 
   it("mandar a la papelera un subrayado cierra su panel de notas y quita sus notas", async () => {
@@ -458,7 +500,7 @@ describe("arreglos de la revisión", () => {
     expect(screen.queryByText("Preguntar en clase")).toBeNull();
   });
 
-  it("el panel del subrayado muestra sus enlaces y los de sus notas, y deja quitarlos; pulsar una nota salta al subrayado", async () => {
+  it("el panel del subrayado muestra sus enlaces y los de sus notas, y deja quitarlos; se abre con «Editar nota» en su tarjeta", async () => {
     saved = [HL];
     h.api.listNotes.mockResolvedValue({ items: [NOTE], next_cursor: null });
     const P = "0193f0aa-0000-7000-8000-0000000000f1";
@@ -470,9 +512,12 @@ describe("arreglos de la revisión", () => {
     }));
     render(<Reader id={DOC.id} />);
     await screen.findByTestId("visor");
-    const nota = await within(screen.getByRole("tabpanel", { name: "Subrayados" })).findByRole("button", { name: /Preguntar en clase/ });
+    const nota = await within(screen.getByRole("complementary", { name: "Notas al margen" })).findByRole("button", { name: /Preguntar en clase/ });
+    const { n } = h.view!.jump;
     fireEvent.click(nota);
-    await waitFor(() => expect(h.view!.jump.highlightId).toBe(HL.id));
+    expect(h.view!.selected).toBe(HL.id);
+    expect(h.view!.jump.n).toBe(n); // la tarjeta ya está junto a su línea: elegirla no mueve el PDF
+    fireEvent.click(screen.getByRole("button", { name: "Editar nota" }));
     const panel = await screen.findByRole("region", { name: "Notas del subrayado" });
     expect((await within(panel).findByRole("link", { name: /Costos fijos/ })).getAttribute("href")).toBe(`/app/p/${P}`);
     expect(h.api.listLinks).toHaveBeenCalledWith("note", NOTE.id);
