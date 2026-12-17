@@ -271,6 +271,12 @@ describe("resumir las referencias de una página", () => {
 
     const req = (source: Record<string, unknown>) => prepareCommand(u, { id: id(), command: "summarize", source, tz: "UTC" }, { quota: false });
     expect(await settle(req({ type: "page", id: p }))).toEqual(apiErr(400, "validation_error"));
+    // Solo una mención (sin texto propio) también cuenta como vacía.
+    await pages.update(u, p, {
+      base_version: 1,
+      content: [{ id: "b1", type: "paragraph", props: {}, content: [{ type: "mention", props: { type: "document", id: d, label: "Libro" } }, { type: "text", text: "  ", styles: {} }], children: [] }],
+    });
+    expect(await settle(req({ type: "page", id: p }))).toEqual(apiErr(400, "validation_error"));
     const { source } = await req({ type: "page", id: p, references: true });
     expect(source.text).toBe("Subrayado (Libro, p. 3): Costo fijo\nNota: Lo que no cambia con el volumen\n\nNota: Repasar para el parcial");
 

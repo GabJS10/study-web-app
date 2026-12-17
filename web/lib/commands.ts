@@ -89,7 +89,9 @@ async function readSource(userId: string, src: CommandSource): Promise<PreparedC
         .where(and(eq(pages.id, src.id), isNull(pages.deletedAt)));
       if (!p) throw notFound();
       if (src.references) return { text: await referencesText(tx, src.id) };
-      return { text: src.block_ids ? blocksText(p.content, src.block_ids) : p.plainText };
+      if (src.block_ids) return { text: blocksText(p.content, src.block_ids) };
+      // Solo menciones (p. ej. «@Retórica») no es contenido: sin texto propio, el panel ofrece resumir las referencias.
+      return { text: plainText(p.content, false).trim() ? p.plainText : "" };
     }
     const { h } = await aliveHighlight(tx, src.id); // ajeno, en la papelera o de un documento en la papelera: 404
     const ctx = await tx
