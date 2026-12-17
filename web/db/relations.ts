@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm/relations";
-import { user, session, account, subjects, pages, images, documents, chunks, highlights, notes, links, focusSettings, focusSessions, assistantMessages, aiCalls, tasks, readings, highlightLabels, flashcards, flashcardReviews, quizzes, quizAttempts, memories, aiSettings, aiKeys, evalRuns, evalResults, evalQuestions } from "./schema";
+import { user, session, account, subjects, pages, images, documents, chunks, highlights, notes, links, focusSettings, focusSessions, assistantMessages, aiCalls, tasks, readings, highlightLabels, flashcards, flashcardReviews, quizzes, quizAttempts, memories, aiSettings, aiKeys, readingLog, evalRuns, evalResults, evalQuestions } from "./schema";
 
 export const sessionRelations = relations(session, ({one}) => ({
 	user: one(user, {
@@ -32,6 +32,7 @@ export const userRelations = relations(user, ({many}) => ({
 	aiSettings: many(aiSettings),
 	aiKeys: many(aiKeys),
 	documents: many(documents),
+	readingLogs: many(readingLog),
 }));
 
 export const accountRelations = relations(account, ({one}) => ({
@@ -200,7 +201,7 @@ export const tasksRelations = relations(tasks, ({one}) => ({
 	}),
 }));
 
-export const readingsRelations = relations(readings, ({one}) => ({
+export const readingsRelations = relations(readings, ({one, many}) => ({
 	user: one(user, {
 		fields: [readings.userId],
 		references: [user.id]
@@ -213,6 +214,7 @@ export const readingsRelations = relations(readings, ({one}) => ({
 		fields: [readings.userId],
 		references: [documents.id]
 	}),
+	readingLogs: many(readingLog),
 }));
 
 export const highlightLabelsRelations = relations(highlightLabels, ({one}) => ({
@@ -302,6 +304,17 @@ export const aiKeysRelations = relations(aiKeys, ({one}) => ({
 	user: one(user, {
 		fields: [aiKeys.userId],
 		references: [user.id]
+	}),
+}));
+
+export const readingLogRelations = relations(readingLog, ({one}) => ({
+	user: one(user, {
+		fields: [readingLog.userId],
+		references: [user.id]
+	}),
+	reading: one(readings, {
+		fields: [readingLog.userId],
+		references: [readings.id]
 	}),
 }));
 

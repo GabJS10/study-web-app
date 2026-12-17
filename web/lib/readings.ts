@@ -1,7 +1,7 @@
 // Servicio de lecturas (fase 2, docs/plan-fase2.md). Todo pasa por withUser(): RLS limita cada consulta.
 import { and, asc, eq, gt, gte, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
-import { documents, readings } from "../db/schema";
+import { documents, readingLog, readings } from "../db/schema";
 import type { Reading, ReadingStatus } from "./api-types";
 import { type Tx, withUser } from "./db";
 import { ApiErr, check, invalid, notFound } from "./http";
@@ -12,7 +12,7 @@ const STATUSES: readonly ReadingStatus[] = ["to_read", "reading", "done"];
 const MAX_PAGES = 100_000;
 
 type Row = typeof readings.$inferSelect;
-const toReading = (r: Row): Reading => ({
+export const toReading = (r: Row): Reading => ({
   id: r.id,
   subject_id: r.subjectId,
   document_id: r.documentId,
@@ -124,6 +124,8 @@ export async function update(userId: string, id: string, body: unknown) {
     if (set.subjectId) await assertSubject(tx, set.subjectId);
     if (set.documentId) await assertDocument(tx, set.documentId);
     const [row] = await tx.update(readings).set(set).where(eq(readings.id, id)).returning();
+    // Historial para «páginas leídas hoy» en Hoy: la diferencia, también si se corrige hacia atrás.
+    if (row.pagesRead !== cur.pagesRead) await tx.insert(readingLog).values({ userId, readingId: id, pages: row.pagesRead - cur.pagesRead });
     return toReading(row);
   });
 }

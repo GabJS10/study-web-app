@@ -1,12 +1,13 @@
 "use client";
 
-// Página Hoy (fase 7): qué repasar, entregas y exámenes cercanos, temas débiles, dudas y racha.
+// Página Hoy (fase 7): qué repasar, entregas y exámenes cercanos, lecturas, temas débiles, dudas y racha.
 // cacheComponents: al volver a /app el efecto se repite y Hoy se recalcula (el servidor no guarda caché).
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, FLASHCARDS_CHANGED, FOCUS_CHANGED } from "@/lib/api-client";
 import type { Id, Task, Today } from "@/lib/api-types";
 import { AiPreview } from "./ai-preview";
+import { Progress } from "./agenda/agenda";
 import { CuadroMateria } from "./color-materia";
 import { hrefFor } from "./references";
 import { Alert, BTN, type Failure } from "./repaso/repaso";
@@ -38,6 +39,7 @@ function Block({ title, wide, children }: { title: string; wide?: boolean; child
 function TaskRow({ t, date, materia, overdue }: { t: Task; date: string; materia?: string; overdue?: boolean }) {
   const days = t.due_date ? Math.round((Date.parse(t.due_date) - Date.parse(date)) / DAY) : 0;
   const kind = t.kind === "exam" ? "Examen" : "Tarea";
+  const when = overdue ? `Vencida · ${kind} del ${t.due_date}` : t.due_date ? `${kind} · ${inDays(days)}` : `${kind} · en curso`;
   return (
     <li className="flex items-baseline gap-2 py-1.5 text-sm">
       {t.subject_id && <CuadroMateria id={t.subject_id} />}
@@ -46,7 +48,7 @@ function TaskRow({ t, date, materia, overdue }: { t: Task; date: string; materia
         {materia && <span className="text-muted"> · {materia}</span>}
       </span>
       <span className={overdue ? "font-medium text-focus-ink" : "text-muted"}>
-        {overdue ? `Vencida · ${kind} del ${t.due_date}` : `${kind} · ${inDays(days)}`}
+        {when}
       </span>
     </li>
   );
@@ -99,7 +101,8 @@ export function Hoy() {
       </section>
     );
 
-  const { review, agenda, weak_topics, doubts, streak } = today;
+  const { review, agenda, readings, weak_topics, doubts, streak } = today;
+  const pagesToday = readings.reduce((n, r) => n + r.pages_today, 0);
   return (
     <section aria-label="Hoy" className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-8 py-6">
       <header>
@@ -146,12 +149,15 @@ export function Hoy() {
       </Block>
 
       <Block title="Agenda">
-        {agenda.overdue.length || agenda.upcoming.length ? (
+        {agenda.overdue.length || agenda.upcoming.length || agenda.doing.length ? (
           <ul className="flex flex-col divide-y divide-line">
             {agenda.overdue.map((t) => (
               <TaskRow key={t.id} t={t} date={today.date} materia={t.subject_id ? materias[t.subject_id] : undefined} overdue />
             ))}
             {agenda.upcoming.map((t) => (
+              <TaskRow key={t.id} t={t} date={today.date} materia={t.subject_id ? materias[t.subject_id] : undefined} />
+            ))}
+            {agenda.doing.map((t) => (
               <TaskRow key={t.id} t={t} date={today.date} materia={t.subject_id ? materias[t.subject_id] : undefined} />
             ))}
           </ul>
@@ -161,6 +167,49 @@ export function Hoy() {
         <Link href="/app/agenda" className="self-start text-sm text-accent-ink underline underline-offset-2">
           Ir a la agenda
         </Link>
+      </Block>
+
+      <Block title="Lecturas">
+        {readings.length ? (
+          <>
+            {pagesToday > 0 && (
+              <p className="text-sm">
+                <span className="cifra mr-1 font-display text-2xl text-ink">{pagesToday}</span>
+                {pagesToday === 1 ? "página leída" : "páginas leídas"} hoy.
+              </p>
+            )}
+            <ul className="flex flex-col divide-y divide-line">
+              {readings.map((r) => {
+                const days = r.target_date ? Math.round((Date.parse(r.target_date) - Date.parse(today.date)) / DAY) : null;
+                return (
+                  <li key={r.id} className="flex flex-col gap-1 py-2 text-sm">
+                    <span className="flex items-baseline gap-2">
+                      {r.subject_id && <CuadroMateria id={r.subject_id} />}
+                      {r.document_id && r.document_available ? (
+                        <Link href={hrefFor("document", r.document_id)} className="flex-1 font-medium underline underline-offset-2">
+                          {r.title}
+                        </Link>
+                      ) : (
+                        <span className="flex-1 font-medium">{r.title}</span>
+                      )}
+                      {days !== null && (
+                        <span className={days < 0 ? "font-medium text-focus-ink" : "text-muted"}>
+                          {days < 0 ? `Meta vencida · ${r.target_date}` : `Meta ${inDays(days)}`}
+                        </span>
+                      )}
+                    </span>
+                    <span className="flex flex-wrap items-center gap-3">
+                      <Progress r={r} />
+                      {r.pages_today > 0 && <span className="text-ok">+{plural(r.pages_today, "pág.", "págs.")} hoy</span>}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        ) : (
+          <p className={EMPTY}>No tienes lecturas en curso. Agrégalas en la Agenda.</p>
+        )}
       </Block>
 
       <Block title="Temas débiles">

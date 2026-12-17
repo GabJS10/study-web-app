@@ -321,7 +321,8 @@ export type MentionProps = { type: EntityType; id: Id; label: string };
 
 export type CommandName = "summarize" | "explain" | "mindmap" | "flashcards" | "quiz";
 /** Origen del texto: la página entera o algunos de sus bloques, o un subrayado. */
-export type CommandSource = { type: "page"; id: Id; block_ids?: string[] } | { type: "highlight"; id: Id };
+/** Página: entera, solo `block_ids`, o `references: true` (los subrayados y notas que la enlazan, para una página vacía). */
+export type CommandSource = { type: "page"; id: Id; block_ids?: string[]; references?: true } | { type: "highlight"; id: Id };
 export type CommandRequest = { id: Id; command: CommandName; source: CommandSource; tz: string };
 
 export type QuizQuestion = {
@@ -409,8 +410,11 @@ export type Today = {
     /** Primero las materias con examen en 14 días (el más cercano antes), luego por cantidad de tarjetas. */
     by_subject: { subject_id: Id | null; name: string; due: number; next_exam: { id: Id; title: string; due_date: LocalDate; days_left: number } | null }[];
   };
-  /** Solo no hechas. upcoming: tareas de los próximos 7 días y exámenes de los próximos 14, por fecha. */
-  agenda: { overdue: Task[]; upcoming: Task[] };
+  /** Solo no hechas. upcoming: tareas de los próximos 7 días y exámenes de los próximos 14, por fecha. doing: «en curso» sin fecha. */
+  agenda: { overdue: Task[]; upcoming: Task[]; doing: Task[] };
+  /** Leyendo, o por leer con meta en los próximos 14 días. pages_today: páginas leídas hoy (cambios de pages_read del día local).
+   * document_available: tiene documento y no está en la papelera. */
+  readings: (Reading & { pages_today: number; document_available: boolean })[];
   weak_topics: TopicMastery[]; // hasta 5, del peor al menos malo
   doubts: { document_id: Id; title: string; count: number }[];
   streak: { days: number; studied_today: boolean; focus_minutes_today: number };

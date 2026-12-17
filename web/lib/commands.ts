@@ -12,6 +12,7 @@ import { newNonce, quoted } from "./assistant";
 import { plainText } from "./blocks";
 import { withUser } from "./db";
 import { aliveHighlight } from "./highlights";
+import { referencesText } from "./links";
 import { preferencesBlock } from "./memories";
 import { ApiErr, assertTimeZone, check, invalid, notFound } from "./http";
 import { consume, redis, refund, type Gasto } from "./quota";
@@ -46,17 +47,21 @@ function parse(body: unknown): CommandRequest {
   const type = s.oneOf("type", ["page", "highlight"] as const);
   const sid = s.uuid("id");
   const blockIds = type === "page" ? s.arrayOpt("block_ids") : undefined;
+  const refs = (raw as Record<string, unknown> | null)?.references;
   const fields: Record<string, string> = {};
   for (const [c, f] of [[s, "source"], [v, ""]] as const)
     try {
       c.done();
     } catch (e) {
-      if (e instanceof ApiErr) Object.assign(fields, f ? { [f]: "{ type: page | highlight, id: UUID, block_ids?: string[] }" } : (e.details!.fields as object));
+      if (e instanceof ApiErr) Object.assign(fields, f ? { [f]: "{ type: page | highlight, id: UUID, block_ids?: string[], references?: true }" } : (e.details!.fields as object));
     }
   if (blockIds && (!blockIds.length || blockIds.length > 500 || blockIds.some((b) => typeof b !== "string" || !b || b.length > 100)))
     fields.source = "block_ids: de 1 a 500 ids de bloque";
+  if (refs !== undefined && (refs !== true || type !== "page" || blockIds)) fields.source = "references: true, solo en una página y sin block_ids";
   if (Object.keys(fields).length) throw invalid(fields);
-  const source = (type === "page" ? { type, id: sid, ...(blockIds && { block_ids: blockIds as string[] }) } : { type, id: sid }) as CommandSource;
+  const source = (
+    type === "page" ? { type, id: sid, ...(blockIds && { block_ids: blockIds as string[] }), ...(refs === true && { references: true }) } : { type, id: sid }
+  ) as CommandSource;
   return { id, command, source, tz: (body as Record<string, unknown>).tz as string };
 }
 
@@ -83,7 +88,10 @@ async function readSource(userId: string, src: CommandSource): Promise<PreparedC
         .from(pages)
         .where(and(eq(pages.id, src.id), isNull(pages.deletedAt)));
       if (!p) throw notFound();
-      return { text: src.block_ids ? blocksText(p.content, src.block_ids) : p.plainText };
+      if (src.references) return { text: await referencesText(tx, src.id) };
+      if (src.block_ids) return { text: blocksText(p.content, src.block_ids) };
+      // Solo menciones (p. ej. «@Retórica») no es contenido: sin texto propio, el panel ofrece resumir las referencias.
+      return { text: plainText(p.content, false).trim() ? p.plainText : "" };
     }
     const { h } = await aliveHighlight(tx, src.id); // ajeno, en la papelera o de un documento en la papelera: 404
     const ctx = await tx

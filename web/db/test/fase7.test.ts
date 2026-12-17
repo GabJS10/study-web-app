@@ -11,10 +11,12 @@ import * as highlights from "../../lib/highlights";
 import * as mastery from "../../lib/mastery";
 import * as memories from "../../lib/memories";
 import * as notes from "../../lib/notes";
+import * as links from "../../lib/links";
 import * as pages from "../../lib/pages";
+import * as readings from "../../lib/readings";
 import * as subjects from "../../lib/subjects";
 import * as today from "../../lib/today";
-import { chunks, documents, flashcardReviews, flashcards, focusSessions, pages as pagesT, quizAttempts, quizzes, tasks } from "../schema";
+import { chunks, documents, flashcardReviews, flashcards, focusSessions, pages as pagesT, notes as notesT, quizAttempts, quizzes, readingLog, tasks } from "../schema";
 import { conClave } from "./sesion";
 
 process.env.REDIS_URL = "redis://127.0.0.1:6379/14"; // base aparte, como en assistant.test.ts
@@ -254,6 +256,50 @@ describe("dominio por tema", () => {
   });
 });
 
+describe("resumir las referencias de una página", () => {
+  it("subrayados enlazados con sus notas y notas enlazadas; lo de la papelera no; references con block_ids, 400; ajena, 404", async () => {
+    const u = await usuario();
+    const s = await materia(u);
+    const p = await pagina(u, s, "Vacía");
+    const d = await documento(u, s);
+    const [h1, h2] = [await subrayado(u, d), await subrayado(u, d)];
+    await notes.create(u, { id: id(), body: "Lo que no cambia con el volumen", highlight_id: h1 });
+    const suelta = (await notes.create(u, { id: id(), body: "Repasar para el parcial", subject_id: s })).note.id;
+    for (const [type, sid] of [["highlight", h1], ["note", suelta], ["highlight", h2]] as const)
+      await links.create(u, { id: id(), source_type: type, source_id: sid, target_type: "page", target_id: p });
+    await highlights.remove(u, h2);
+
+    const req = (source: Record<string, unknown>) => prepareCommand(u, { id: id(), command: "summarize", source, tz: "UTC" }, { quota: false });
+    expect(await settle(req({ type: "page", id: p }))).toEqual(apiErr(400, "validation_error"));
+    // Solo una mención (sin texto propio) también cuenta como vacía.
+    await pages.update(u, p, {
+      base_version: 1,
+      content: [{ id: "b1", type: "paragraph", props: {}, content: [{ type: "mention", props: { type: "document", id: d, label: "Libro" } }, { type: "text", text: "  ", styles: {} }], children: [] }],
+    });
+    expect(await settle(req({ type: "page", id: p }))).toEqual(apiErr(400, "validation_error"));
+    const { source } = await req({ type: "page", id: p, references: true });
+    expect(source.text).toBe("Subrayado (Libro, p. 3): Costo fijo\nNota: Lo que no cambia con el volumen\n\nNota: Repasar para el parcial");
+
+    // Sin repetir: una nota del subrayado que también enlaza la página no lo duplica; una nota en blanco no entra.
+    const otraNota = (await notes.create(u, { id: id(), body: "Y se reparte entre las unidades", highlight_id: h1 })).note.id;
+    await links.create(u, { id: id(), source_type: "note", source_id: otraNota, target_type: "page", target_id: p });
+    const blanca = id(); // la API no acepta una nota en blanco; una vieja, o de otro camino, podría existir
+    await withUser(u, (tx) => tx.insert(notesT).values({ id: blanca, userId: u, subjectId: s, body: " \n ", language: "spanish" }));
+    await links.create(u, { id: id(), source_type: "note", source_id: blanca, target_type: "page", target_id: p });
+    expect((await req({ type: "page", id: p, references: true })).source.text).toBe(
+      "Subrayado (Libro, p. 3): Costo fijo\nNota: Lo que no cambia con el volumen\nNota: Y se reparte entre las unidades\n\nNota: Repasar para el parcial",
+    );
+
+    expect(await settle(req({ type: "page", id: p, references: true, block_ids: ["b1"] }))).toEqual(apiErr(400, "validation_error"));
+    expect(await settle(req({ type: "page", id: p, references: "sí" }))).toEqual(apiErr(400, "validation_error"));
+    expect(await settle(req({ type: "page", id: await pagina(u, s), references: true }))).toEqual(apiErr(400, "validation_error")); // sin referencias
+    const v = await usuario();
+    expect(await settle(prepareCommand(v, { id: id(), command: "summarize", source: { type: "page", id: p, references: true }, tz: "UTC" }, { quota: false }))).toEqual(
+      apiErr(404),
+    );
+  });
+});
+
 describe("Hoy", () => {
   const NOW = new Date("2027-03-05T20:00:00Z"); // 15:00 del 5 en Bogotá; 05:00 del 6 en Tokio
 
@@ -348,6 +394,51 @@ describe("Hoy", () => {
     // Con otro significado para el rojo y «Duda» en el azul.
     await highlights.putLabels(u, { yellow: "Definición", green: "Fórmula", blue: "duda", red: "Importante", purple: "Otro" });
     expect((await today.get(u, { tz: "UTC" }, NOW)).doubts).toEqual([]);
+  });
+
+  it("lecturas: leyendo, o por leer con meta en 14 días, con las páginas leídas hoy según la zona; tareas en curso sin fecha", async () => {
+    const u = await usuario();
+    const lectura = async (title: string, extra: Record<string, unknown> = {}) =>
+      (await readings.create(u, { id: id(), title, position: "a0", total_pages: 100, ...extra })).reading.id;
+    const leyendo = await lectura("Leyendo", { status: "reading" });
+    await lectura("Meta en 14", { target_date: "2027-03-19" });
+    await lectura("Meta en 15", { target_date: "2027-03-20" });
+    await lectura("Sin meta");
+    await lectura("Leída", { status: "done", target_date: "2027-03-06" });
+
+    // PATCH de pages_read: guarda la diferencia, también hacia atrás; otros cambios no.
+    await readings.update(u, leyendo, { pages_read: 30 });
+    await readings.update(u, leyendo, { pages_read: 25 });
+    await readings.update(u, leyendo, { title: "Leyendo ya" });
+    const log = await withUser(u, (tx) => tx.select().from(readingLog).where(eq(readingLog.readingId, leyendo)).orderBy(readingLog.createdAt));
+    expect(log.map((l) => l.pages)).toEqual([30, -5]);
+
+    // Lo de hoy en Bogotá (5 de marzo): 10 + 4; el 4 a las 23:00 no, ni lo de arriba (hecho hoy, no en NOW); otro usuario no lo ve.
+    const at = (iso: string, pages: number) => withUser(u, (tx) => tx.insert(readingLog).values({ userId: u, readingId: leyendo, pages, createdAt: iso }));
+    await at("2027-03-05T14:00:00Z", 10);
+    await at("2027-03-05T16:00:00Z", 4);
+    await at("2027-03-05T04:00:00Z", 7);
+    const t = await today.get(u, { tz: "America/Bogota" }, NOW);
+    expect(t.readings.map((r) => [r.title, r.pages_today])).toEqual([["Meta en 14", 0], ["Leyendo ya", 14]]);
+    expect(t.readings[1].pages_read).toBe(25);
+    // En Tokio ya es el 6 (desde las 15:00 UTC del 5): solo cuentan las 4 de las 16:00 UTC.
+    expect((await today.get(u, { tz: "Asia/Tokyo" }, NOW)).readings.find((r) => r.title === "Leyendo ya")?.pages_today).toBe(4);
+
+    const v = await usuario();
+    expect(await settle(withUser(v, (tx) => tx.insert(readingLog).values({ userId: u, readingId: leyendo, pages: 1 })))).toEqual(expect.objectContaining({ ok: false }));
+    expect((await today.get(v, { tz: "UTC" }, NOW)).readings).toEqual([]);
+
+    // En curso sin fecha: en agenda.doing; con fecha sale en upcoming, no aquí.
+    await withUser(u, (tx) =>
+      tx.insert(tasks).values([
+        { id: id(), userId: u, kind: "task", title: "Ensayo", status: "doing", position: "a0" },
+        { id: id(), userId: u, kind: "task", title: "Con fecha", status: "doing", dueDate: "2027-03-06", position: "a0" },
+        { id: id(), userId: u, kind: "task", title: "Por hacer", position: "a0" },
+      ]),
+    );
+    const a = (await today.get(u, { tz: "America/Bogota" }, NOW)).agenda;
+    expect(a.doing.map((x) => x.title)).toEqual(["Ensayo"]);
+    expect(a.upcoming.map((x) => x.title)).toEqual(["Con fecha"]);
   });
 
   it("rendimiento: 2.000 tarjetas, 10.000 repasos y 200 intentos en menos de 300 ms (mediana de 5)", { timeout: 120_000 }, async () => {

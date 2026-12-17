@@ -123,6 +123,34 @@ describe("AiPreview", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("La página es muy larga para la IA (más de 6.000 palabras). Divídela en páginas más cortas.");
   });
 
+  it("página vacía: ofrece «Resumir sus referencias» y lo pide con references: true", async () => {
+    const sinTexto = () => new ApiRequestError(400, "validation_error", "Datos inválidos.", { fields: { source: "no tiene texto" } });
+    const reqs: CommandRequest[] = [];
+    h.run = async (req, on) => {
+      reqs.push(req);
+      if (reqs.length === 1) throw sinTexto();
+      if (reqs.length === 2) on(done({ kind: "text", text: "- De las referencias" }));
+      else throw sinTexto();
+    };
+    const onInsert = vi.fn();
+    render(<AiPreview command="summarize" source={{ type: "page", id: PAGE }} onInsert={onInsert} onClose={() => {}} />);
+    expect((await screen.findByRole("alert")).textContent).toBe("La página está vacía.");
+    expect(screen.queryByRole("button", { name: "Reintentar" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Resumir sus referencias" }));
+    expect(await screen.findByText("Resumen de las referencias")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Insertar" }));
+    expect(onInsert).toHaveBeenCalledWith({ kind: "text", text: "- De las referencias" });
+    expect(reqs[1].source).toEqual({ type: "page", id: PAGE, references: true });
+    expect(reqs[1].id).not.toBe(reqs[0].id);
+    cleanup();
+
+    // Sin referencias tampoco: lo dice y no vuelve a ofrecer el botón.
+    reqs.length = 2;
+    render(<AiPreview command="summarize" source={{ type: "page", id: PAGE, references: true }} onClose={() => {}} />);
+    expect((await screen.findByRole("alert")).textContent).toBe("Esta página no tiene contenido ni referencias para resumir.");
+    expect(screen.queryByRole("button", { name: "Resumir sus referencias" })).toBeNull();
+  });
+
   it("mapa que no se puede dibujar: muestra el error y no ofrece «Insertar»", async () => {
     h.mermaid.mockRejectedValue(new Error("Parse error"));
     h.run = async (_req, on) => on(done({ kind: "mermaid", code: "mindmap\n  ((roto" }));
