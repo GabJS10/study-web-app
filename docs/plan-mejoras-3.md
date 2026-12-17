@@ -36,7 +36,7 @@ flowchart LR
 ## A. Hoy
 
 **Migración** `web/db/migrations/0013_lecturas_hoy.sql` (mismo patrón que `0012_clave_propia.sql`):
-- `reading_log(id uuid default uuid_v7() pk, user_id text not null, reading_id uuid not null, pages int not null check (pages <> 0), created_at timestamptz default now())`, FK `(user_id, reading_id)` → readings con `on delete cascade` (y user → `"user"` cascade), índice `(user_id, created_at)`, RLS `FORCE` + política `user_id = app_user_id()`, `GRANT SELECT, INSERT` a `study_app`. Luego `drizzle-kit pull` para `db/schema.ts`.
+- `reading_log(id uuid default uuid_v7() pk, user_id text not null, reading_id uuid not null, pages int not null check (pages <> 0), created_at timestamptz default now())`, FK `(reading_id, user_id)` → `readings (id, user_id)` (nuevo `UNIQUE (id, user_id)` en readings) con `on delete cascade` (y user → `"user"` cascade), índice `(user_id, created_at)`, RLS `FORCE` + política `user_id = app_user_id()`, `GRANT SELECT, INSERT` a `study_app`. Luego `drizzle-kit pull` para `db/schema.ts`.
 
 **`web/lib/readings.ts` → `update()`**: si `set.pagesRead` difiere de `cur.pagesRead`, insertar `{ userId, readingId: id, pages: next - cur }` en la misma transacción. (`create` no registra: lo inicial no es lectura de hoy.)
 
@@ -76,7 +76,7 @@ flowchart LR
 - Rama `feat/hoy-y-resumir` desde `main` (llevando el cambio sin commitear de `docs/mejoras.md`), commits sin atribución, PR para que el usuario apruebe.
 
 ## Verificación
-- `make dev`; aplicar la migración; `pnpm test` y `pnpm lint`/`tsc` en `web/`.
+- `make dev`; aplicar la migración; `make test` desde la raíz (recrea la base de pruebas y corre Vitest y pytest); `pnpm lint` y `tsc` en `web/`.
 - A mano: en Agenda crear una lectura «leyendo» con 120 págs., subir páginas leídas 10 → Hoy muestra el avance y «10 págs. hoy». Tarea «haciendo» sin fecha → aparece «En curso».
 - Página nueva vacía con un subrayado enlazado (y su nota) → /Resumir → «La página está vacía» + botón → resumen en vivo de las referencias → Insertar.
 

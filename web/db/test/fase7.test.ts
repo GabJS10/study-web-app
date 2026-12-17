@@ -16,7 +16,7 @@ import * as pages from "../../lib/pages";
 import * as readings from "../../lib/readings";
 import * as subjects from "../../lib/subjects";
 import * as today from "../../lib/today";
-import { chunks, documents, flashcardReviews, flashcards, focusSessions, pages as pagesT, quizAttempts, quizzes, readingLog, tasks } from "../schema";
+import { chunks, documents, flashcardReviews, flashcards, focusSessions, pages as pagesT, notes as notesT, quizAttempts, quizzes, readingLog, tasks } from "../schema";
 import { conClave } from "./sesion";
 
 process.env.REDIS_URL = "redis://127.0.0.1:6379/14"; // base aparte, como en assistant.test.ts
@@ -280,6 +280,16 @@ describe("resumir las referencias de una página", () => {
     const { source } = await req({ type: "page", id: p, references: true });
     expect(source.text).toBe("Subrayado (Libro, p. 3): Costo fijo\nNota: Lo que no cambia con el volumen\n\nNota: Repasar para el parcial");
 
+    // Sin repetir: una nota del subrayado que también enlaza la página no lo duplica; una nota en blanco no entra.
+    const otraNota = (await notes.create(u, { id: id(), body: "Y se reparte entre las unidades", highlight_id: h1 })).note.id;
+    await links.create(u, { id: id(), source_type: "note", source_id: otraNota, target_type: "page", target_id: p });
+    const blanca = id(); // la API no acepta una nota en blanco; una vieja, o de otro camino, podría existir
+    await withUser(u, (tx) => tx.insert(notesT).values({ id: blanca, userId: u, subjectId: s, body: " \n ", language: "spanish" }));
+    await links.create(u, { id: id(), source_type: "note", source_id: blanca, target_type: "page", target_id: p });
+    expect((await req({ type: "page", id: p, references: true })).source.text).toBe(
+      "Subrayado (Libro, p. 3): Costo fijo\nNota: Lo que no cambia con el volumen\nNota: Y se reparte entre las unidades\n\nNota: Repasar para el parcial",
+    );
+
     expect(await settle(req({ type: "page", id: p, references: true, block_ids: ["b1"] }))).toEqual(apiErr(400, "validation_error"));
     expect(await settle(req({ type: "page", id: p, references: "sí" }))).toEqual(apiErr(400, "validation_error"));
     expect(await settle(req({ type: "page", id: await pagina(u, s), references: true }))).toEqual(apiErr(400, "validation_error")); // sin referencias
@@ -411,7 +421,8 @@ describe("Hoy", () => {
     const t = await today.get(u, { tz: "America/Bogota" }, NOW);
     expect(t.readings.map((r) => [r.title, r.pages_today])).toEqual([["Meta en 14", 0], ["Leyendo ya", 14]]);
     expect(t.readings[1].pages_read).toBe(25);
-    expect((await today.get(u, { tz: "Asia/Tokyo" }, NOW)).readings[1].pages_today).toBe(0); // en Tokio ya es el 6
+    // En Tokio ya es el 6 (desde las 15:00 UTC del 5): solo cuentan las 4 de las 16:00 UTC.
+    expect((await today.get(u, { tz: "Asia/Tokyo" }, NOW)).readings.find((r) => r.title === "Leyendo ya")?.pages_today).toBe(4);
 
     const v = await usuario();
     expect(await settle(withUser(v, (tx) => tx.insert(readingLog).values({ userId: u, readingId: leyendo, pages: 1 })))).toEqual(expect.objectContaining({ ok: false }));

@@ -412,8 +412,9 @@ export type Today = {
   };
   /** Solo no hechas. upcoming: tareas de los próximos 7 días y exámenes de los próximos 14, por fecha. doing: «en curso» sin fecha. */
   agenda: { overdue: Task[]; upcoming: Task[]; doing: Task[] };
-  /** Leyendo, o por leer con meta en los próximos 14 días. pages_today: páginas leídas hoy (cambios de pages_read del día local). */
-  readings: (Reading & { pages_today: number })[];
+  /** Leyendo, o por leer con meta en los próximos 14 días. pages_today: páginas leídas hoy (cambios de pages_read del día local).
+   * document_available: tiene documento y no está en la papelera. */
+  readings: (Reading & { pages_today: number; document_available: boolean })[];
   weak_topics: TopicMastery[]; // hasta 5, del peor al menos malo
   doubts: { document_id: Id; title: string; count: number }[];
   streak: { days: number; studied_today: boolean; focus_minutes_today: number };

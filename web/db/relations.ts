@@ -313,7 +313,7 @@ export const readingLogRelations = relations(readingLog, ({one}) => ({
 		references: [user.id]
 	}),
 	reading: one(readings, {
-		fields: [readingLog.readingId],
+		fields: [readingLog.userId],
 		references: [readings.id]
 	}),
 }));

@@ -293,47 +293,37 @@ export async function backlinks(userId: string, q: Record<string, string | undef
   });
 }
 
-/** Material de «Resumir sus referencias» (página vacía): los subrayados que enlazan a la página, con sus notas, y las
- * notas que la enlazan, con su subrayado. Solo lo vivo; en el orden en que se enlazaron. */
+/** Material de «Resumir sus referencias» (página vacía): los subrayados que enlazan a la página (directo o por una nota
+ * enlazada), cada uno una vez y con todas sus notas, y las notas sueltas que la enlazan. Solo lo vivo y con texto; en el
+ * orden en que se enlazaron. Una sola consulta: ve un único estado aunque a la vez se mande algo a la papelera. */
 export async function referencesText(tx: Tx, pageId: string): Promise<string> {
-  const rows = await tx
-    .select({ type: links.sourceType, id: links.sourceId })
-    .from(links)
-    .where(and(eq(links.targetType, "page"), eq(links.targetId, pageId.toLowerCase()), inArray(links.sourceType, ["highlight", "note"])))
-    .orderBy(links.createdAt)
-    .limit(MAX_BACKLINKS);
-  const noteIds = rows.filter((r) => r.type === "note").map((r) => r.id);
-  const linkedNotes = noteIds.length
-    ? await tx.select({ id: notes.id, body: notes.body, hl: notes.highlightId }).from(notes).where(and(inArray(notes.id, noteIds), isNull(notes.deletedAt)))
-    : [];
-  const hlIds = [...new Set([...rows.filter((r) => r.type === "highlight").map((r) => r.id), ...linkedNotes.flatMap((n) => (n.hl ? [n.hl] : []))])];
-  const hls = hlIds.length
-    ? await tx
-        .select({ id: highlights.id, text: highlights.text, page: highlights.pageNumber, doc: documents.title })
-        .from(highlights)
-        .innerJoin(documents, eq(documents.id, highlights.documentId))
-        .where(and(inArray(highlights.id, hlIds), isNull(highlights.deletedAt), isNull(documents.deletedAt)))
-    : [];
-  const hlNotes = hls.length
-    ? await tx.select({ hl: notes.highlightId, body: notes.body }).from(notes).where(and(inArray(notes.highlightId, hls.map((h) => h.id)), isNull(notes.deletedAt)))
-    : [];
-  const H = new Map(hls.map((h) => [h.id, h]));
-  const N = new Map(linkedNotes.map((n) => [n.id, n]));
-  const hlLine = (h: (typeof hls)[number]) => `Subrayado (${h.doc}, p. ${h.page}): ${h.text}`;
-  return rows
-    .flatMap((r) => {
-      if (r.type === "highlight" && H.has(r.id)) {
-        const h = H.get(r.id)!;
-        return [[hlLine(h), ...hlNotes.filter((n) => n.hl === h.id).map((n) => `Nota: ${n.body}`)].join("\n")];
-      }
-      if (r.type === "note" && N.has(r.id)) {
-        const n = N.get(r.id)!;
-        const h = n.hl ? H.get(n.hl) : undefined;
-        return [[h && hlLine(h), `Nota: ${n.body}`].filter(Boolean).join("\n")];
-      }
-      return []; // en la papelera
-    })
-    .join("\n\n");
+  const rows = await tx.execute<{ text: string }>(sql`
+    with r as (
+      select source_type, source_id, min(created_at) as at from links
+      where target_type = 'page' and target_id = ${pageId.toLowerCase()} and source_type in ('highlight', 'note')
+      group by source_type, source_id
+    ),
+    hl as (
+      select h.id, min(r.at) as at
+      from r
+      left join notes n on r.source_type = 'note' and n.id = r.source_id and n.deleted_at is null
+      join highlights h on h.id = (case when r.source_type = 'highlight' then r.source_id else n.highlight_id end) and h.deleted_at is null
+      join documents d on d.id = h.document_id and d.deleted_at is null
+      group by h.id
+    ),
+    entries as (
+      select hl.at, concat_ws(E'\n',
+          case when h.text ~ '\\S' then 'Subrayado (' || d.title || ', p. ' || h.page_number || '): ' || h.text end,
+          (select string_agg('Nota: ' || n.body, E'\n' order by n.created_at) from notes n
+            where n.highlight_id = h.id and n.deleted_at is null and n.body ~ '\\S')) as text
+      from hl join highlights h on h.id = hl.id join documents d on d.id = h.document_id
+      union all
+      select r.at, 'Nota: ' || n.body
+      from r join notes n on r.source_type = 'note' and n.id = r.source_id and n.deleted_at is null
+      where n.highlight_id is null and n.body ~ '\\S'
+    )
+    select text from entries where text <> '' order by at limit ${MAX_BACKLINKS}`);
+  return rows.rows.map((r) => r.text).join("\n\n");
 }
 
 /** Menú @: páginas por título, notas por texto, subrayados por texto y documentos por título. Solo lo vivo, 20 como máximo. */

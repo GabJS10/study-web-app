@@ -73,12 +73,15 @@ export async function get(userId: string, q: Record<string, string | undefined>,
     const agenda = { ...(await pending(tx, date, time, TASK_DAYS, EXAM_DAYS)), doing: doing.map(toTask) };
 
     // Lecturas: las que se están leyendo y las por leer con meta cercana, con lo leído hoy (suma de cambios del día local).
-    const day = sql`${date}::date::timestamp at time zone ${tz}`;
+    // Medianoche local a medianoche local (no «+ 1 day»: un día con cambio de hora no dura 24 h en `tz`).
+    const [from, to] = [sql`${date}::date::timestamp at time zone ${tz}`, sql`(${date}::date + 1)::timestamp at time zone ${tz}`];
     const readingRows = await tx
       .select({
         r: readings,
         today: sql<number>`(select greatest(coalesce(sum(l.pages), 0), 0)::int from reading_log l
-          where l.reading_id = readings.id and l.created_at >= ${day} and l.created_at < ${day} + interval '1 day')`,
+          where l.reading_id = readings.id and l.created_at >= ${from} and l.created_at < ${to})`,
+        // Un documento en la papelera no se enlaza (el lector daría «no encontrado»).
+        docAlive: sql<boolean>`exists (select 1 from documents d where d.id = readings.document_id and d.deleted_at is null)`,
       })
       .from(readings)
       .where(
@@ -135,7 +138,7 @@ export async function get(userId: string, q: Record<string, string | undefined>,
       date,
       review: { due_total: bySubject.reduce((n, r) => n + r.due, 0), by_subject: bySubject },
       agenda,
-      readings: readingRows.map((x) => ({ ...toReading(x.r), pages_today: x.today })),
+      readings: readingRows.map((x) => ({ ...toReading(x.r), pages_today: x.today, document_available: x.docAlive })),
       weak_topics,
       doubts,
       streak: { days: streak, studied_today, focus_minutes_today: minutes },

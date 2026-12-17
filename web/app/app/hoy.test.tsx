@@ -65,8 +65,8 @@ const FULL: Today = {
     doing: [task("t4", "Ensayo", { status: "doing" })],
   },
   readings: [
-    { ...lectura("r1", "Contabilidad de costos", { document_id: "d1", total_pages: 120, pages_read: 40, status: "reading", target_date: "2026-12-08" }), pages_today: 12 },
-    { ...lectura("r2", "Artículo", { status: "to_read", target_date: "2026-12-05" }), pages_today: 0 },
+    { ...lectura("r1", "Contabilidad de costos", { document_id: "d1", total_pages: 120, pages_read: 40, status: "reading", target_date: "2026-12-08" }), pages_today: 12, document_available: true },
+    { ...lectura("r2", "Artículo", { document_id: "d2", status: "to_read", target_date: "2026-12-05" }), pages_today: 0, document_available: false },
   ],
   weak_topics: [
     { source: { type: "page", id: "p1", title: "Punto de equilibrio" }, subject_id: S1, correct: 4, attempts: 10, accuracy: 0.4, last_at: "2026-12-05T10:00:00Z" },
@@ -122,6 +122,10 @@ describe("Hoy", () => {
     expect(within(lec).getByText("40/120")).toBeTruthy();
     expect(within(lec).getByText("+12 págs. hoy")).toBeTruthy();
     expect(within(lec).getByText("Meta vencida · 2026-12-05")).toBeTruthy();
+    // Documento en la papelera: el título sin enlace, el progreso igual.
+    expect(within(lec).queryByRole("link", { name: "Artículo" })).toBeNull();
+    expect(within(lec).getByText("Artículo")).toBeTruthy();
+    expect(within(lec).getByText("0 págs.")).toBeTruthy();
 
     const weak = block("Temas débiles");
     expect(within(weak).getByText("4 de 10 aciertos (40 %)")).toBeTruthy();

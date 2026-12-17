@@ -442,7 +442,7 @@ export const readings = pgTable("readings", {
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
 }, (table) => [
-	index("readings_board_idx").using("btree", table.userId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("enum_ops"), table.position.asc().nullsLast().op("enum_ops")).where(sql`(deleted_at IS NULL)`),
+	index("readings_board_idx").using("btree", table.userId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("enum_ops"), table.position.asc().nullsLast().op("text_ops")).where(sql`(deleted_at IS NULL)`),
 	index("readings_target_idx").using("btree", table.userId.asc().nullsLast().op("text_ops"), table.targetDate.asc().nullsLast().op("date_ops")).where(sql`(deleted_at IS NULL)`),
 	foreignKey({
 			columns: [table.userId],
@@ -459,6 +459,7 @@ export const readings = pgTable("readings", {
 			foreignColumns: [documents.id, documents.userId],
 			name: "readings_document_id_user_id_fkey"
 		}).onDelete("set null"),
+	unique("readings_id_user_id_key").on(table.id, table.userId),
 	pgPolicy("readings_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
 	check("readings_title_check", sql`(length(title) >= 1) AND (length(title) <= 300)`),
 	check("readings_author_check", sql`length(author) <= 300`),
@@ -770,9 +771,9 @@ export const readingLog = pgTable("reading_log", {
 			name: "reading_log_user_id_fkey"
 		}).onDelete("cascade"),
 	foreignKey({
-			columns: [table.readingId],
-			foreignColumns: [readings.id],
-			name: "reading_log_reading_id_fkey"
+			columns: [table.userId, table.readingId],
+			foreignColumns: [readings.id, readings.userId],
+			name: "reading_log_reading_id_user_id_fkey"
 		}).onDelete("cascade"),
 	pgPolicy("reading_log_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
 	check("reading_log_pages_check", sql`pages <> 0`),
