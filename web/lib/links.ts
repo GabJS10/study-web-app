@@ -293,6 +293,49 @@ export async function backlinks(userId: string, q: Record<string, string | undef
   });
 }
 
+/** Material de «Resumir sus referencias» (página vacía): los subrayados que enlazan a la página, con sus notas, y las
+ * notas que la enlazan, con su subrayado. Solo lo vivo; en el orden en que se enlazaron. */
+export async function referencesText(tx: Tx, pageId: string): Promise<string> {
+  const rows = await tx
+    .select({ type: links.sourceType, id: links.sourceId })
+    .from(links)
+    .where(and(eq(links.targetType, "page"), eq(links.targetId, pageId.toLowerCase()), inArray(links.sourceType, ["highlight", "note"])))
+    .orderBy(links.createdAt)
+    .limit(MAX_BACKLINKS);
+  const noteIds = rows.filter((r) => r.type === "note").map((r) => r.id);
+  const linkedNotes = noteIds.length
+    ? await tx.select({ id: notes.id, body: notes.body, hl: notes.highlightId }).from(notes).where(and(inArray(notes.id, noteIds), isNull(notes.deletedAt)))
+    : [];
+  const hlIds = [...new Set([...rows.filter((r) => r.type === "highlight").map((r) => r.id), ...linkedNotes.flatMap((n) => (n.hl ? [n.hl] : []))])];
+  const hls = hlIds.length
+    ? await tx
+        .select({ id: highlights.id, text: highlights.text, page: highlights.pageNumber, doc: documents.title })
+        .from(highlights)
+        .innerJoin(documents, eq(documents.id, highlights.documentId))
+        .where(and(inArray(highlights.id, hlIds), isNull(highlights.deletedAt), isNull(documents.deletedAt)))
+    : [];
+  const hlNotes = hls.length
+    ? await tx.select({ hl: notes.highlightId, body: notes.body }).from(notes).where(and(inArray(notes.highlightId, hls.map((h) => h.id)), isNull(notes.deletedAt)))
+    : [];
+  const H = new Map(hls.map((h) => [h.id, h]));
+  const N = new Map(linkedNotes.map((n) => [n.id, n]));
+  const hlLine = (h: (typeof hls)[number]) => `Subrayado (${h.doc}, p. ${h.page}): ${h.text}`;
+  return rows
+    .flatMap((r) => {
+      if (r.type === "highlight" && H.has(r.id)) {
+        const h = H.get(r.id)!;
+        return [[hlLine(h), ...hlNotes.filter((n) => n.hl === h.id).map((n) => `Nota: ${n.body}`)].join("\n")];
+      }
+      if (r.type === "note" && N.has(r.id)) {
+        const n = N.get(r.id)!;
+        const h = n.hl ? H.get(n.hl) : undefined;
+        return [[h && hlLine(h), `Nota: ${n.body}`].filter(Boolean).join("\n")];
+      }
+      return []; // en la papelera
+    })
+    .join("\n\n");
+}
+
 /** Menú @: páginas por título, notas por texto, subrayados por texto y documentos por título. Solo lo vivo, 20 como máximo. */
 export async function searchMentions(userId: string, q: Record<string, string | undefined>) {
   const v = check(q);

@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Task, Today } from "@/lib/api-types";
+import type { Reading, Task, Today } from "@/lib/api-types";
 
 const h = vi.hoisted(() => ({ api: { today: vi.fn(), listSubjects: vi.fn() } }));
 vi.mock("@/lib/api-client", () => ({ api: h.api, FLASHCARDS_CHANGED: "estudio:flashcards-changed", FOCUS_CHANGED: "estudio:focus-changed" }));
@@ -35,6 +35,21 @@ const task = (id: string, title: string, extra: Partial<Task>): Task => ({
   updated_at: "2026-12-01T10:00:00Z",
   ...extra,
 });
+const lectura = (id: string, title: string, extra: Partial<Reading>): Reading => ({
+  id,
+  subject_id: null,
+  document_id: null,
+  title,
+  author: null,
+  total_pages: null,
+  pages_read: 0,
+  status: "to_read",
+  target_date: null,
+  position: "a0",
+  created_at: "2026-12-01T10:00:00Z",
+  updated_at: "2026-12-01T10:00:00Z",
+  ...extra,
+});
 const FULL: Today = {
   date: "2026-12-06",
   review: {
@@ -47,7 +62,12 @@ const FULL: Today = {
   agenda: {
     overdue: [task("t1", "Entregar informe", { due_date: "2026-12-04" })],
     upcoming: [task("t3", "Leer cap. 2", { due_date: "2026-12-07", subject_id: S1 }), task("t2", "Parcial", { kind: "exam", due_date: "2026-12-09" })],
+    doing: [task("t4", "Ensayo", { status: "doing" })],
   },
+  readings: [
+    { ...lectura("r1", "Contabilidad de costos", { document_id: "d1", total_pages: 120, pages_read: 40, status: "reading", target_date: "2026-12-08" }), pages_today: 12 },
+    { ...lectura("r2", "Artículo", { status: "to_read", target_date: "2026-12-05" }), pages_today: 0 },
+  ],
   weak_topics: [
     { source: { type: "page", id: "p1", title: "Punto de equilibrio" }, subject_id: S1, correct: 4, attempts: 10, accuracy: 0.4, last_at: "2026-12-05T10:00:00Z" },
     { source: { type: "document", id: "d1", title: "Libro de costos" }, subject_id: S1, correct: 3, attempts: 6, accuracy: 0.5, last_at: "2026-12-05T10:00:00Z" },
@@ -58,7 +78,8 @@ const FULL: Today = {
 const EMPTY: Today = {
   date: "2026-12-06",
   review: { due_total: 0, by_subject: [] },
-  agenda: { overdue: [], upcoming: [] },
+  agenda: { overdue: [], upcoming: [], doing: [] },
+  readings: [],
   weak_topics: [],
   doubts: [],
   streak: { days: 0, studied_today: false, focus_minutes_today: 0 },
@@ -92,6 +113,16 @@ describe("Hoy", () => {
     // La materia va también con su nombre, no solo con el color.
     expect((await within(ag).findByText(/Leer cap\. 2/)).textContent).toBe("Leer cap. 2 · Costos I");
 
+    expect(within(ag).getByText(/Tarea · en curso/)).toBeTruthy();
+
+    const lec = block("Lecturas");
+    expect(within(lec).getByText(/páginas leídas hoy/).textContent).toContain("12");
+    expect(within(lec).getByRole("link", { name: "Contabilidad de costos" }).getAttribute("href")).toBe("/app/d/d1");
+    expect(within(lec).getByText("Meta en 2 días")).toBeTruthy();
+    expect(within(lec).getByText("40/120")).toBeTruthy();
+    expect(within(lec).getByText("+12 págs. hoy")).toBeTruthy();
+    expect(within(lec).getByText("Meta vencida · 2026-12-05")).toBeTruthy();
+
     const weak = block("Temas débiles");
     expect(within(weak).getByText("4 de 10 aciertos (40 %)")).toBeTruthy();
     expect(within(weak).getByRole("link", { name: "Abrir Libro de costos" }).getAttribute("href")).toBe("/app/d/d1");
@@ -118,6 +149,7 @@ describe("Hoy", () => {
     render(<Hoy />);
     expect(await screen.findByText(/Crea flashcards desde un subrayado o con \/flashcards/)).toBeTruthy();
     expect(screen.getByText(/Nada pendiente/)).toBeTruthy();
+    expect(screen.getByText(/No tienes lecturas en curso/)).toBeTruthy();
     expect(screen.getByText(/Sin temas débiles/)).toBeTruthy();
     expect(screen.getByText(/Sin dudas pendientes/)).toBeTruthy();
     expect(screen.getByText(/Todavía no tienes racha/)).toBeTruthy();

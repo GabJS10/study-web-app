@@ -338,7 +338,7 @@ const allowDrop = (e: React.DragEvent) => {
   if (e.dataTransfer.types.includes(DRAG)) e.preventDefault();
 };
 
-function Progress({ r }: { r: Reading }) {
+export function Progress({ r }: { r: Reading }) {
   if (!r.total_pages) return <span className="font-mono text-xs text-muted">{r.pages_read} págs.</span>;
   return (
     <span className="flex items-center gap-2 font-mono text-xs text-muted">

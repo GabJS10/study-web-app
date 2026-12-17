@@ -20,6 +20,10 @@ export type Insertable = Extract<CommandResult, { kind: "text" } | { kind: "merm
 type Card = { id: Id; front: string; back: string };
 type Question = QuizQuestion & { id: Id };
 
+/** 400 de una página sin texto: el panel ofrece resumir sus referencias. */
+const sinTexto = (e: unknown) =>
+  e instanceof ApiRequestError && e.code === "validation_error" && (e.details?.fields as Record<string, unknown> | undefined)?.source === "no tiene texto";
+
 function failure(e: unknown) {
   if (e instanceof ApiRequestError && e.code === "rate_limited") return notice(e);
   if (esDeClave(e)) return (e as Error).message;
@@ -39,6 +43,8 @@ export function AiPreview(p: {
   onClose: () => void;
 }) {
   const [run, setRun] = useState(() => v7());
+  const [source, setSource] = useState(p.source); // cambia a references: true con «Resumir sus referencias»
+  const [vacia, setVacia] = useState(false); // la página no tiene texto
   const [text, setText] = useState("");
   const [result, setResult] = useState<CommandResult | null>(null);
   const [error, setError] = useState("");
@@ -56,14 +62,23 @@ export function AiPreview(p: {
   const stop = useRef<ReturnType<typeof setTimeout>>(undefined);
   const panel = useRef<HTMLElement>(null);
   const svgId = useId().replace(/:/g, "");
-  const origin = p.source.type === "page" ? { page_id: p.source.id } : { highlight_id: p.source.id };
+  const origin = source.type === "page" ? { page_id: source.id } : { highlight_id: source.id };
+  const refs = source.type === "page" && !!source.references;
 
   function start() {
     started.current = run;
     const c = (ctl.current = new AbortController());
     running.current = true;
     const live = () => ctl.current === c && !c.signal.aborted; // cancelado: ni error ni eventos
-    const fail = (e: unknown) => live() && (setError(failure(e)), setClave(esDeClave(e)));
+    const fail = (e: unknown) => {
+      if (!live()) return;
+      if (sinTexto(e) && p.command === "summarize" && source.type === "page" && !source.block_ids) {
+        setVacia(true);
+        return setError(refs ? "Esta página no tiene contenido ni referencias para resumir." : "La página está vacía.");
+      }
+      setError(failure(e));
+      setClave(esDeClave(e));
+    };
     let ended = false;
     (async () => {
       try {
@@ -74,7 +89,7 @@ export function AiPreview(p: {
       }
       setText(""); // al reanudar tras ocultar la ruta, el texto vuelve a llegar entero
       await commandStream(
-        { id: run, command: p.command, source: p.source, tz: tz() },
+        { id: run, command: p.command, source, tz: tz() },
         (ev) => {
           if (!live()) return;
           if (ev.event === "status") setStage(ev.data.stage);
@@ -116,7 +131,7 @@ export function AiPreview(p: {
     return () => {
       stop.current = setTimeout(() => ctl.current?.abort());
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- un pedido por `run`; el origen no cambia mientras el panel está abierto
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- un pedido por `run`; el origen solo cambia junto con `run` («Resumir sus referencias»)
   }, [run]);
 
   // Al terminar, el foco pasa al panel (el lector de pantalla anuncia el resultado y Escape lo descarta).
@@ -139,6 +154,7 @@ export function AiPreview(p: {
     setResult(null);
     setError("");
     setClave(false);
+    setVacia(false);
     setSvg("");
     setSaved("");
     setRun(v7());
@@ -173,7 +189,7 @@ export function AiPreview(p: {
       }}
       className="flex flex-col gap-2 rounded-block border border-line bg-sheet p-3 shadow-sm">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">{TITLE[p.command]}</h3>
+        <h3 className="text-sm font-semibold">{refs ? "Resumen de las referencias" : TITLE[p.command]}</h3>
         <span aria-live="polite" className="font-mono text-xs text-muted">
           {status}
         </span>
@@ -305,7 +321,12 @@ export function AiPreview(p: {
             Guardar quiz
           </button>
         )}
-        {(result || error) && !saved && (
+        {vacia && !refs && source.type === "page" && (
+          <button type="button" className={primary} onClick={() => (setSource({ ...source, references: true }), again())}>
+            Resumir sus referencias
+          </button>
+        )}
+        {(result || error) && !saved && !vacia && (
           <button type="button" className={btn} onClick={again}>
             {error && !result ? "Reintentar" : "Volver a generar"}
           </button>

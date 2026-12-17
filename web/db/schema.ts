@@ -756,6 +756,28 @@ export const documents = pgTable("documents", {
 	check("documents_progress_check", sql`(progress >= 0) AND (progress <= 100)`),
 ]);
 
+export const readingLog = pgTable("reading_log", {
+	id: uuid().default(sql`uuid_v7()`).primaryKey().notNull(),
+	userId: text("user_id").notNull(),
+	readingId: uuid("reading_id").notNull(),
+	pages: integer().notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("reading_log_day_idx").using("btree", table.userId.asc().nullsLast().op("text_ops"), table.createdAt.asc().nullsLast().op("text_ops")),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [user.id],
+			name: "reading_log_user_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.readingId],
+			foreignColumns: [readings.id],
+			name: "reading_log_reading_id_fkey"
+		}).onDelete("cascade"),
+	pgPolicy("reading_log_owner", { as: "permissive", for: "all", to: ["public"], using: sql`(user_id = app_user_id())`, withCheck: sql`(user_id = app_user_id())`  }),
+	check("reading_log_pages_check", sql`pages <> 0`),
+]);
+
 export const evalResults = pgTable("eval_results", {
 	runId: uuid("run_id").notNull(),
 	questionId: uuid("question_id").notNull(),

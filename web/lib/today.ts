@@ -1,16 +1,18 @@
-// Página Hoy (fase 7, docs/plan-fase7.md): qué repasar, agenda, temas débiles, dudas y racha. Se calcula en cada visita,
+// Página Hoy (fase 7, docs/plan-fase7.md; lecturas en docs/plan-mejoras-3.md): qué repasar, agenda, lecturas, temas débiles, dudas y racha. Se calcula en cada visita,
 // sin caché, con withUser() (RLS): solo ve datos del usuario.
-import { and, asc, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
-import { tasks } from "../db/schema";
+import { and, asc, eq, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
+import { readings, tasks } from "../db/schema";
 import type { Today } from "./api-types";
 import { type Tx, withUser } from "./db";
 import { labelsIn } from "./highlights";
 import { assertTimeZone } from "./http";
 import { isWeak, topics } from "./mastery";
+import { toReading } from "./readings";
 import { toTask } from "./tasks";
 
 const TASK_DAYS = 7;
 const EXAM_DAYS = 14;
+const READING_DAYS = 14;
 const STREAK_MAX_DAYS = 400; // shortcut: la racha cuenta como mucho 400 días; leer más atrás si alguien llega
 
 /** Día "YYYY-MM-DD" más `n` días. */
@@ -63,7 +65,29 @@ export async function get(userId: string, q: Record<string, string | undefined>,
         (a.next_exam?.due_date ?? "9999").localeCompare(b.next_exam?.due_date ?? "9999") || b.due - a.due || a.name.localeCompare(b.name),
     );
 
-    const agenda = await pending(tx, date, time, TASK_DAYS, EXAM_DAYS);
+    const doing = await tx
+      .select()
+      .from(tasks)
+      .where(and(isNull(tasks.deletedAt), eq(tasks.status, "doing"), isNull(tasks.dueDate)))
+      .orderBy(asc(tasks.position));
+    const agenda = { ...(await pending(tx, date, time, TASK_DAYS, EXAM_DAYS)), doing: doing.map(toTask) };
+
+    // Lecturas: las que se están leyendo y las por leer con meta cercana, con lo leído hoy (suma de cambios del día local).
+    const day = sql`${date}::date::timestamp at time zone ${tz}`;
+    const readingRows = await tx
+      .select({
+        r: readings,
+        today: sql<number>`(select greatest(coalesce(sum(l.pages), 0), 0)::int from reading_log l
+          where l.reading_id = readings.id and l.created_at >= ${day} and l.created_at < ${day} + interval '1 day')`,
+      })
+      .from(readings)
+      .where(
+        and(
+          isNull(readings.deletedAt),
+          sql`(${readings.status} = 'reading' or (${readings.status} = 'to_read' and ${readings.targetDate} <= ${addDays(date, READING_DAYS)}::date))`,
+        ),
+      )
+      .orderBy(sql`${readings.targetDate} nulls last`, asc(readings.position));
 
     const weak_topics = (await topics(tx, now)).filter(isWeak).slice(0, 5);
 
@@ -111,6 +135,7 @@ export async function get(userId: string, q: Record<string, string | undefined>,
       date,
       review: { due_total: bySubject.reduce((n, r) => n + r.due, 0), by_subject: bySubject },
       agenda,
+      readings: readingRows.map((x) => ({ ...toReading(x.r), pages_today: x.today })),
       weak_topics,
       doubts,
       streak: { days: streak, studied_today, focus_minutes_today: minutes },

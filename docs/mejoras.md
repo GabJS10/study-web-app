@@ -50,13 +50,19 @@
 - ✅ A veces openrouter manda el error 429 cuando se procesa un archivo.
 - ✅ Cuando se toma una nota en el pdf al guardarla parpadea, tambien cuando preciono la X del menu de tomar nota, es molesto.
 - ✅ A veces el menu que sale al seleccionar un texto en el pdf puede no verse por completo cuando se selecciona una palabra que esta a los bordes.
-- ✅ En el lector PDF si se le hace un scroll a la pagina (es decir, el scroll del navegador, no de la app web) uno se da cuenta que puede hacer scroll mas alla del contenido de la pagina, mostrandose un fondo totalmente oscuro. 
+- ✅ En el lector PDF si se le hace un scroll a la pagina (es decir, el scroll del navegador, no de la app web) uno se da cuenta que puede hacer scroll mas alla del contenido de la pagina, mostrandose un fondo totalmente oscuro.
+
 
 
 ## Siguientes mejoras (anotadas el 12 dic. 2026)
 
 - ✅ Que cada usuario ponga su propia API key de OpenRouter, para que no se consuman mis créditos (el repo es público).
-- ✅ Diseñar Buscar como lo tenemos en el artifact del diseño «Mesa de estudio» (https://claude.ai/artifact/5yZrXu5aronoj1TWTA3jAe).
-- ✅ Diseñar un logo para la app: «Puertas» (https://claude.ai/artifact/UJsBZ6KZWJH6o7gXc9e1Z1).
+- ✅ Diseñar Buscar como lo tenemos en el artifact del diseño «Mesa de estudio» ([https://claude.ai/artifact/5yZrXu5aronoj1TWTA3jAe](https://claude.ai/artifact/5yZrXu5aronoj1TWTA3jAe)).
+- ✅ Diseñar un logo para la app: «Puertas» ([https://claude.ai/artifact/UJsBZ6KZWJH6o7gXc9e1Z1](https://claude.ai/artifact/UJsBZ6KZWJH6o7gXc9e1Z1)).
 - Elegir el nombre de la app. Si cambia, hay que dibujar las letras del logo otra vez (`web/app/logo.tsx`).
 - ✅ Que al subir un PDF se vea una barra de progreso.
+
+### Nuevas mejoras (17 dic. 2026)
+
+- ✅ En la pagina hoy no sale toda la informacion que deberia, por ejemplo, tengo registrada una lectura en la agenda con cuantas apginas he leido, etc. Ese tipo de cosas deberian aparecer.
+- ✅ En pagina tenemos una opcion para /Resumir. Pero si la pagina no tiene contenido no hace nada. Lo que se me ocurre es darle al usuario de generar un resumen a partir de las referencias que tenga esa pagina, como los subrayados enlazados y sus notas.
