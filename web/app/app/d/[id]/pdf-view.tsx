@@ -90,12 +90,16 @@ export default function PdfView(p: PdfViewProps) {
   const pinned = useRef<{ page: number; top: number } | null>(null);
   // Mientras se selecciona (y hasta soltar la selección) no se desmonta ninguna página: si se desmontara la del comienzo,
   // el navegador perdería la selección entera al arrastrar por varias páginas.
+  // Con el botón pulsado no se suelta: al pulsar, el navegador colapsa la selección antes de que empiece el arrastre.
   const [fija, setFija] = useState(false);
+  const pulsado = useRef(false);
   useEffect(() => {
     if (!fija) return;
-    const suelta = () => getSelection()?.isCollapsed !== false && setFija(false);
+    const suelta = () => !pulsado.current && getSelection()?.isCollapsed !== false && setFija(false);
+    const alSoltar = () => ((pulsado.current = false), suelta());
     document.addEventListener("selectionchange", suelta);
-    return () => document.removeEventListener("selectionchange", suelta);
+    window.addEventListener("mouseup", alSoltar);
+    return () => (document.removeEventListener("selectionchange", suelta), window.removeEventListener("mouseup", alSoltar));
   }, [fija]);
 
   const theme = p.theme ?? "light";
@@ -230,8 +234,11 @@ export default function PdfView(p: PdfViewProps) {
     if (!visor) return;
     const tocadas = [...visor.querySelectorAll<HTMLElement>("[data-page]")].filter((el) => range.intersectsNode(el));
     if (tocadas.length > MAX_PAGINAS) return p.onAviso?.(`Selecciona como mucho ${MAX_PAGINAS} páginas a la vez.`);
+    // Una página tocada sin capa de texto (pasó volando sin dibujarse) dejaría la selección incompleta: mejor no seguir.
+    if (tocadas.some((el) => !el.querySelector(".textLayer")))
+      return p.onAviso?.("Parte de la selección aún no se ha dibujado: espera un momento y selecciona otra vez.");
     const partes = tocadas.flatMap((el) => {
-      const clipped = clipToPage(range, el); // sin capa de texto (pasó volando sin dibujarse): esa página no cuenta
+      const clipped = clipToPage(range, el); // página sin texto (en blanco o una imagen): no cuenta
       if (!clipped) return [];
       const pr = el.getBoundingClientRect();
       const position = toPosition([...clipped.getClientRects()], pr, Number(el.dataset.page));
@@ -329,7 +336,7 @@ export default function PdfView(p: PdfViewProps) {
     <div
       ref={box}
       onScroll={onScroll}
-      onMouseDown={() => setFija(true)}
+      onMouseDown={() => ((pulsado.current = true), setFija(true))}
       onMouseUp={onSelectEnd}
       onClick={onClick}
       className="absolute inset-0 overflow-auto"

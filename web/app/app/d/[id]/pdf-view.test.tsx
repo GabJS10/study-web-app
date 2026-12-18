@@ -296,6 +296,34 @@ describe("visor", () => {
     expect(hs.map((x) => x.id)).toEqual(["h1", "h2", "h3"]);
   });
 
+  it("una página del medio sin dibujar: avisa y no abre el menú (la IA no trabaja sobre una parte)", async () => {
+    type Cb = (es: Partial<IntersectionObserverEntry>[]) => void;
+    const io: Record<string, Cb> = {};
+    const prev = globalThis.IntersectionObserver;
+    globalThis.IntersectionObserver = class {
+      constructor(cb: Cb, o: IntersectionObserverInit) {
+        io[o.rootMargin!] = cb;
+      }
+      observe() {}
+      disconnect() {}
+    } as unknown as typeof IntersectionObserver;
+    onTestFinished(() => void (globalThis.IntersectionObserver = prev));
+    const onAviso = vi.fn();
+    render(<PdfView {...props({ highlights: [], onAviso })} />);
+    await screen.findByTestId("pagina-1");
+    act(() => io["150% 0px"]([{ target: document.querySelector('[data-page="3"]')!, isIntersecting: true }]));
+    await screen.findByTestId("pagina-3");
+    expect(screen.queryByTestId("pagina-2")).toBeNull();
+    const r = document.createRange();
+    r.setStart(screen.getByTestId("pagina-1").firstChild!.firstChild!, 0);
+    r.setEnd(screen.getByTestId("pagina-3").firstChild!.firstChild!, 5);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(r);
+    fireEvent.mouseUp(screen.getByTestId("pagina-3"));
+    expect(onAviso).toHaveBeenCalledWith(expect.stringContaining("aún no se ha dibujado"));
+    expect(screen.queryByRole("toolbar")).toBeNull();
+  });
+
   it("selección de varias páginas: si falla un subrayado, la IA no arranca con una parte (lo creado queda)", async () => {
     const onCreate = vi.fn(async (position: Highlight["position"], text: string) =>
       position.pageNumber === 1 ? { ...HL, id: "h1", page_number: 1, text, position } : null,

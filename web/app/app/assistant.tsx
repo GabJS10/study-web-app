@@ -104,11 +104,13 @@ export function Assistant() {
   const alcance = useRef(scopeKey); // el alcance a la vista: un borrado que termina después de cambiarlo no toca el nuevo
   useEffect(() => void (alcance.current = scopeKey), [scopeKey]);
   const soltarCarga = useRef(() => {}); // descarta el historial que todavía no llegó (al borrar el chat)
+  const [cargado, setCargado] = useState(""); // alcance cuyo historial está a la vista: solo ese se puede borrar
   useEffect(() => {
     if (!open || !scope) return;
     sent.current = new Set();
     let live = true; // el historial de un alcance anterior que llega tarde no pisa al actual
     soltarCarga.current = () => void (live = false);
+    const key = scopeKey;
     api
       .listAssistantMessages(scope)
       .then((r) => {
@@ -116,6 +118,7 @@ export function Assistant() {
         const old: Turn[] = r.items.toReversed().map((m) => ({ id: m.id, question: m.question, answer: m.answer ?? "", found: m.found, citations: m.citations }));
         // Si el historial llega tarde, las preguntas ya enviadas (en vivo) se quedan al final.
         setTurns((ts) => [...old, ...ts.filter((t) => sent.current.has(t.id) && !old.some((o) => o.id === t.id))]);
+        setCargado(key);
       })
       .catch(() => {});
     return () => void (live = false);
@@ -138,6 +141,7 @@ export function Assistant() {
     try {
       await api.clearAssistantMessages(scope);
       if (alcance.current !== key) return;
+      soltarCarga.current(); // también una carga que empezó durante el borrado (al cerrar y abrir el panel)
       sent.current = new Set();
       setTurns([]);
     } catch (err) {
@@ -211,7 +215,7 @@ export function Assistant() {
             <span className="etiqueta ml-auto">Solo tus documentos</span>
             <button
               onClick={borrar}
-              disabled={busy || !scope || !turns.length}
+              disabled={busy || !scope || !turns.length || cargado !== scopeKey}
               aria-label="Borrar el chat"
               title="Borrar el chat"
               className="rounded-control px-2 py-1 text-xs text-muted hover:bg-soft hover:text-ink disabled:opacity-40"
