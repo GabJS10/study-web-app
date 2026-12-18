@@ -66,3 +66,12 @@
 
 - ✅ En la pagina hoy no sale toda la informacion que deberia, por ejemplo, tengo registrada una lectura en la agenda con cuantas apginas he leido, etc. Ese tipo de cosas deberian aparecer.
 - ✅ En pagina tenemos una opcion para /Resumir. Pero si la pagina no tiene contenido no hace nada. Lo que se me ocurre es darle al usuario de generar un resumen a partir de las referencias que tenga esa pagina, como los subrayados enlazados y sus notas.
+### Nuevas mejoras (18 dic. 2026)
+
+Plan: `docs/plan-mejoras-4.md`.
+
+- ✅ En las páginas, al seleccionar texto, que salgan también las opciones de IA (Resumir, Explicar, Mapa conceptual, Flashcards, Quiz).
+- ✅ En el PDF, al seleccionar texto que cruza varias páginas (p. ej. del capítulo 2 al 3 de la Retórica) no sale el menú para darle a Explicar. Que funcione: un subrayado por cada página tocada y la IA con todo el texto.
+- ✅ Bug: al seleccionar un texto en el PDF y darle a «Enlazar a página», el PDF salta al inicio.
+- ✅ En el chat del asistente, un botón para borrar el chat y empezar de nuevo.
+- ✅ Bug: al hacer clic en una referencia dentro de una página, que debería llevar a cierta página del PDF, no salta.

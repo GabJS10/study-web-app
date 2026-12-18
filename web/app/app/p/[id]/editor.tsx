@@ -10,7 +10,16 @@ import {
 } from "@blocknote/core";
 import { es } from "@blocknote/core/locales";
 import { BlockNoteView } from "@blocknote/ariakit";
-import { getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote } from "@blocknote/react";
+import {
+  FormattingToolbar,
+  FormattingToolbarController,
+  getDefaultReactSlashMenuItems,
+  getFormattingToolbarItems,
+  SuggestionMenuController,
+  useComponentsContext,
+  useCreateBlockNote,
+  usePortalElement,
+} from "@blocknote/react";
 import { codeBlockOptions, syntaxHighlighter } from "@blocknote/code-block";
 import "@blocknote/ariakit/style.css";
 import "katex/dist/katex.min.css";
@@ -36,6 +45,32 @@ const schema = BlockNoteSchema.create({
 });
 
 const NONE: ReadonlySet<string> = new Set();
+
+const IA_SELECCION: [string, CommandName][] = [
+  ["Resumir", "summarize"],
+  ["Explicar", "explain"],
+  ["Mapa", "mindmap"],
+  ["Flashcards", "flashcards"],
+  ["Quiz", "quiz"],
+];
+
+/** La barra que sale al seleccionar texto: la de BlockNote y, al final, los comandos con IA sobre lo seleccionado. */
+function BarraConIA({ onCommand }: { onCommand: (c: CommandName) => void }) {
+  const C = useComponentsContext()!;
+  const portal = usePortalElement();
+  // Un desplegable y no cinco botones: con todos, la barra no cabe en una pantalla de portátil.
+  // El primer elemento, «IA», es solo el rótulo (marcado como elegido, la lista lo muestra cerrada).
+  const items = [
+    { text: "IA", icon: <span aria-hidden="true">✦</span>, onClick: () => {}, isSelected: true },
+    ...IA_SELECCION.map(([text, command]) => ({ text, icon: null, onClick: () => onCommand(command), isSelected: false })),
+  ];
+  return (
+    <FormattingToolbar>
+      {getFormattingToolbarItems()}
+      <C.FormattingToolbar.Select key="ia" items={items} portalElement={portal} />
+    </FormattingToolbar>
+  );
+}
 
 /** Comando pedido desde el menú «/»; `anchor` es el bloque bajo el que se inserta lo aceptado. */
 export type AiCommand = { command: CommandName; source: CommandSource; anchor: string };
@@ -85,11 +120,16 @@ export default function Editor(props: {
     }
     props.onCommand?.({ command, source: { type: "page", id: props.pageId, ...(ids && { block_ids: ids }) }, anchor: cur.id });
   }
+  /** Desde la barra de selección: los bloques que toca la selección (enteros); lo aceptado va debajo del último. */
+  function selectionCommand(command: CommandName) {
+    const blocks = editor.getSelection()?.blocks ?? [editor.getTextCursorPosition().block];
+    props.onCommand?.({ command, source: { type: "page", id: props.pageId, block_ids: blocks.map((b) => b.id) }, anchor: blocks.at(-1)!.id });
+  }
   const ai = (title: string, command: CommandName, subtext: string, aliases: string[]) => ({ title, subtext, aliases, group: "IA", onItemClick: () => startCommand(command) });
 
   return (
     <BrokenTargets.Provider value={props.broken ?? NONE}>
-      <BlockNoteView editor={editor} theme={theme} slashMenu={false} onChange={() => props.onChange(editor.document as PageContent)} className="estudio-editor">
+      <BlockNoteView editor={editor} theme={theme} slashMenu={false} formattingToolbar={false} onChange={() => props.onChange(editor.document as PageContent)} className="estudio-editor">
         <SuggestionMenuController
           triggerCharacter="/"
           getItems={async (query) =>
@@ -120,6 +160,7 @@ export default function Editor(props: {
             )
           }
         />
+        <FormattingToolbarController formattingToolbar={() => <BarraConIA onCommand={selectionCommand} />} />
         {/* `[[` no: BlockNote solo abre un menú con un carácter (triggerCharacter). */}
         <SuggestionMenuController triggerCharacter="@" getItems={searchMentions} />
       </BlockNoteView>

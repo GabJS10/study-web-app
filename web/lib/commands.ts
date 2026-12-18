@@ -11,7 +11,7 @@ import { answerModel } from "./models";
 import { newNonce, quoted } from "./assistant";
 import { plainText } from "./blocks";
 import { withUser } from "./db";
-import { aliveHighlight } from "./highlights";
+import { aliveHighlight, aliveHighlights, isHighlightIds } from "./highlights";
 import { referencesText } from "./links";
 import { preferencesBlock } from "./memories";
 import { ApiErr, assertTimeZone, check, invalid, notFound } from "./http";
@@ -47,20 +47,24 @@ function parse(body: unknown): CommandRequest {
   const type = s.oneOf("type", ["page", "highlight"] as const);
   const sid = s.uuid("id");
   const blockIds = type === "page" ? s.arrayOpt("block_ids") : undefined;
+  const highlightIds = s.arrayOpt("highlight_ids");
   const refs = (raw as Record<string, unknown> | null)?.references;
   const fields: Record<string, string> = {};
   for (const [c, f] of [[s, "source"], [v, ""]] as const)
     try {
       c.done();
     } catch (e) {
-      if (e instanceof ApiErr) Object.assign(fields, f ? { [f]: "{ type: page | highlight, id: UUID, block_ids?: string[], references?: true }" } : (e.details!.fields as object));
+      if (e instanceof ApiErr) Object.assign(fields, f ? { [f]: "{ type: page | highlight, id: UUID, block_ids?: string[], references?: true, highlight_ids?: UUID[] }" } : (e.details!.fields as object));
     }
   if (blockIds && (!blockIds.length || blockIds.length > 500 || blockIds.some((b) => typeof b !== "string" || !b || b.length > 100)))
     fields.source = "block_ids: de 1 a 500 ids de bloque";
   if (refs !== undefined && (refs !== true || type !== "page" || blockIds)) fields.source = "references: true, solo en una página y sin block_ids";
+  if (highlightIds && (type !== "highlight" || !isHighlightIds(highlightIds) || String(highlightIds[0]).toLowerCase() !== sid.toLowerCase())) fields.source = "highlight_ids: solo en un subrayado, de 1 a 20 UUID distintos, el primero es id";
   if (Object.keys(fields).length) throw invalid(fields);
   const source = (
-    type === "page" ? { type, id: sid, ...(blockIds && { block_ids: blockIds as string[] }), ...(refs === true && { references: true }) } : { type, id: sid }
+    type === "page"
+      ? { type, id: sid, ...(blockIds && { block_ids: blockIds as string[] }), ...(refs === true && { references: true }) }
+      : { type, id: sid, ...(highlightIds && { highlight_ids: highlightIds }) }
   ) as CommandSource;
   return { id, command, source, tz: (body as Record<string, unknown>).tz as string };
 }
@@ -93,14 +97,17 @@ async function readSource(userId: string, src: CommandSource): Promise<PreparedC
       // Solo menciones (p. ej. «@Retórica») no es contenido: sin texto propio, el panel ofrece resumir las referencias.
       return { text: plainText(p.content, false).trim() ? p.plainText : "" };
     }
-    const { h } = await aliveHighlight(tx, src.id); // ajeno, en la papelera o de un documento en la papelera: 404
+    // Ajeno, en la papelera o de un documento en la papelera: 404. Una selección de varias páginas trae un subrayado por página.
+    const hs = src.highlight_ids ? await aliveHighlights(tx, src.highlight_ids, "source") : [(await aliveHighlight(tx, src.id)).h];
+    const h = hs[0];
+    const text = hs.map((x) => x.text).join("\n");
     const ctx = await tx
       .select({ content: chunks.content })
       .from(chunks)
       .where(and(eq(chunks.documentId, h.documentId), eq(chunks.pageNumber, h.pageNumber)))
       .orderBy(asc(chunks.chunkIndex));
     const context = words(ctx.map((c) => c.content).join("\n")).slice(0, CONTEXT_WORDS).join(" ").slice(0, CONTEXT_CHARS);
-    return { text: context ? `${h.text}\n${context}` : h.text, highlight: h.text, context, page: h.pageNumber };
+    return { text: context ? `${text}\n${context}` : text, highlight: text, context, page: h.pageNumber };
   });
 }
 

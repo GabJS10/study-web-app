@@ -9,7 +9,7 @@ import { llamarIA, MODELS, type ChatMessage } from "./ai";
 import { answerModel } from "./models";
 import { withUser } from "./db";
 import { ApiErr, assertTimeZone, check, invalid } from "./http";
-import { aliveHighlight } from "./highlights";
+import { aliveHighlight, aliveHighlights, isHighlightIds } from "./highlights";
 import { preferencesBlock } from "./memories";
 import { consume, quota as peekQuota, refund, type Gasto } from "./quota";
 import { scopeFilter, search, type Fragment } from "./rag";
@@ -66,6 +66,7 @@ function parse(body: unknown): AskRequest {
   const id = v.uuid("id");
   const question = v.str("question", 1, 4000);
   const highlightId = v.uuidOpt("highlight_id");
+  const highlightIds = v.arrayOpt("highlight_ids");
   const raw = (body as Record<string, unknown> | null)?.scope;
   const s = check(raw);
   const scope = { type: s.oneOf("type", SCOPES), id: s.uuid("id") };
@@ -81,8 +82,10 @@ function parse(body: unknown): AskRequest {
     if (e instanceof ApiErr) Object.assign(fields, e.details!.fields as object);
   }
   if (highlightId && scope.type !== "document") fields.highlight_id = "solo con alcance document";
+  if (highlightIds && (!isHighlightIds(highlightIds) || scope.type !== "document" || highlightId))
+    fields.highlight_ids = "de 1 a 20 UUID distintos, solo con alcance document y sin highlight_id";
   if (Object.keys(fields).length) throw invalid(fields);
-  return { id, scope, question, tz: (body as Record<string, unknown>).tz as string, ...(highlightId && { highlight_id: highlightId }) };
+  return { id, scope, question, tz: (body as Record<string, unknown>).tz as string, ...(highlightId && { highlight_id: highlightId }), ...(highlightIds && { highlight_ids: highlightIds as string[] }) };
 }
 
 const toMessage = (r: typeof assistantMessages.$inferSelect): AssistantMessage => ({
@@ -103,6 +106,11 @@ export async function prepareAsk(userId: string, body: unknown, opts: { quota?: 
   // Alcance ajeno o en la papelera: 404 sin gastar cupo, sin pagar el vector y sin guardar nada.
   const highlight = await withUser(userId, async (tx) => {
     await scopeFilter(tx, req.scope);
+    if (req.highlight_ids) {
+      const hs = await aliveHighlights(tx, req.highlight_ids); // ajeno o en la papelera: 404
+      if (hs[0].documentId !== req.scope.id) throw invalid({ highlight_ids: "deben ser del documento del alcance" });
+      return { text: hs.map((h) => h.text).join("\n"), page_number: hs[0].pageNumber };
+    }
     if (!req.highlight_id) return undefined;
     const { h } = await aliveHighlight(tx, req.highlight_id); // ajeno o en la papelera: 404
     if (h.documentId !== req.scope.id) throw invalid({ highlight_id: "debe ser del documento del alcance" });
@@ -226,6 +234,15 @@ export async function runAsk(p: Prepared, send: Send = () => {}, signal?: AbortS
     throw e;
   }
   return done({ message_id: req.id, answer: answer!, found: found!, citations, ai_call_ids: ids });
+}
+
+/** «Borrar chat»: borra el historial de un alcance (solo las filas del usuario, por RLS). Idempotente. */
+export async function clearMessages(userId: string, q: Record<string, string | undefined>) {
+  const v = check(q);
+  const scopeType = v.oneOf("scope_type", SCOPES);
+  const scopeId = v.uuid("scope_id");
+  v.done();
+  await withUser(userId, (tx) => tx.delete(assistantMessages).where(and(eq(assistantMessages.scopeType, scopeType), eq(assistantMessages.scopeId, scopeId))));
 }
 
 /** Para el script de evals (y otros usos internos): pregunta sin SSE. `quota: false` no gasta el cupo semanal. */

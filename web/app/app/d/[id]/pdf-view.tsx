@@ -49,8 +49,8 @@ export type PdfViewProps = {
   onDelete: (h: Highlight) => void;
   onNote?: (h: Highlight) => void;
   onLink?: (h: Highlight) => void;
-  /** Opciones con IA del subrayado (fase 6): Explicar, Flashcard, Preguntar. */
-  aiActions?: { label: string; run: (h: Highlight) => void }[];
+  /** Opciones con IA del subrayado (fase 6): Explicar, Flashcard, Preguntar. `hs`: todos los de una selección de varias páginas. */
+  aiActions?: { label: string; run: (h: Highlight, hs?: Highlight[]) => void }[];
   /** El subrayado elegido: va enmarcado y su tarjeta queda junto a su línea. */
   selected?: Id | null;
   onSelect?: (id: Id) => void;
@@ -65,8 +65,10 @@ const FAR = "400% 0px"; // y se desmontan solo a más de 4: ir y volver no las d
 const ALTAS_MS = 150; // las páginas que entran se montan como mucho cada tanto: al volar por el scroll no se dibujan
 const MARGEN = 8; // px entre el menú y el borde del visor
 const ANCHO_MS = 260; // la ventana se da por quieta tras esto sin cambios de tamaño
+const MAX_PAGINAS = 20; // páginas de una selección: un subrayado por página (MAX_SELECTION en lib/highlights.ts)
+type Parte = { position: HighlightPosition; text: string };
 // above: dónde terminaría el menú si se abre encima (si no cabe debajo).
-type Menu = { x: number; y: number; above: number } & ({ kind: "selection"; position: HighlightPosition; text: string } | { kind: "highlight"; h: Highlight });
+type Menu = { x: number; y: number; above: number } & ({ kind: "selection"; parts: Parte[] } | { kind: "highlight"; h: Highlight });
 
 export default function PdfView(p: PdfViewProps) {
   const box = useRef<HTMLDivElement>(null);
@@ -84,6 +86,15 @@ export default function PdfView(p: PdfViewProps) {
   // Página del último salto y el scroll en que quedó: si el scroll no se movió, la página es esa aunque no llegue
   // arriba (páginas bajas, o el final del documento, donde el scroll no da para más).
   const pinned = useRef<{ page: number; top: number } | null>(null);
+  // Mientras se selecciona (y hasta soltar la selección) no se desmonta ninguna página: si se desmontara la del comienzo,
+  // el navegador perdería la selección entera al arrastrar por varias páginas.
+  const [fija, setFija] = useState(false);
+  useEffect(() => {
+    if (!fija) return;
+    const suelta = () => getSelection()?.isCollapsed !== false && setFija(false);
+    document.addEventListener("selectionchange", suelta);
+    return () => document.removeEventListener("selectionchange", suelta);
+  }, [fija]);
 
   const theme = p.theme ?? "light";
   const margen = p.margen?.abierto ? MARGEN_ANCHO : 0;
@@ -133,6 +144,7 @@ export default function PdfView(p: PdfViewProps) {
     );
     const sale = new IntersectionObserver(
       (entries) => {
+        if (fija) return; // al soltar la selección el efecto se rehace y los observadores nuevos descargan lo lejano
         const fuera = entries.filter((e) => !e.isIntersecting).map(num);
         if (fuera.length) setNear((s) => (fuera.some((k) => s.has(k)) ? new Set([...s].filter((k) => !fuera.includes(k))) : s));
       },
@@ -144,7 +156,7 @@ export default function PdfView(p: PdfViewProps) {
       sale.disconnect();
       clearTimeout(t);
     };
-  }, [pages, loads]);
+  }, [pages, loads, fija]);
 
   // Notas al margen: cada tarjeta a la altura de su subrayado. Se recolocan en cada render y cuando una cambia de alto
   // (al abrirla, al escribir una nota o mientras responde la IA). Sin páginas (cargando o con error) van en lista.
@@ -189,8 +201,8 @@ export default function PdfView(p: PdfViewProps) {
     pinned.current = { page: Number(el.dataset.page), top: box.current.scrollTop };
     onScroll(); // ya, sin esperar al evento de scroll (a veces no llega): guarda la posición y la página del contador
     applied.current = p.jump.n;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- el salto se aplica cuando cambia su contador o al cargar
-  }, [p.jump.n, pages, boxWidth > 0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- el salto se aplica cuando cambia su contador o al cargar (también al recargar el PDF al volver de la caché: antes no hay páginas)
+  }, [p.jump.n, pages, loads, boxWidth > 0]);
 
   function onScroll() {
     const b = box.current;
@@ -207,28 +219,34 @@ export default function PdfView(p: PdfViewProps) {
     p.onPage(current);
   }
 
-  // Al soltar una selección dentro de una página: rectángulos normalizados y menú de colores.
+  // Al soltar una selección: rectángulos normalizados de cada página que toca (un subrayado por página) y menú de colores.
   function onSelectEnd() {
     const sel = window.getSelection();
-    if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return setFija(false);
     const range = sel.getRangeAt(0);
-    const start = (range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement)?.closest<HTMLElement>("[data-page]");
-    if (!start || !box.current?.contains(start)) return;
-    // Solo el texto de la página donde empieza (rectángulos y texto): una selección que cruza a otra se corta ahí.
-    const clipped = clipToPage(range, start);
-    if (!clipped) return;
-    const pr = start.getBoundingClientRect();
-    const position = toPosition([...clipped.getClientRects()], pr, Number(start.dataset.page));
-    const text = clipped.toString().replace(/\s+/g, " ").trim().slice(0, 10000);
-    if (!text || !position.rects.length) return;
-    const b = box.current.getBoundingClientRect();
+    const visor = box.current;
+    if (!visor) return;
+    const partes = [...visor.querySelectorAll<HTMLElement>("[data-page]")]
+      .filter((el) => range.intersectsNode(el))
+      .slice(0, MAX_PAGINAS) // shortcut: más páginas se cortan en la 20; subir el tope si hace falta subrayar capítulos enteros
+      .flatMap((el) => {
+        const clipped = clipToPage(range, el); // sin capa de texto (pasó volando sin dibujarse): esa página no cuenta
+        if (!clipped) return [];
+        const pr = el.getBoundingClientRect();
+        const position = toPosition([...clipped.getClientRects()], pr, Number(el.dataset.page));
+        const text = clipped.toString().replace(/\s+/g, " ").trim().slice(0, 10000);
+        return text && position.rects.length ? [{ position, text, pr }] : [];
+      });
+    if (!partes.length) return;
+    // El menú, junto al final de la selección: la última página que toca.
+    const { position, pr } = partes.at(-1)!;
+    const b = visor.getBoundingClientRect();
     const last = position.rects.at(-1)!;
-    const top = pr.top - b.top + box.current.scrollTop;
+    const top = pr.top - b.top + visor.scrollTop;
     open({
       kind: "selection",
-      position,
-      text,
-      x: pr.left - b.left + box.current.scrollLeft + last.x1 * pr.width,
+      parts: partes.map(({ position, text }) => ({ position, text })),
+      x: pr.left - b.left + visor.scrollLeft + last.x1 * pr.width,
       y: top + last.y2 * pr.height + 6,
       above: top + position.rects[0].y1 * pr.height - 6,
     });
@@ -285,13 +303,23 @@ export default function PdfView(p: PdfViewProps) {
     window.getSelection()?.removeAllRanges();
     opener?.focus({ preventScroll: true });
   };
-  const fromSelection = (m: Extract<Menu, { kind: "selection" }>, label: string, f?: (h: Highlight) => void) =>
+  // Un subrayado por página, en orden; si uno falla (el lector ya muestra el error) no se sigue.
+  const subrayar = async (m: Extract<Menu, { kind: "selection" }>, color: HighlightColor) => {
+    const hs: Highlight[] = [];
+    for (const q of m.parts) {
+      const h = await p.onCreate(q.position, q.text, color);
+      if (!h) break;
+      hs.push(h);
+    }
+    return hs;
+  };
+  const fromSelection = (m: Extract<Menu, { kind: "selection" }>, label: string, f?: (h: Highlight, hs: Highlight[]) => void) =>
     f && {
       label,
       onClick: async () => {
         close();
-        const h = await p.onCreate(m.position, m.text, "yellow");
-        if (h) f(h);
+        const hs = await subrayar(m, "yellow");
+        if (hs.length) f(hs[0], hs);
       },
     };
 
@@ -299,6 +327,7 @@ export default function PdfView(p: PdfViewProps) {
     <div
       ref={box}
       onScroll={onScroll}
+      onMouseDown={() => setFija(true)}
       onMouseUp={onSelectEnd}
       onClick={onClick}
       className="absolute inset-0 overflow-auto"
@@ -397,7 +426,7 @@ export default function PdfView(p: PdfViewProps) {
                 labels={p.labels}
                 onPick={(c) => {
                   close();
-                  void p.onCreate(menu.position, menu.text, c);
+                  void subrayar(menu, c);
                 }}
                 extras={[
                   fromSelection(menu, "Nota", p.onNote),

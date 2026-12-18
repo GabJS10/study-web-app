@@ -107,6 +107,7 @@ export async function call<T>(path: string, method = "GET", body?: unknown): Pro
 export const api = {
   listAssistantMessages: (s: AskScope) =>
     call<List<AssistantMessage>>(`/assistant/messages?${new URLSearchParams({ scope_type: s.type, scope_id: s.id })}`),
+  clearAssistantMessages: (s: AskScope) => call<void>(`/assistant/messages?${new URLSearchParams({ scope_type: s.type, scope_id: s.id })}`, "DELETE"),
   getQuota: (tz: string) => call<Quota>(`/assistant/quota?${new URLSearchParams({ tz })}`),
 
   listSubjects: () => call<List<Subject>>("/subjects"),

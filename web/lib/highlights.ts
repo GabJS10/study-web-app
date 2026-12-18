@@ -4,7 +4,7 @@ import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { documents, highlightLabels, highlights, notes } from "../db/schema";
 import type { Highlight, HighlightColor, HighlightLabels, HighlightPosition, HighlightRect } from "./api-types";
 import { lockUser, type Tx, withUser } from "./db";
-import { ApiErr, check, invalid, notFound } from "./http";
+import { ApiErr, check, invalid, isUuid, notFound } from "./http";
 import { breakLinksTo } from "./links";
 import { detectLanguage } from "./page-text";
 import { iso } from "./subjects";
@@ -60,6 +60,20 @@ export async function aliveHighlight(tx: Tx, id: string, lock = false) {
   const [r] = await (lock ? q.for("update", { of: highlights }) : q);
   if (!r) throw notFound();
   return r;
+}
+
+export const MAX_SELECTION = 20; // subrayados de una selección que cruza páginas (uno por página)
+
+/** Lista de IDs de subrayado de una selección: de 1 a MAX_SELECTION UUID distintos. */
+export const isHighlightIds = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.length >= 1 && v.length <= MAX_SELECTION && v.every((x) => typeof x === "string" && isUuid(x)) && new Set(v).size === v.length;
+
+/** Los subrayados de una selección, vivos y del mismo documento, por página. Ajeno o en la papelera: 404. */
+export async function aliveHighlights(tx: Tx, ids: string[], field = "highlight_ids") {
+  const hs: Row[] = [];
+  for (const id of ids) hs.push((await aliveHighlight(tx, id)).h);
+  if (hs.some((h) => h.documentId !== hs[0].documentId)) throw invalid({ [field]: "deben ser del mismo documento" });
+  return hs.sort((a, b) => a.pageNumber - b.pageNumber);
 }
 
 export function list(userId: string, documentId: string) {

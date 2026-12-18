@@ -141,6 +141,9 @@ const SEARCH_DELAY_MS = 250;
 /** «Enlazar a página»: busca páginas por título y crea el enlace desde el subrayado o la nota (POST /links). */
 export function LinkPanel({ source, onClose, run }: { source: LinkSource; onClose: () => void; run: <T>(f: () => Promise<T>) => Promise<T | null> }) {
   const [q, setQ] = useState("");
+  const buscar = useRef<HTMLInputElement>(null);
+  // Foco sin desplazar: autoFocus llega antes de que la tarjeta se coloque (arriba del todo) y el PDF saltaba al inicio.
+  useEffect(() => buscar.current?.focus({ preventScroll: true }), []);
   const [results, setResults] = useState<MentionResult[]>([]);
   const [done, setDone] = useState("");
 
@@ -173,7 +176,7 @@ export function LinkPanel({ source, onClose, run }: { source: LinkSource; onClos
       </header>
       <label className="flex flex-col gap-1 text-xs text-ink-2">
         Buscar página
-        <input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} className={field} />
+        <input ref={buscar} type="search" value={q} onChange={(e) => setQ(e.target.value)} className={field} />
       </label>
       {q.trim() && (
         <ul className="flex flex-col gap-1">
