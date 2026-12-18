@@ -254,6 +254,8 @@ describe("comandos con IA", () => {
       { type: "highlight", id: h, highlight_ids: [h, h] },
       { type: "highlight", id: h, highlight_ids: [] },
       { type: "page", id: h, highlight_ids: [h] },
+      { type: "highlight", id: h, highlight_ids: [h, h.toUpperCase()] }, // el mismo, con otras mayúsculas
+      { type: "highlight", id: 42, highlight_ids: [h] }, // id que no es texto: 400, no 500
     ])
       expect(await settle(prepareCommand(u, cmd(source))), JSON.stringify(source)).toEqual(apiErr(400));
   });

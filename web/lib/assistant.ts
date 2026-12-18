@@ -1,7 +1,7 @@
 // Asistente con RAG (00, 05, 07): responde solo con los fragmentos de los documentos del estudiante y cita la página.
 // Solo lectura: no tiene herramientas que escriban. El texto de los PDF va como contenido citado, nunca como instrucciones.
 import { randomBytes } from "node:crypto";
-import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, not, sql } from "drizzle-orm";
 import { assistantMessages } from "../db/schema";
 import type { AskEvent, AskRequest, AskScope, AssistantMessage, Citation } from "./api-types";
 import { claveDe } from "./ai-key";
@@ -236,13 +236,17 @@ export async function runAsk(p: Prepared, send: Send = () => {}, signal?: AbortS
   return done({ message_id: req.id, answer: answer!, found: found!, citations, ai_call_ids: ids });
 }
 
-/** «Borrar chat»: borra el historial de un alcance (solo las filas del usuario, por RLS). Idempotente. */
+/** «Borrar chat»: borra el historial de un alcance (solo las filas del usuario, por RLS). Idempotente. Deja las preguntas
+ * que se están respondiendo (sin respuesta y de hace menos de 2 min): su reserva es la que les deja guardar la respuesta. */
 export async function clearMessages(userId: string, q: Record<string, string | undefined>) {
   const v = check(q);
   const scopeType = v.oneOf("scope_type", SCOPES);
   const scopeId = v.uuid("scope_id");
   v.done();
-  await withUser(userId, (tx) => tx.delete(assistantMessages).where(and(eq(assistantMessages.scopeType, scopeType), eq(assistantMessages.scopeId, scopeId))));
+  const enCurso = and(isNull(assistantMessages.answer), sql`${assistantMessages.createdAt} >= now() - interval '2 minutes'`);
+  await withUser(userId, (tx) =>
+    tx.delete(assistantMessages).where(and(eq(assistantMessages.scopeType, scopeType), eq(assistantMessages.scopeId, scopeId), not(enCurso!))),
+  );
 }
 
 /** Para el script de evals (y otros usos internos): pregunta sin SSE. `quota: false` no gasta el cupo semanal. */

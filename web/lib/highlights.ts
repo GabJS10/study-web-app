@@ -66,7 +66,7 @@ export const MAX_SELECTION = 20; // subrayados de una selección que cruza pági
 
 /** Lista de IDs de subrayado de una selección: de 1 a MAX_SELECTION UUID distintos. */
 export const isHighlightIds = (v: unknown): v is string[] =>
-  Array.isArray(v) && v.length >= 1 && v.length <= MAX_SELECTION && v.every((x) => typeof x === "string" && isUuid(x)) && new Set(v).size === v.length;
+  Array.isArray(v) && v.length >= 1 && v.length <= MAX_SELECTION && v.every((x) => typeof x === "string" && isUuid(x)) && new Set(v.map((x) => x.toLowerCase())).size === v.length;
 
 /** Los subrayados de una selección, vivos y del mismo documento, por página. Ajeno o en la papelera: 404. */
 export async function aliveHighlights(tx: Tx, ids: string[], field = "highlight_ids") {

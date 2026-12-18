@@ -59,7 +59,7 @@ function parse(body: unknown): CommandRequest {
   if (blockIds && (!blockIds.length || blockIds.length > 500 || blockIds.some((b) => typeof b !== "string" || !b || b.length > 100)))
     fields.source = "block_ids: de 1 a 500 ids de bloque";
   if (refs !== undefined && (refs !== true || type !== "page" || blockIds)) fields.source = "references: true, solo en una página y sin block_ids";
-  if (highlightIds && (type !== "highlight" || !isHighlightIds(highlightIds) || String(highlightIds[0]).toLowerCase() !== sid.toLowerCase())) fields.source = "highlight_ids: solo en un subrayado, de 1 a 20 UUID distintos, el primero es id";
+  if (highlightIds && (type !== "highlight" || !isHighlightIds(highlightIds) || String(highlightIds[0]).toLowerCase() !== String(sid).toLowerCase())) fields.source = "highlight_ids: solo en un subrayado, de 1 a 20 UUID distintos, el primero es id";
   if (Object.keys(fields).length) throw invalid(fields);
   const source = (
     type === "page"

@@ -49,6 +49,8 @@ export type PdfViewProps = {
   onDelete: (h: Highlight) => void;
   onNote?: (h: Highlight) => void;
   onLink?: (h: Highlight) => void;
+  /** Aviso para el lector (p. ej. una selección de demasiadas páginas). */
+  onAviso?: (msg: string) => void;
   /** Opciones con IA del subrayado (fase 6): Explicar, Flashcard, Preguntar. `hs`: todos los de una selección de varias páginas. */
   aiActions?: { label: string; run: (h: Highlight, hs?: Highlight[]) => void }[];
   /** El subrayado elegido: va enmarcado y su tarjeta queda junto a su línea. */
@@ -226,17 +228,16 @@ export default function PdfView(p: PdfViewProps) {
     const range = sel.getRangeAt(0);
     const visor = box.current;
     if (!visor) return;
-    const partes = [...visor.querySelectorAll<HTMLElement>("[data-page]")]
-      .filter((el) => range.intersectsNode(el))
-      .slice(0, MAX_PAGINAS) // shortcut: más páginas se cortan en la 20; subir el tope si hace falta subrayar capítulos enteros
-      .flatMap((el) => {
-        const clipped = clipToPage(range, el); // sin capa de texto (pasó volando sin dibujarse): esa página no cuenta
-        if (!clipped) return [];
-        const pr = el.getBoundingClientRect();
-        const position = toPosition([...clipped.getClientRects()], pr, Number(el.dataset.page));
-        const text = clipped.toString().replace(/\s+/g, " ").trim().slice(0, 10000);
-        return text && position.rects.length ? [{ position, text, pr }] : [];
-      });
+    const tocadas = [...visor.querySelectorAll<HTMLElement>("[data-page]")].filter((el) => range.intersectsNode(el));
+    if (tocadas.length > MAX_PAGINAS) return p.onAviso?.(`Selecciona como mucho ${MAX_PAGINAS} páginas a la vez.`);
+    const partes = tocadas.flatMap((el) => {
+      const clipped = clipToPage(range, el); // sin capa de texto (pasó volando sin dibujarse): esa página no cuenta
+      if (!clipped) return [];
+      const pr = el.getBoundingClientRect();
+      const position = toPosition([...clipped.getClientRects()], pr, Number(el.dataset.page));
+      const text = clipped.toString().replace(/\s+/g, " ").trim().slice(0, 10000);
+      return text && position.rects.length ? [{ position, text, pr }] : [];
+    });
     if (!partes.length) return;
     // El menú, junto al final de la selección: la última página que toca.
     const { position, pr } = partes.at(-1)!;
@@ -319,7 +320,8 @@ export default function PdfView(p: PdfViewProps) {
       onClick: async () => {
         close();
         const hs = await subrayar(m, "yellow");
-        if (hs.length) f(hs[0], hs);
+        // Solo con la selección entera: con una parte, la IA trabajaría sobre otro texto (lo creado queda guardado).
+        if (hs.length === m.parts.length) f(hs[0], hs);
       },
     };
 

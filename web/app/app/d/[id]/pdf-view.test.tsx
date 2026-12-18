@@ -296,6 +296,38 @@ describe("visor", () => {
     expect(hs.map((x) => x.id)).toEqual(["h1", "h2", "h3"]);
   });
 
+  it("selección de varias páginas: si falla un subrayado, la IA no arranca con una parte (lo creado queda)", async () => {
+    const onCreate = vi.fn(async (position: Highlight["position"], text: string) =>
+      position.pageNumber === 1 ? { ...HL, id: "h1", page_number: 1, text, position } : null,
+    );
+    type Cb = (es: Partial<IntersectionObserverEntry>[]) => void;
+    const io: Record<string, Cb> = {};
+    const prev = globalThis.IntersectionObserver;
+    globalThis.IntersectionObserver = class {
+      constructor(cb: Cb, o: IntersectionObserverInit) {
+        io[o.rootMargin!] = cb;
+      }
+      observe() {}
+      disconnect() {}
+    } as unknown as typeof IntersectionObserver;
+    onTestFinished(() => void (globalThis.IntersectionObserver = prev));
+    const run = vi.fn();
+    render(<PdfView {...props({ highlights: [], onCreate, aiActions: [{ label: "Explicar", run }] })} />);
+    await screen.findByTestId("pagina-1");
+    act(() => io["150% 0px"]([{ target: document.querySelector('[data-page="2"]')!, isIntersecting: true }]));
+    await screen.findByTestId("pagina-2");
+    const r = document.createRange();
+    r.setStart(screen.getByTestId("pagina-1").firstChild!.firstChild!, 0);
+    r.setEnd(screen.getByTestId("pagina-2").firstChild!.firstChild!, 5);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(r);
+    fireEvent.mouseUp(screen.getByTestId("pagina-1"));
+    fireEvent.click(await screen.findByRole("button", { name: "Explicar" }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it("tras recargar el documento con el mismo número de páginas, observa las páginas nuevas (CodeRabbit, PR #26)", async () => {
     const observed: Element[] = [];
     const prev = globalThis.IntersectionObserver;

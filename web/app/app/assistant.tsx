@@ -101,10 +101,14 @@ export function Assistant() {
   }, [open]);
 
   const sent = useRef(new Set<Id>()); // preguntas enviadas en este alcance
+  const alcance = useRef(scopeKey); // el alcance a la vista: un borrado que termina después de cambiarlo no toca el nuevo
+  useEffect(() => void (alcance.current = scopeKey), [scopeKey]);
+  const soltarCarga = useRef(() => {}); // descarta el historial que todavía no llegó (al borrar el chat)
   useEffect(() => {
     if (!open || !scope) return;
     sent.current = new Set();
     let live = true; // el historial de un alcance anterior que llega tarde no pisa al actual
+    soltarCarga.current = () => void (live = false);
     api
       .listAssistantMessages(scope)
       .then((r) => {
@@ -127,13 +131,19 @@ export function Assistant() {
 
   // Borra de la base la conversación del alcance actual: no se puede deshacer, así que se confirma.
   async function borrar() {
-    if (!scope || !confirm("¿Borrar esta conversación? No se puede deshacer.")) return;
+    if (!scope || busy || !confirm("¿Borrar esta conversación? No se puede deshacer.")) return;
+    const key = scopeKey;
+    soltarCarga.current(); // un historial que llegue después del borrado traería lo borrado
+    setBusy(true); // ni enviar ni otro borrado mientras tanto
     try {
       await api.clearAssistantMessages(scope);
+      if (alcance.current !== key) return;
       sent.current = new Set();
       setTurns([]);
     } catch (err) {
       avisar(err);
+    } finally {
+      setBusy(false);
     }
   }
 

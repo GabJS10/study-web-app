@@ -303,5 +303,9 @@ describe("borrar el chat", () => {
     expect((await messages(u, { scope_type: "subject", scope_id: b })).items).toHaveLength(1);
     expect((await messages(otro, { scope_type: "subject", scope_id: a })).items).toHaveLength(1);
     await expect(clearMessages(u, { scope_type: "materia", scope_id: a })).rejects.toMatchObject({ status: 400 });
+    // Una pregunta que se está respondiendo (sin respuesta, reciente) no se borra: su reserva le deja guardar la respuesta.
+    await withUser(u, (tx) => tx.insert(assistantMessages).values({ ...fila(u, b), answer: null }));
+    await clearMessages(u, { scope_type: "subject", scope_id: b });
+    expect((await messages(u, { scope_type: "subject", scope_id: b })).items.map((m) => m.answer)).toEqual([null]);
   });
 });

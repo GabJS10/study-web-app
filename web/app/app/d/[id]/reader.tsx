@@ -409,6 +409,7 @@ export function Reader({ id }: { id: Id }) {
               onDelete={onDelete}
               onNote={onNote}
               onLink={onLink}
+              onAviso={setError}
               aiActions={aiActions}
               selected={sel}
               onSelect={setSel}
