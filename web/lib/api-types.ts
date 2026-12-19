@@ -320,7 +320,8 @@ export type MentionProps = { type: EntityType; id: Id; label: string };
 
 // ---- Comandos con IA, flashcards y quizzes (fase 6) ----
 
-export type CommandName = "summarize" | "explain" | "mindmap" | "flashcards" | "quiz";
+/** `mindmap`: mapa mental (árbol); `conceptmap`: mapa conceptual (conceptos y relaciones con nombre). */
+export type CommandName = "summarize" | "explain" | "mindmap" | "conceptmap" | "flashcards" | "quiz";
 /** Origen del texto: la página entera o algunos de sus bloques, o un subrayado. */
 /** Página: entera, solo `block_ids`, o `references: true` (los subrayados y notas que la enlazan, para una página vacía). */
 /** Subrayado: `highlight_ids`, todos los de una selección que cruza páginas (el primero es `id`). */
@@ -338,7 +339,7 @@ export type QuizQuestion = {
 
 export type CommandResult =
   | { kind: "text"; text: string } // summarize, explain (markdown simple)
-  | { kind: "mermaid"; code: string } // mindmap
+  | { kind: "mermaid"; code: string } // mindmap y conceptmap
   | { kind: "flashcards"; items: { front: string; back: string }[] }
   | { kind: "quiz"; title: string; questions: QuizQuestion[] };
 

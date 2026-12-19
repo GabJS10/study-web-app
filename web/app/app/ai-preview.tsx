@@ -11,7 +11,7 @@ import { renderMermaid } from "@/lib/mermaid";
 import { esDeClave, IrAClave, notice } from "./assistant";
 
 const STAGE = { reading: "Leyendo tu página…", generating: "Generando…" } as const;
-const TITLE: Record<CommandName, string> = { summarize: "Resumen", explain: "Explicación", mindmap: "Mapa conceptual", flashcards: "Tarjetas", quiz: "Quiz" };
+const TITLE: Record<CommandName, string> = { summarize: "Resumen", explain: "Explicación", mindmap: "Mapa mental", conceptmap: "Mapa conceptual", flashcards: "Tarjetas", quiz: "Quiz" };
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 const btn = "rounded-control border border-line px-2.5 py-1 text-sm text-ink-2 hover:text-ink disabled:opacity-50";
 const primary = "rounded-control bg-accent px-2.5 py-1 text-sm font-medium text-on-accent disabled:opacity-50";

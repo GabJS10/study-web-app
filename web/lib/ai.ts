@@ -20,7 +20,7 @@ const EMBED_DIM = 1024; // halfvec(1024) en chunks
 
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 /** cmd_*: comandos con IA de la fase 6 (modelo barato y su respaldo, como "answer"). */
-export type ChatTask = "answer" | "eval_judge" | "cmd_summarize" | "cmd_explain" | "cmd_mindmap" | "cmd_flashcards" | "cmd_quiz";
+export type ChatTask = "answer" | "eval_judge" | "cmd_summarize" | "cmd_explain" | "cmd_mindmap" | "cmd_conceptmap" | "cmd_flashcards" | "cmd_quiz";
 
 type Call = {
   userId: string | null;

@@ -49,7 +49,8 @@ const NONE: ReadonlySet<string> = new Set();
 const IA_SELECCION: [string, CommandName][] = [
   ["Resumir", "summarize"],
   ["Explicar", "explain"],
-  ["Mapa", "mindmap"],
+  ["Mapa mental", "mindmap"],
+  ["Mapa conceptual", "conceptmap"],
   ["Flashcards", "flashcards"],
   ["Quiz", "quiz"],
 ];
@@ -152,7 +153,8 @@ export default function Editor(props: {
                 },
                 ai("Resumir", "summarize", "Resumen de la página en viñetas", ["resumir", "resumen", "summarize"]),
                 ai("Explicar", "explain", "Explica el bloque en palabras simples", ["explicar", "explain"]),
-                ai("Mapa conceptual", "mindmap", "Mapa de la página como diagrama", ["mapa", "mindmap"]),
+                ai("Mapa mental", "mindmap", "Las ideas de la página en un árbol", ["mapa", "mental", "mindmap"]),
+                ai("Mapa conceptual", "conceptmap", "Conceptos de la página y cómo se relacionan", ["mapa", "conceptual", "conceptos", "relaciones"]),
                 ai("Flashcards", "flashcards", "Tarjetas de repaso de la página", ["flashcards", "tarjetas"]),
                 ai("Quiz", "quiz", "Preguntas de opción múltiple de la página", ["quiz", "preguntas"]),
               ],
