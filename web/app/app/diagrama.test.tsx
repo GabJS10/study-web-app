@@ -39,4 +39,26 @@ describe("Diagrama", () => {
     caja.dispatchEvent(sinCtrl);
     expect(sinCtrl.defaultPrevented).toBe(false);
   });
+
+  it("la rueda funciona aunque el SVG llegue después de montar", () => {
+    const { rerender } = render(<Diagrama svg="" />);
+    rerender(<Diagrama svg={SVG} />);
+    const e = new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, cancelable: true });
+    act(() => void svg().parentElement!.dispatchEvent(e));
+    expect(e.defaultPrevented).toBe(true);
+    expect(svg().style.width).toBe("220px");
+  });
+
+  it("Escape sube desde los controles; Enter no", () => {
+    const teclas = vi.fn();
+    render(
+      <div onKeyDown={(e) => teclas(e.key)}>
+        <Diagrama svg={SVG} />
+      </div>,
+    );
+    const boton = screen.getByRole("button", { name: "Acercar diagrama" });
+    fireEvent.keyDown(boton, { key: "Enter" });
+    fireEvent.keyDown(boton, { key: "Escape" });
+    expect(teclas.mock.calls).toEqual([["Escape"]]);
+  });
 });

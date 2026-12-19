@@ -27,8 +27,10 @@ export function Diagrama({ svg, alto }: { svg: string; alto?: string }) {
   useEffect(() => {
     cambiarRef.current = cambiar;
   });
+  const hay = svg !== "";
   useEffect(() => {
-    const el = caja.current;
+    const el = caja.current; // no existe hasta que llega el SVG
+
     if (!el) return;
     // Ctrl + rueda (y el pellizco, que llega así) haría zoom a toda la página: aquí solo al diagrama.
     const rueda = (e: WheelEvent) => {
@@ -38,7 +40,7 @@ export function Diagrama({ svg, alto }: { svg: string; alto?: string }) {
     };
     el.addEventListener("wheel", rueda, { passive: false });
     return () => el.removeEventListener("wheel", rueda);
-  }, []);
+  }, [hay]);
 
   if (!svg) return null;
   const boton = "flex h-6 min-w-6 items-center justify-center rounded-control border border-line bg-sheet px-1 text-[12px] text-ink-2 hover:bg-soft";
@@ -46,8 +48,8 @@ export function Diagrama({ svg, alto }: { svg: string; alto?: string }) {
   return (
     <div className="relative">
       {natural > 0 && (
-        // Los clics y teclas en los controles no llegan al bloque, que se pone a editar con un clic.
-        <div className="absolute top-1 right-1 z-10 flex gap-1" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+        // Los clics y Enter en los controles no llegan al bloque, que se pone a editar con ellos; Escape sí sube (cierra la vista previa).
+        <div className="absolute top-1 right-1 z-10 flex gap-1" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === "Enter" && e.stopPropagation()}>
           <button type="button" aria-label="Alejar diagrama" className={boton} onClick={() => cambiar(1 / PASO)}>
             −
           </button>
