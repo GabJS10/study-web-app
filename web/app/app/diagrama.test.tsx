@@ -1,64 +1,86 @@
 // @vitest-environment jsdom
-// Zoom propio de los diagramas: los botones agrandan el SVG por encima de su ancho natural y «Ajustado» lo devuelve.
+// Diagrama ampliado: un clic en el diagrama lo abre en una ventana modal; allí el clic acerca, Alt+clic aleja,
+// arrastrar mueve y Ctrl + rueda hace zoom solo al diagrama. jsdom no mide: «ajustado» es el tamaño natural (100 %).
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Diagrama } from "./diagrama";
 
+// jsdom no tiene <dialog> modal: lo mínimo (abrir y cerrar con su evento).
+HTMLDialogElement.prototype.showModal = function () {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close = function () {
+  this.open = false;
+  this.dispatchEvent(new Event("close"));
+};
+
 afterEach(cleanup);
-const SVG = '<svg id="d" width="100%" style="max-width: 200px;" viewBox="0 0 200 100"><g></g></svg>';
-const svg = () => document.querySelector("svg")!;
+const SVG = '<svg id="mmd-1" width="100%" style="max-width: 200px;" viewBox="0 0 200 100"><style>#mmd-1{}</style><g></g></svg>';
+const visor = () => screen.getByRole("dialog", { name: "Diagrama ampliado" });
+const svgVisor = () => visor().querySelector("svg")!;
+const panel = () => screen.getByTestId("visor-panel");
+const clic = (extra = {}) => {
+  fireEvent.pointerDown(panel(), { button: 0, clientX: 10, clientY: 10 });
+  fireEvent.pointerUp(panel(), { clientX: 10, clientY: 10, ...extra });
+};
+
+function abrir() {
+  const fuera = vi.fn();
+  render(
+    <div onClick={fuera} onKeyDown={fuera}>
+      <Diagrama svg={SVG} />
+    </div>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Ampliar diagrama" }));
+  return fuera;
+}
 
 describe("Diagrama", () => {
-  it("acerca, aleja y vuelve a ajustarse; los clics no llegan al bloque", () => {
-    const fuera = vi.fn();
-    render(
-      <div onClick={fuera}>
-        <Diagrama svg={SVG} />
-      </div>,
-    );
-    expect(svg().getAttribute("style")).toBe("max-width: 200px;");
-    fireEvent.click(screen.getByRole("button", { name: "Acercar diagrama" })); // jsdom no mide: parte del ancho natural
-    expect(svg().style.width).toBe("250px");
+  it("sin SVG no muestra nada", () => {
+    const { container } = render(<Diagrama svg="" />);
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("un clic lo abre en grande sin llegar al bloque; la copia no repite los ids", () => {
+    const fuera = abrir();
+    expect(svgVisor().id).toBe("mmd-1-visor");
+    expect(svgVisor().style.width).toBe("200px");
+    expect(document.querySelectorAll("#mmd-1")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Acercar diagrama" }));
-    expect(screen.getByRole("button", { name: "Ajustar diagrama al ancho" }).textContent).toBe("156 %");
-    fireEvent.click(screen.getByRole("button", { name: "Alejar diagrama" }));
-    expect(svg().style.width).toBe("250px");
-    fireEvent.click(screen.getByRole("button", { name: "Ajustar diagrama al ancho" }));
-    expect(svg().getAttribute("style")).toBe("max-width: 200px;");
+    fireEvent.keyDown(visor(), { key: "Enter" });
     expect(fuera).not.toHaveBeenCalled();
   });
 
-  it("Ctrl + rueda hace zoom al diagrama y no a la página", () => {
-    render(<Diagrama svg={SVG} />);
-    const caja = svg().parentElement!;
+  it("clic acerca, Alt+clic aleja, arrastrar no hace zoom y «Ajustar» vuelve", () => {
+    abrir();
+    clic();
+    expect(svgVisor().style.width).toBe("300px");
+    clic({ altKey: true });
+    expect(svgVisor().style.width).toBe("200px");
+    fireEvent.pointerDown(panel(), { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(panel(), { clientX: 60, clientY: 10 });
+    fireEvent.pointerUp(panel(), { clientX: 60, clientY: 10 });
+    expect(svgVisor().style.width).toBe("200px");
+    clic();
+    clic();
+    fireEvent.click(screen.getByRole("button", { name: "Ajustar" }));
+    expect(svgVisor().style.width).toBe("200px");
+  });
+
+  it("Ctrl + rueda hace zoom al diagrama y no a la página; sin Ctrl, desplaza", () => {
+    abrir();
     const e = new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, cancelable: true });
-    act(() => void caja.dispatchEvent(e));
+    act(() => void panel().dispatchEvent(e));
     expect(e.defaultPrevented).toBe(true);
-    expect(svg().style.width).toBe("220px");
+    expect(svgVisor().style.width).toBe("220px");
     const sinCtrl = new WheelEvent("wheel", { deltaY: -100, cancelable: true });
-    caja.dispatchEvent(sinCtrl);
+    panel().dispatchEvent(sinCtrl);
     expect(sinCtrl.defaultPrevented).toBe(false);
   });
 
-  it("la rueda funciona aunque el SVG llegue después de montar", () => {
-    const { rerender } = render(<Diagrama svg="" />);
-    rerender(<Diagrama svg={SVG} />);
-    const e = new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, cancelable: true });
-    act(() => void svg().parentElement!.dispatchEvent(e));
-    expect(e.defaultPrevented).toBe(true);
-    expect(svg().style.width).toBe("220px");
-  });
-
-  it("Escape sube desde los controles; Enter no", () => {
-    const teclas = vi.fn();
-    render(
-      <div onKeyDown={(e) => teclas(e.key)}>
-        <Diagrama svg={SVG} />
-      </div>,
-    );
-    const boton = screen.getByRole("button", { name: "Acercar diagrama" });
-    fireEvent.keyDown(boton, { key: "Enter" });
-    fireEvent.keyDown(boton, { key: "Escape" });
-    expect(teclas.mock.calls).toEqual([["Escape"]]);
+  it("✕ la cierra", () => {
+    abrir();
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

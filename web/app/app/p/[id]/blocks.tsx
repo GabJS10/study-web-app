@@ -105,9 +105,7 @@ function MermaidRender({ block, editor }: ReactCustomBlockRenderProps<typeof mer
           onClose={() => setEditing(false)}
         />
       ) : (
-        <div role="button" tabIndex={0} aria-label="Editar diagrama" onClick={() => setEditing(true)} onKeyDown={(e) => e.key === "Enter" && setEditing(true)}>
-          <MermaidView code={block.props.code} />
-        </div>
+        <MermaidView code={block.props.code} /> // un clic lo amplía; se edita con «Editar»
       )}
     </BlockFrame>
   );
