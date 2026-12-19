@@ -57,6 +57,9 @@ export function buildPrompt(question: string, fragments: Fragment[], nonce = new
 }
 
 /** reservedAt: created_at de la reserva que tomó este intento; identifica al dueño (una retomada la cambia). */
+const MAX_SELECTION_CHARS = 40_000; // subrayados adjuntos de una selección de varias páginas
+const EMBED_HIGHLIGHT_CHARS = 10_000; // para buscar fragmentos basta el comienzo; bge-m3 no acepta textos muy largos
+
 export type Prepared = { userId: string; req: AskRequest; quota: Gasto | null; replay: AssistantMessage | null; reservedAt: string | null; highlight?: AskQuote };
 type Send = (e: AskEvent) => void;
 export type AskResult = { message_id: string; answer: string; found: boolean; citations: Citation[]; ai_call_ids: string[] };
@@ -109,7 +112,10 @@ export async function prepareAsk(userId: string, body: unknown, opts: { quota?: 
     if (req.highlight_ids) {
       const hs = await aliveHighlights(tx, req.highlight_ids); // ajeno o en la papelera: 404
       if (hs[0].documentId !== req.scope.id) throw invalid({ highlight_ids: "deben ser del documento del alcance" });
-      return { text: hs.map((h) => h.text).join("\n"), page_number: hs[0].pageNumber };
+      const text = hs.map((h) => h.text).join("\n");
+      // Antes de reservar y gastar cupo: es el mismo tope de texto que el de los comandos con IA.
+      if (text.length > MAX_SELECTION_CHARS) throw new ApiErr(413, "too_large", "La selección es demasiado larga: elige menos páginas.");
+      return { text, page_number: hs[0].pageNumber };
     }
     if (!req.highlight_id) return undefined;
     const { h } = await aliveHighlight(tx, req.highlight_id); // ajeno o en la papelera: 404
@@ -190,7 +196,7 @@ export async function runAsk(p: Prepared, send: Send = () => {}, signal?: AbortS
   try {
     send({ event: "status", data: { stage: "searching" } });
     // Con subrayado, se busca por el subrayado y la pregunta juntos (la pregunta sola suele ser «¿qué significa esto?»).
-    const emb = await llamarIA({ task: "embed_query", userId, input: [p.highlight ? `${p.highlight.text}\n${req.question}` : req.question] });
+    const emb = await llamarIA({ task: "embed_query", userId, input: [p.highlight ? `${p.highlight.text.slice(0, EMBED_HIGHLIGHT_CHARS)}\n${req.question}` : req.question] });
     ids.push(emb.aiCallId);
     const hit = await withUser(userId, (tx) => search(tx, req.scope, req.question, emb.vectors[0]));
     // Con un subrayado adjunto se pregunta igual: el subrayado puede tener la respuesta aunque ningún fragmento pase el umbral.

@@ -321,6 +321,10 @@ describe("Preguntar desde un subrayado", () => {
     await runAsk(await prepareAsk(u, body));
     expect(or.chat()[0].body.messages[1].content).toMatch(/<<<FRAGMENTO ([0-9a-f]{16}) subrayado página=3>>>\nEl punto de equilibrio\ny los costos totales\n<<<FIN \1>>>/);
     expect(await settle(prepareAsk(u, { ...body, id: id(), highlight_id: h }))).toEqual(apiErr(400));
+    // Muy largos juntos (5 × 10 000 caracteres): 413 antes de reservar y de gastar cupo.
+    const largos = [h];
+    for (let page = 5; page <= 9; page++) largos.push(await otroSubrayado(u, d, page, "palabra ".repeat(1250)));
+    expect(await settle(prepareAsk(u, { ...body, id: id(), highlight_ids: largos }))).toEqual(apiErr(413, "too_large"));
   });
 
   it("scope.id y highlight_id en mayúsculas valen igual", async () => {

@@ -90,17 +90,21 @@ export default function PdfView(p: PdfViewProps) {
   const pinned = useRef<{ page: number; top: number } | null>(null);
   // Mientras se selecciona (y hasta soltar la selección) no se desmonta ninguna página: si se desmontara la del comienzo,
   // el navegador perdería la selección entera al arrastrar por varias páginas.
-  // Con el botón pulsado no se suelta: al pulsar, el navegador colapsa la selección antes de que empiece el arrastre.
+  // Fija con una selección dentro del visor (de ratón o teclado) y con el botón pulsado: al pulsar, el navegador colapsa
+  // la selección antes de que empiece el arrastre.
   const [fija, setFija] = useState(false);
   const pulsado = useRef(false);
   useEffect(() => {
-    if (!fija) return;
-    const suelta = () => !pulsado.current && getSelection()?.isCollapsed !== false && setFija(false);
-    const alSoltar = () => ((pulsado.current = false), suelta());
-    document.addEventListener("selectionchange", suelta);
+    const cambia = () => {
+      const s = getSelection();
+      const dentro = !!s && !s.isCollapsed && s.rangeCount > 0 && !!box.current?.contains(s.getRangeAt(0).commonAncestorContainer);
+      setFija(dentro || pulsado.current);
+    };
+    const alSoltar = () => ((pulsado.current = false), cambia());
+    document.addEventListener("selectionchange", cambia);
     window.addEventListener("mouseup", alSoltar);
-    return () => (document.removeEventListener("selectionchange", suelta), window.removeEventListener("mouseup", alSoltar));
-  }, [fija]);
+    return () => (document.removeEventListener("selectionchange", cambia), window.removeEventListener("mouseup", alSoltar));
+  }, []);
 
   const theme = p.theme ?? "light";
   const margen = p.margen?.abierto ? MARGEN_ANCHO : 0;
