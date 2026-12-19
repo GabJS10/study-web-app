@@ -15,7 +15,7 @@ type Turn = { id: Id; question: string; answer: string; found: boolean | null; c
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
 /** «Preguntar» desde un subrayado (fase 6): abre el asistente sobre ese documento con el subrayado adjunto. */
-type AskAbout = { document_id: Id; highlight: { id: Id; text: string } };
+type AskAbout = { document_id: Id; highlight: { id: Id; text: string; ids?: Id[] } };
 const ASK_ABOUT = "estudio:ask-about";
 export const askAbout = (d: AskAbout) => window.dispatchEvent(new CustomEvent<AskAbout>(ASK_ABOUT, { detail: d }));
 /** «Preguntar al asistente» desde Buscar: abre el panel con la pregunta escrita. No la envía: cuesta dinero. */
@@ -101,10 +101,16 @@ export function Assistant() {
   }, [open]);
 
   const sent = useRef(new Set<Id>()); // preguntas enviadas en este alcance
+  const alcance = useRef(scopeKey); // el alcance a la vista: un borrado que termina después de cambiarlo no toca el nuevo
+  useEffect(() => void (alcance.current = scopeKey), [scopeKey]);
+  const soltarCarga = useRef(() => {}); // descarta el historial que todavía no llegó (al borrar el chat)
+  const [cargado, setCargado] = useState(""); // alcance cuyo historial está a la vista: solo ese se puede borrar
   useEffect(() => {
     if (!open || !scope) return;
     sent.current = new Set();
     let live = true; // el historial de un alcance anterior que llega tarde no pisa al actual
+    soltarCarga.current = () => void (live = false);
+    const key = scopeKey;
     api
       .listAssistantMessages(scope)
       .then((r) => {
@@ -112,6 +118,7 @@ export function Assistant() {
         const old: Turn[] = r.items.toReversed().map((m) => ({ id: m.id, question: m.question, answer: m.answer ?? "", found: m.found, citations: m.citations }));
         // Si el historial llega tarde, las preguntas ya enviadas (en vivo) se quedan al final.
         setTurns((ts) => [...old, ...ts.filter((t) => sent.current.has(t.id) && !old.some((o) => o.id === t.id))]);
+        setCargado(key);
       })
       .catch(() => {});
     return () => void (live = false);
@@ -125,6 +132,25 @@ export function Assistant() {
 
   const update = useCallback((id: Id, patch: (t: Turn) => Partial<Turn>) => setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch(t) } : t))), []);
 
+  // Borra de la base la conversación del alcance actual: no se puede deshacer, así que se confirma.
+  async function borrar() {
+    if (!scope || busy || !confirm("¿Borrar esta conversación? No se puede deshacer.")) return;
+    const key = scopeKey;
+    soltarCarga.current(); // un historial que llegue después del borrado traería lo borrado
+    setBusy(true); // ni enviar ni otro borrado mientras tanto
+    try {
+      await api.clearAssistantMessages(scope);
+      if (alcance.current !== key) return;
+      soltarCarga.current(); // también una carga que empezó durante el borrado (al cerrar y abrir el panel)
+      sent.current = new Set();
+      setTurns([]);
+    } catch (err) {
+      avisar(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function send(e: React.FormEvent) {
     e.preventDefault();
     const q = question.trim();
@@ -134,6 +160,7 @@ export function Assistant() {
     setAlert(null);
     setQuestion("");
     const highlightId = about?.highlight.id;
+    const highlightIds = about?.highlight.ids; // una selección de varias páginas: todos sus subrayados
     sent.current.add(id);
     setTurns((ts) => [...ts, { id, question: q, answer: "", found: null, citations: [] }]);
     // La pregunta no se pierde, ni pisa la que se escribió después. Si alcanzó a llegar parte de la respuesta, se queda.
@@ -142,7 +169,7 @@ export function Assistant() {
       setQuestion((actual) => (actual.trim() ? actual : q));
     };
     try {
-      await askStream({ id, scope, question: q, tz: tz(), ...(highlightId && { highlight_id: highlightId }) }, (ev) => {
+      await askStream({ id, scope, question: q, tz: tz(), ...(highlightIds ? { highlight_ids: highlightIds } : highlightId && { highlight_id: highlightId }) }, (ev) => {
         if (ev.event === "status") update(id, () => ({ stage: STAGE[ev.data.stage] }));
         else if (ev.event === "token") update(id, (t) => ({ answer: t.answer + ev.data.text, stage: undefined }));
         else if (ev.event === "citations") update(id, () => ({ citations: ev.data.items }));
@@ -186,6 +213,15 @@ export function Assistant() {
           <div className="-mx-4 -mt-4 flex items-center gap-2 border-b border-line px-4 py-3">
             <h2 className="font-display text-lg font-medium">Asistente</h2>
             <span className="etiqueta ml-auto">Solo tus documentos</span>
+            <button
+              onClick={borrar}
+              disabled={busy || !scope || !turns.length || cargado !== scopeKey}
+              aria-label="Borrar el chat"
+              title="Borrar el chat"
+              className="rounded-control px-2 py-1 text-xs text-muted hover:bg-soft hover:text-ink disabled:opacity-40"
+            >
+              Borrar chat
+            </button>
             <button onClick={cerrar} aria-label="Cerrar el asistente" className="rounded-control px-2 py-1 text-muted hover:bg-soft hover:text-ink">
               ✕
             </button>

@@ -363,6 +363,11 @@ describe("arreglos de la revisión", () => {
     h.search = new URLSearchParams(`h=${HL.id}`);
     rerender(<Reader id={DOC.id} />);
     await waitFor(() => expect(h.view!.jump.highlightId).toBe(HL.id));
+    // Otro clic en la misma referencia: /app/go cambia `t` y el lector vuelve a saltar aunque ?h= sea igual.
+    const n = h.view!.jump.n;
+    h.search = new URLSearchParams(`h=${HL.id}&t=b`);
+    rerender(<Reader id={DOC.id} />);
+    await waitFor(() => expect(h.view!.jump.n).toBeGreaterThan(n));
   });
 
   it("escribir en Buscar (misma URL) no mueve el PDF; elegir un resultado del mismo lugar sí vuelve a él", async () => {

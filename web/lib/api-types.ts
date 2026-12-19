@@ -204,7 +204,8 @@ export type AskScope = { type: "subject" | "page" | "document"; id: Id };
 /** question: 1–4000 caracteres. tz: zona IANA del dispositivo (reinicio semanal del cupo, el lunes a las 00:00). */
 /** `highlight_id` (fase 6, «Preguntar» desde un subrayado): solo con alcance `document` y del mismo documento. El servidor lee
  * el subrayado por su id y lo pasa al modelo como contenido citado, nunca como pregunta. */
-export type AskRequest = { id: Id; scope: AskScope; question: string; tz: string; highlight_id?: Id };
+/** `highlight_ids` en vez de `highlight_id`: los subrayados de una selección que cruza páginas. */
+export type AskRequest = { id: Id; scope: AskScope; question: string; tz: string; highlight_id?: Id; highlight_ids?: Id[] };
 
 export type Citation = { n: number; document_id: Id; page_number: number; chunk_id: Id; quote: string };
 
@@ -322,7 +323,8 @@ export type MentionProps = { type: EntityType; id: Id; label: string };
 export type CommandName = "summarize" | "explain" | "mindmap" | "flashcards" | "quiz";
 /** Origen del texto: la página entera o algunos de sus bloques, o un subrayado. */
 /** Página: entera, solo `block_ids`, o `references: true` (los subrayados y notas que la enlazan, para una página vacía). */
-export type CommandSource = { type: "page"; id: Id; block_ids?: string[]; references?: true } | { type: "highlight"; id: Id };
+/** Subrayado: `highlight_ids`, todos los de una selección que cruza páginas (el primero es `id`). */
+export type CommandSource = { type: "page"; id: Id; block_ids?: string[]; references?: true } | { type: "highlight"; id: Id; highlight_ids?: Id[] };
 export type CommandRequest = { id: Id; command: CommandName; source: CommandSource; tz: string };
 
 export type QuizQuestion = {

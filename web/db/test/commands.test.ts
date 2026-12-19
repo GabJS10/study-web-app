@@ -59,6 +59,10 @@ async function docConSubrayado(u: string) {
   });
   return { s, d, h: highlight.id, v };
 }
+async function otroSubrayado(u: string, d: string, page = 4, text = "y los costos totales") {
+  const rect = { x1: 0.1, y1: 0.1, x2: 0.4, y2: 0.12, width: 1, height: 1, pageNumber: page };
+  return (await highlights.create(u, { id: id(), document_id: d, page_number: page, color: "yellow", text, position: { boundingRect: rect, rects: [rect], pageNumber: page } })).highlight.id;
+}
 const settle = <T>(p: Promise<T>) => p.then((v) => ({ ok: true as const, v }), (e: unknown) => ({ ok: false as const, e }));
 const apiErr = (status: number, code?: string) => expect.objectContaining({ ok: false, e: expect.objectContaining({ status, ...(code && { code }) }) });
 
@@ -233,6 +237,29 @@ describe("comandos con IA", () => {
     expect(user).toMatch(/contexto página=3>>>\nCapítulo 4\./);
   });
 
+  it("selección de varias páginas: highlight_ids junta los textos por página; ajeno 404; mal formado o de otro documento 400", async () => {
+    const u = await usuario();
+    const { s: m, d, h } = await docConSubrayado(u);
+    const h4 = await otroSubrayado(u, d);
+    const or = openRouter([JSON.stringify({ items: [{ front: "¿Qué es?", back: "Ingresos = costos." }] })]);
+    await correr(u, cmd({ type: "highlight", id: h, highlight_ids: [h, h4] }, "flashcards"));
+    expect(or.chat()[0].body.messages[1].content).toMatch(/subrayado página=3>>>\nEl punto de equilibrio\ny los costos totales\n/);
+    const otro = await usuario();
+    const ajeno = (await docConSubrayado(otro)).h;
+    expect(await settle(prepareCommand(u, cmd({ type: "highlight", id: h, highlight_ids: [h, ajeno] })))).toEqual(apiErr(404));
+    const deOtroDoc = await otroSubrayado(u, await documento(u, m));
+    expect(await settle(prepareCommand(u, cmd({ type: "highlight", id: h, highlight_ids: [h, deOtroDoc] })))).toEqual(apiErr(400));
+    for (const source of [
+      { type: "highlight", id: h, highlight_ids: [h4, h] }, // el primero no es id
+      { type: "highlight", id: h, highlight_ids: [h, h] },
+      { type: "highlight", id: h, highlight_ids: [] },
+      { type: "page", id: h, highlight_ids: [h] },
+      { type: "highlight", id: h, highlight_ids: [h, h.toUpperCase()] }, // el mismo, con otras mayúsculas
+      { type: "highlight", id: 42, highlight_ids: [h] }, // id que no es texto: 400, no 500
+    ])
+      expect(await settle(prepareCommand(u, cmd(source))), JSON.stringify(source)).toEqual(apiErr(400));
+  });
+
   it("mapa: devuelve el código sin las cercas ```", async () => {
     const u = await usuario();
     const p = await pagina(u);
@@ -283,6 +310,21 @@ describe("Preguntar desde un subrayado", () => {
     const r = await runAsk(p);
     expect(or.chat()).toHaveLength(1);
     expect(r.answer).toBe("Es el nivel de ventas sin ganancia ni pérdida.");
+  });
+
+  it("varios subrayados (selección de varias páginas): van juntos en el mismo bloque citado; con highlight_id a la vez, 400", async () => {
+    const u = await usuario();
+    const { d, h, v } = await docConSubrayado(u);
+    const h4 = await otroSubrayado(u, d);
+    const or = openRouter(["Sí [1]."], v);
+    const body = { id: id(), scope: { type: "document", id: d }, question: "¿Qué significa?", tz: "America/Bogota", highlight_ids: [h, h4] };
+    await runAsk(await prepareAsk(u, body));
+    expect(or.chat()[0].body.messages[1].content).toMatch(/<<<FRAGMENTO ([0-9a-f]{16}) subrayado página=3>>>\nEl punto de equilibrio\ny los costos totales\n<<<FIN \1>>>/);
+    expect(await settle(prepareAsk(u, { ...body, id: id(), highlight_id: h }))).toEqual(apiErr(400));
+    // Muy largos juntos (5 × 10 000 caracteres): 413 antes de reservar y de gastar cupo.
+    const largos = [h];
+    for (let page = 5; page <= 9; page++) largos.push(await otroSubrayado(u, d, page, "palabra ".repeat(1250)));
+    expect(await settle(prepareAsk(u, { ...body, id: id(), highlight_ids: largos }))).toEqual(apiErr(413, "too_large"));
   });
 
   it("scope.id y highlight_id en mayúsculas valen igual", async () => {

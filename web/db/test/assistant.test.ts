@@ -5,14 +5,14 @@ import { eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { POST as askRoute } from "../../app/api/v1/assistant/ask/route";
 import type { AskEvent, AskScope } from "../../lib/api-types";
-import { ask, NOT_FOUND, prepareAsk, runAsk } from "../../lib/assistant";
+import { ask, clearMessages, messages, NOT_FOUND, prepareAsk, runAsk } from "../../lib/assistant";
 import { auth } from "../../lib/auth";
 import { db, withUser } from "../../lib/db";
 import * as pages from "../../lib/pages";
 import { consume, PER_MINUTE, WEEKLY_LIMIT } from "../../lib/quota";
 import { search } from "../../lib/rag";
 import * as subjects from "../../lib/subjects";
-import { aiCalls, chunks, documents } from "../schema";
+import { aiCalls, assistantMessages, chunks, documents } from "../schema";
 import { conClave, crearSesion } from "./sesion";
 
 // Base aparte para no tocar los contadores de desarrollo. Sin flushDb: las claves son de usuarios nuevos en cada
@@ -286,5 +286,26 @@ describe("límite de uso", () => {
     const t = Date.parse("2026-12-02T16:00:00Z");
     for (let i = 0; i < PER_MINUTE; i++) await expect(consume(u, "UTC", t)).resolves.toMatchObject({ weekly_used: i + 1 });
     await expect(consume(u, "UTC", t)).rejects.toMatchObject({ status: 429 });
+  });
+});
+
+describe("borrar el chat", () => {
+  it("borra solo el historial del alcance pedido y solo del usuario; repetir no falla; alcance mal formado: 400", async () => {
+    const u = await usuario();
+    const otro = await usuario();
+    const [a, b] = [await materia(u), await materia(u)];
+    const fila = (user: string, scopeId: string) => ({ id: id(), userId: user, scopeType: "subject", scopeId, question: "¿Qué?", answer: "Eso." });
+    await withUser(u, (tx) => tx.insert(assistantMessages).values([fila(u, a), fila(u, a), fila(u, b)]));
+    await withUser(otro, (tx) => tx.insert(assistantMessages).values(fila(otro, a))); // mismo scope_id, otro usuario
+    await clearMessages(u, { scope_type: "subject", scope_id: a });
+    await clearMessages(u, { scope_type: "subject", scope_id: a });
+    expect((await messages(u, { scope_type: "subject", scope_id: a })).items).toHaveLength(0);
+    expect((await messages(u, { scope_type: "subject", scope_id: b })).items).toHaveLength(1);
+    expect((await messages(otro, { scope_type: "subject", scope_id: a })).items).toHaveLength(1);
+    await expect(clearMessages(u, { scope_type: "materia", scope_id: a })).rejects.toMatchObject({ status: 400 });
+    // Una pregunta que se está respondiendo (sin respuesta, reciente) no se borra: su reserva le deja guardar la respuesta.
+    await withUser(u, (tx) => tx.insert(assistantMessages).values({ ...fila(u, b), answer: null }));
+    await clearMessages(u, { scope_type: "subject", scope_id: b });
+    expect((await messages(u, { scope_type: "subject", scope_id: b })).items.map((m) => m.answer)).toEqual([null]);
   });
 });

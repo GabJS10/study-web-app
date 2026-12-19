@@ -1,7 +1,7 @@
 // Asistente con RAG (00, 05, 07): responde solo con los fragmentos de los documentos del estudiante y cita la página.
 // Solo lectura: no tiene herramientas que escriban. El texto de los PDF va como contenido citado, nunca como instrucciones.
 import { randomBytes } from "node:crypto";
-import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, not, sql } from "drizzle-orm";
 import { assistantMessages } from "../db/schema";
 import type { AskEvent, AskRequest, AskScope, AssistantMessage, Citation } from "./api-types";
 import { claveDe } from "./ai-key";
@@ -9,7 +9,7 @@ import { llamarIA, MODELS, type ChatMessage } from "./ai";
 import { answerModel } from "./models";
 import { withUser } from "./db";
 import { ApiErr, assertTimeZone, check, invalid } from "./http";
-import { aliveHighlight } from "./highlights";
+import { aliveHighlight, aliveHighlights, isHighlightIds } from "./highlights";
 import { preferencesBlock } from "./memories";
 import { consume, quota as peekQuota, refund, type Gasto } from "./quota";
 import { scopeFilter, search, type Fragment } from "./rag";
@@ -57,6 +57,9 @@ export function buildPrompt(question: string, fragments: Fragment[], nonce = new
 }
 
 /** reservedAt: created_at de la reserva que tomó este intento; identifica al dueño (una retomada la cambia). */
+const MAX_SELECTION_CHARS = 40_000; // subrayados adjuntos de una selección de varias páginas
+const EMBED_HIGHLIGHT_CHARS = 10_000; // para buscar fragmentos basta el comienzo; bge-m3 no acepta textos muy largos
+
 export type Prepared = { userId: string; req: AskRequest; quota: Gasto | null; replay: AssistantMessage | null; reservedAt: string | null; highlight?: AskQuote };
 type Send = (e: AskEvent) => void;
 export type AskResult = { message_id: string; answer: string; found: boolean; citations: Citation[]; ai_call_ids: string[] };
@@ -66,6 +69,7 @@ function parse(body: unknown): AskRequest {
   const id = v.uuid("id");
   const question = v.str("question", 1, 4000);
   const highlightId = v.uuidOpt("highlight_id");
+  const highlightIds = v.arrayOpt("highlight_ids");
   const raw = (body as Record<string, unknown> | null)?.scope;
   const s = check(raw);
   const scope = { type: s.oneOf("type", SCOPES), id: s.uuid("id") };
@@ -81,8 +85,10 @@ function parse(body: unknown): AskRequest {
     if (e instanceof ApiErr) Object.assign(fields, e.details!.fields as object);
   }
   if (highlightId && scope.type !== "document") fields.highlight_id = "solo con alcance document";
+  if (highlightIds && (!isHighlightIds(highlightIds) || scope.type !== "document" || highlightId))
+    fields.highlight_ids = "de 1 a 20 UUID distintos, solo con alcance document y sin highlight_id";
   if (Object.keys(fields).length) throw invalid(fields);
-  return { id, scope, question, tz: (body as Record<string, unknown>).tz as string, ...(highlightId && { highlight_id: highlightId }) };
+  return { id, scope, question, tz: (body as Record<string, unknown>).tz as string, ...(highlightId && { highlight_id: highlightId }), ...(highlightIds && { highlight_ids: highlightIds as string[] }) };
 }
 
 const toMessage = (r: typeof assistantMessages.$inferSelect): AssistantMessage => ({
@@ -103,6 +109,14 @@ export async function prepareAsk(userId: string, body: unknown, opts: { quota?: 
   // Alcance ajeno o en la papelera: 404 sin gastar cupo, sin pagar el vector y sin guardar nada.
   const highlight = await withUser(userId, async (tx) => {
     await scopeFilter(tx, req.scope);
+    if (req.highlight_ids) {
+      const hs = await aliveHighlights(tx, req.highlight_ids); // ajeno o en la papelera: 404
+      if (hs[0].documentId !== req.scope.id) throw invalid({ highlight_ids: "deben ser del documento del alcance" });
+      const text = hs.map((h) => h.text).join("\n");
+      // Antes de reservar y gastar cupo: es el mismo tope de texto que el de los comandos con IA.
+      if (text.length > MAX_SELECTION_CHARS) throw new ApiErr(413, "too_large", "La selección es demasiado larga: elige menos páginas.");
+      return { text, page_number: hs[0].pageNumber };
+    }
     if (!req.highlight_id) return undefined;
     const { h } = await aliveHighlight(tx, req.highlight_id); // ajeno o en la papelera: 404
     if (h.documentId !== req.scope.id) throw invalid({ highlight_id: "debe ser del documento del alcance" });
@@ -182,7 +196,7 @@ export async function runAsk(p: Prepared, send: Send = () => {}, signal?: AbortS
   try {
     send({ event: "status", data: { stage: "searching" } });
     // Con subrayado, se busca por el subrayado y la pregunta juntos (la pregunta sola suele ser «¿qué significa esto?»).
-    const emb = await llamarIA({ task: "embed_query", userId, input: [p.highlight ? `${p.highlight.text}\n${req.question}` : req.question] });
+    const emb = await llamarIA({ task: "embed_query", userId, input: [p.highlight ? `${p.highlight.text.slice(0, EMBED_HIGHLIGHT_CHARS)}\n${req.question}` : req.question] });
     ids.push(emb.aiCallId);
     const hit = await withUser(userId, (tx) => search(tx, req.scope, req.question, emb.vectors[0]));
     // Con un subrayado adjunto se pregunta igual: el subrayado puede tener la respuesta aunque ningún fragmento pase el umbral.
@@ -226,6 +240,19 @@ export async function runAsk(p: Prepared, send: Send = () => {}, signal?: AbortS
     throw e;
   }
   return done({ message_id: req.id, answer: answer!, found: found!, citations, ai_call_ids: ids });
+}
+
+/** «Borrar chat»: borra el historial de un alcance (solo las filas del usuario, por RLS). Idempotente. Deja las preguntas
+ * que se están respondiendo (sin respuesta y de hace menos de 2 min): su reserva es la que les deja guardar la respuesta. */
+export async function clearMessages(userId: string, q: Record<string, string | undefined>) {
+  const v = check(q);
+  const scopeType = v.oneOf("scope_type", SCOPES);
+  const scopeId = v.uuid("scope_id");
+  v.done();
+  const enCurso = and(isNull(assistantMessages.answer), sql`${assistantMessages.createdAt} >= now() - interval '2 minutes'`);
+  await withUser(userId, (tx) =>
+    tx.delete(assistantMessages).where(and(eq(assistantMessages.scopeType, scopeType), eq(assistantMessages.scopeId, scopeId), not(enCurso!))),
+  );
 }
 
 /** Para el script de evals (y otros usos internos): pregunta sin SSE. `quota: false` no gasta el cupo semanal. */

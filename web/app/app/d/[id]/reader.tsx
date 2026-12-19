@@ -70,7 +70,7 @@ export function Reader({ id }: { id: Id }) {
   const [notesError, setNotesError] = useState("");
   // Lo abierto en la tarjeta de un subrayado: sus notas, «Enlazar a página» o la IA.
   const [side, setSide] = useState<
-    { kind: "note"; h: Highlight } | { kind: "link"; h: Highlight; source: LinkSource } | { kind: "ai"; command: "explain" | "flashcards"; h: Highlight; key: string } | null
+    { kind: "note"; h: Highlight } | { kind: "link"; h: Highlight; source: LinkSource } | { kind: "ai"; command: "explain" | "flashcards"; h: Highlight; key: string; ids?: Id[] } | null
   >(null);
   const [jump, setJump] = useState<Jump>(() => ({
     page: Number(search.get("page")) || undefined,
@@ -113,8 +113,8 @@ export function Reader({ id }: { id: Id }) {
 
   // ?page= y ?h= también con el lector ya abierto (una cita o un chip del mismo documento solo cambian la URL).
   // Solo si cambió el lugar: el salto inicial ya está en el estado, al volver de la caché no se repite, y Buscar guarda en
-  // la misma URL lo que se escribe, que no debe mover el PDF.
-  const searchKey = new URLSearchParams([...search].filter(([k]) => k === "page" || k === "h")).toString();
+  // la misma URL lo que se escribe, que no debe mover el PDF. `t` lo pone /app/go en cada clic: el mismo lugar vuelve a saltar.
+  const searchKey = new URLSearchParams([...search].filter(([k]) => k === "page" || k === "h" || k === "t")).toString();
   const lastKey = useRef(searchKey);
   useEffect(() => {
     if (searchKey === lastKey.current) return;
@@ -180,12 +180,18 @@ export function Reader({ id }: { id: Id }) {
   const abrir = (s: NonNullable<typeof side>) => (setPanel("margen"), setSel(s.h.id), setSide(s));
   const onNote = (h: Highlight) => abrir({ kind: "note", h });
   const onLink = (h: Highlight) => abrir({ kind: "link", h, source: { type: "highlight", id: h.id, label: h.text } });
-  const ai = (command: "explain" | "flashcards") => (h: Highlight) => abrir({ kind: "ai", command, h, key: v7() });
+  // `hs`: una selección que cruzó páginas (un subrayado por página); la IA recibe todos.
+  const ai = (command: "explain" | "flashcards") => (h: Highlight, hs?: Highlight[]) =>
+    abrir({ kind: "ai", command, h, key: v7(), ...(hs && hs.length > 1 && { ids: hs.map((x) => x.id) }) });
   const aiActions = [
     { label: "Explicar", run: ai("explain") },
     { label: "Flashcard", run: ai("flashcards") },
     // El subrayado viaja aparte (highlight_id) y el servidor lo cita como dato: nunca como pregunta.
-    { label: "Preguntar", run: (h: Highlight) => askAbout({ document_id: id, highlight: { id: h.id, text: h.text } }) },
+    {
+      label: "Preguntar",
+      run: (h: Highlight, hs: Highlight[] = [h]) =>
+        askAbout({ document_id: id, highlight: { id: h.id, text: hs.map((x) => x.text).join(" "), ...(hs.length > 1 && { ids: hs.map((x) => x.id) }) } }),
+    },
   ];
 
   const orden = useMemo(
@@ -256,7 +262,7 @@ export function Reader({ id }: { id: Id }) {
         <AiPreview
           key={side.key}
           command={side.command}
-          source={{ type: "highlight", id: h.id }}
+          source={{ type: "highlight", id: h.id, ...(side.ids && { highlight_ids: side.ids }) }}
           onSaveNote={(body, noteId) => api.createNote({ id: noteId, body, highlight_id: h.id }).then((n) => setNotes((ns) => ns && [...ns, n]))}
           onClose={onClose}
         />
@@ -403,6 +409,7 @@ export function Reader({ id }: { id: Id }) {
               onDelete={onDelete}
               onNote={onNote}
               onLink={onLink}
+              onAviso={setError}
               aiActions={aiActions}
               selected={sel}
               onSelect={setSel}
