@@ -265,6 +265,11 @@ describe("comandos con IA", () => {
     const p = await pagina(u);
     openRouter(["```mermaid\nmindmap\n  Costos\n    Fijos\n```"]);
     expect((await correr(u, cmd({ type: "page", id: p }, "mindmap"))).result).toEqual({ kind: "mermaid", code: "mindmap\n  Costos\n    Fijos" });
+    // Mapa conceptual: un flowchart con relaciones con nombre, también sin cercas y sin las preferencias del estudiante.
+    const code = "flowchart TD\n  A[Costos] -->|se dividen en| B[Fijos]";
+    const or = openRouter(["```mermaid\n" + code + "\n```"]);
+    expect((await correr(u, cmd({ type: "page", id: p }, "conceptmap"))).result).toEqual({ kind: "mermaid", code });
+    expect(or.chat()[0].body.messages[0].content).toContain("flowchart TD");
   });
 });
 

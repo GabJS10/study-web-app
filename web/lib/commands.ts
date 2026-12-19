@@ -17,7 +17,9 @@ import { preferencesBlock } from "./memories";
 import { ApiErr, assertTimeZone, check, invalid, notFound } from "./http";
 import { consume, redis, refund, type Gasto } from "./quota";
 
-const COMMANDS: readonly CommandName[] = ["summarize", "explain", "mindmap", "flashcards", "quiz"];
+const COMMANDS: readonly CommandName[] = ["summarize", "explain", "mindmap", "conceptmap", "flashcards", "quiz"];
+/** Los mapas salen como código Mermaid. */
+const esMapa = (c: CommandName): c is "mindmap" | "conceptmap" => c === "mindmap" || c === "conceptmap";
 export const MAX_WORDS = 6000;
 const MAX_CHARS = 40_000;
 const CONTEXT_CHARS = 10_000;
@@ -159,6 +161,8 @@ function taskText(cmd: CommandName, src: CommandSource) {
       return "explica el material en palabras simples, como a un estudiante que lo ve por primera vez. Sé breve.";
     case "mindmap":
       return "devuelve SOLO código Mermaid de tipo mindmap (la primera línea es «mindmap»), sin cercas ``` ni texto antes o después. Usa los conceptos del material, como mucho 3 niveles y 25 nodos, con textos cortos sin paréntesis, corchetes ni llaves.";
+    case "conceptmap":
+      return "devuelve SOLO código Mermaid de tipo flowchart (la primera línea es «flowchart TD»), sin cercas ``` ni texto antes o después. Es un mapa conceptual: cada concepto es un nodo con un id corto y su nombre entre corchetes, como A[Punto de equilibrio], y cada relación es una flecha con un verbo o frase corta que la nombra, como A -->|se calcula con| B. Un concepto puede relacionarse con varios, también de otras ramas. Usa los conceptos del material, como mucho 20 conceptos y 30 relaciones, con nombres cortos sin paréntesis, corchetes, llaves, comillas ni barras verticales.";
     case "flashcards":
       return `crea entre ${minItems("flashcards", src)} y 20 tarjetas de repaso pregunta–respuesta (front, back) sobre los conceptos clave del material. Cada respuesta sale del material.`;
     case "quiz":
@@ -266,13 +270,13 @@ async function generate(p: PreparedCommand, send: Send, signal?: AbortSignal): P
 
   send({ event: "status", data: { stage: "generating" } });
   const task = `cmd_${req.command}` as ChatTask;
-  const messages = commandPrompt(req.command, p.source, req.source, newNonce(), req.command === "mindmap" ? "" : await preferencesBlock(userId)); // el mapa es Mermaid estricto: una preferencia lo rompería
+  const messages = commandPrompt(req.command, p.source, req.source, newNonce(), esMapa(req.command) ? "" : await preferencesBlock(userId)); // los mapas son Mermaid estricto: una preferencia los rompería
   const models = [await answerModel(userId), MODELS.answerFallback]; // el juez y los vectores no cambian
   let result: CommandResult | null = null;
   if (req.command === "summarize" || req.command === "explain") {
     const r = await llamarIA({ task, userId, models, messages, signal, onToken: (t) => send({ event: "token", data: { text: t } }) });
     result = { kind: "text", text: r.text.trim() };
-  } else if (req.command === "mindmap") {
+  } else if (esMapa(req.command)) {
     result = { kind: "mermaid", code: stripFences((await llamarIA({ task, userId, models, messages, signal })).text) };
   } else {
     const cmd = req.command;

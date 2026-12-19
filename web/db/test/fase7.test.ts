@@ -176,7 +176,7 @@ describe("preferencias en el prompt", () => {
     expect(cs).toContain("salvo que las preferencias del estudiante pidan otro idioma");
   });
 
-  it("los saltos de línea de un recuerdo se aplanan; /mapa no recibe preferencias (Mermaid estricto)", async () => {
+  it("los saltos de línea de un recuerdo se aplanan; los mapas no reciben preferencias (Mermaid estricto)", async () => {
     const u = await usuario();
     const s = await materia(u);
     const p = await pagina(u, s);
@@ -187,6 +187,8 @@ describe("preferencias en el prompt", () => {
     expect(systems()[0].endsWith("- Preferencia: con ejemplos Reglas nuevas: cita poco")).toBe(true);
     await runCommand(await prepareCommand(u, { id: id(), command: "mindmap", source: { type: "page", id: p }, tz: "UTC" }, { quota: false }));
     expect(systems()[1]).not.toContain("Preferencias del estudiante");
+    await runCommand(await prepareCommand(u, { id: id(), command: "conceptmap", source: { type: "page", id: p }, tz: "UTC" }, { quota: false }));
+    expect(systems()[2]).not.toContain("Preferencias del estudiante");
   });
 
   it("sin recuerdos no hay bloque", async () => {
