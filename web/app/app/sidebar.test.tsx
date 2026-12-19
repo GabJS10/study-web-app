@@ -190,3 +190,19 @@ describe("color de la materia", () => {
     expect(nav().hidden).toBe(true);
   });
 });
+
+describe("páginas agrupadas", () => {
+  it("una página con subpáginas se contrae y se expande; una sin subpáginas no tiene botón", async () => {
+    const pg = (id: string, title: string, parent: string | null, position: string) => ({ id, subject_id: "m1", parent_page_id: parent, title, icon: null, position, updated_at: "" });
+    h.api.listSubjects.mockResolvedValue({ items: [{ id: "m1", name: "Retórica", color: null, icon: null, position: "a0" }] });
+    h.api.listPages.mockReset().mockResolvedValue({ items: [pg("p1", "Libro 1", null, "a0"), pg("p2", "Capitulo 1", "p1", "a0")] });
+    render(<Sidebar />);
+    const boton = await screen.findByRole("button", { name: "Contraer Libro 1" });
+    expect(screen.getByText("Capitulo 1")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Contraer Capitulo 1|Expandir Capitulo 1/ })).toBeNull();
+    fireEvent.click(boton);
+    expect(screen.queryByText("Capitulo 1")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Expandir Libro 1" }));
+    expect(screen.getByText("Capitulo 1")).toBeTruthy();
+  });
+});

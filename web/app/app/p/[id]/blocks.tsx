@@ -4,6 +4,7 @@ import { createReactBlockSpec, type ReactCustomBlockRenderProps } from "@blockno
 import katex from "katex";
 import { useEffect, useId, useState } from "react";
 import { renderMermaid } from "@/lib/mermaid";
+import { Diagrama } from "../../diagrama";
 
 // Bloques propios: guardan su texto en props (Notion 00.1/09) y se dibujan en el navegador.
 // Un texto inválido muestra el error dentro del bloque y nunca rompe la página.
@@ -82,8 +83,7 @@ function MermaidView({ code }: { code: string }) {
     };
   }, [code, id]);
   if (error) return <ErrorText>Error en el diagrama: {error}</ErrorText>;
-  // securityLevel "strict": Mermaid sanea el SVG (sin scripts ni HTML en las etiquetas).
-  return <div className="flex justify-center overflow-x-auto" dangerouslySetInnerHTML={{ __html: svg }} />;
+  return <Diagrama svg={svg} />;
 }
 
 const mermaidConfig = {

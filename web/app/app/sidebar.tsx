@@ -392,6 +392,8 @@ export function Sidebar() {
                     onCreate={(parent) => createPage(s.id, parent)}
                     onTrash={trashPage}
                     onMove={(dragged, target, where) => move(dragged, s.id, target, where)}
+                    collapsed={collapsed}
+                    onToggle={(id, open) => setCollapsed((c) => ({ ...c, [id]: open }))}
                   />
                 )}
               </li>
@@ -417,6 +419,8 @@ function PageList(props: {
   onCreate: (parent: Id) => void;
   onTrash: (p: PageSummary) => void;
   onMove: (dragged: Id, target: Id, where: Drop) => void;
+  collapsed: Record<Id, boolean>;
+  onToggle: (id: Id, open: boolean) => void;
 }) {
   const [hover, setHover] = useState<{ id: Id; where: Drop } | null>(null);
   if (props.nodes.length === 0) return null;
@@ -425,6 +429,8 @@ function PageList(props: {
       {props.nodes.map(({ page, children }, i) => {
         const active = page.id === props.currentId;
         const mark = hover?.id === page.id ? hover.where : null;
+        const name = page.title || "Sin título";
+        const open = !props.collapsed[page.id];
         return (
           <li key={page.id}>
             <div
@@ -449,13 +455,27 @@ function PageList(props: {
                 const dragged = e.dataTransfer.getData(DRAG_TYPE);
                 if (dragged && dragged !== page.id && mark) props.onMove(dragged, page.id, mark);
               }}
-              style={{ paddingLeft: 10 + props.depth * 16 }}
+              style={{ paddingLeft: props.depth * 16 - 6 }}
               className={`group flex h-7 items-center gap-1.5 rounded-control pr-1.5 transition-colors duration-(--dur-1) ${
                 active ? "bg-accent-soft font-medium text-accent-ink" : "text-ink-2 hover:bg-soft hover:text-ink"
               } ${mark === "before" ? "shadow-[inset_0_2px_0_var(--accent)]" : ""} ${mark === "after" ? "shadow-[inset_0_-2px_0_var(--accent)]" : ""} ${
                 mark === "inside" ? "outline outline-2 outline-accent" : ""
               }`}
             >
+              {children.length > 0 ? (
+                <button
+                  aria-label={open ? `Contraer ${name}` : `Expandir ${name}`}
+                  aria-expanded={open}
+                  onClick={() => props.onToggle(page.id, open)}
+                  className="flex size-5 shrink-0 items-center justify-center text-muted"
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+                    <path d={open ? "m6 9 6 6 6-6" : "m9 6 6 6-6 6"} />
+                  </svg>
+                </button>
+              ) : (
+                <span className="size-5 shrink-0" />
+              )}
               <Link
                 href={`/app/p/${page.id}`}
                 aria-current={active ? "page" : undefined}
@@ -475,7 +495,7 @@ function PageList(props: {
               <RowButton label={`Nueva subpágina en ${page.title || "Sin título"}`} onClick={() => props.onCreate(page.id)} icon="M12 5v14M5 12h14" />
               <RowButton label={`Mandar ${page.title || "Sin título"} a la papelera`} onClick={() => props.onTrash(page)} icon="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
             </div>
-            <PageList {...props} nodes={children} depth={props.depth + 1} />
+            {open && <PageList {...props} nodes={children} depth={props.depth + 1} />}
           </li>
         );
       })}

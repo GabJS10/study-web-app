@@ -76,3 +76,5 @@ Plan: `docs/plan-mejoras-4.md`.
 - ✅ En el chat del asistente, un botón para borrar el chat y empezar de nuevo.
 - ✅ Bug: al hacer clic en una referencia dentro de una página, que debería llevar a cierta página del PDF, no salta.
 - ✅ Lo que se llamaba «Mapa conceptual» era un mapa mental (Mermaid `mindmap`, un árbol): ahora se llama «Mapa mental», y hay un «Mapa conceptual» nuevo (Mermaid `flowchart` con conceptos y relaciones con nombre, también entre ramas).
+- ✅ En la barra lateral, una página con subpáginas se contrae y se expande como las materias.
+- ✅ Los diagramas (mapas incluidos) tienen zoom propio: botones −/+/«Ajustado» y Ctrl/⌘ + rueda o pellizco sobre el diagrama, sin hacer zoom al navegador.

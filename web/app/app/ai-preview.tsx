@@ -8,6 +8,7 @@ import { v7 } from "uuid";
 import { api, ApiRequestError, commandStream, notifyFlashcardsChanged } from "@/lib/api-client";
 import type { CommandName, CommandResult, CommandSource, Id, QuizQuestion } from "@/lib/api-types";
 import { renderMermaid } from "@/lib/mermaid";
+import { Diagrama } from "./diagrama";
 import { esDeClave, IrAClave, notice } from "./assistant";
 
 const STAGE = { reading: "Leyendo tu página…", generating: "Generando…" } as const;
@@ -196,7 +197,7 @@ export function AiPreview(p: {
       </div>
 
       {(p.command === "summarize" || p.command === "explain") && shown && <p className="max-h-80 overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed text-ink-2">{shown}</p>}
-      {svg && <div className="flex max-h-80 justify-center overflow-auto" dangerouslySetInnerHTML={{ __html: svg }} />}
+      {svg && <Diagrama svg={svg} alto="20rem" />}
 
       {result?.kind === "flashcards" && !saved && (
         // Mientras se guarda no se edita: lo que dice «guardadas» es lo que se mandó.
