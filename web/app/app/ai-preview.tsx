@@ -21,7 +21,7 @@ export type Insertable = Extract<CommandResult, { kind: "text" } | { kind: "merm
 type Card = { id: Id; front: string; back: string };
 type Question = QuizQuestion & { id: Id };
 
-/** 400 de una página sin texto: el panel ofrece resumir sus referencias. */
+/** 400 de una página sin texto: el panel ofrece resumir o explicar sus referencias. */
 const sinTexto = (e: unknown) =>
   e instanceof ApiRequestError && e.code === "validation_error" && (e.details?.fields as Record<string, unknown> | undefined)?.source === "no tiene texto";
 
@@ -44,7 +44,7 @@ export function AiPreview(p: {
   onClose: () => void;
 }) {
   const [run, setRun] = useState(() => v7());
-  const [source, setSource] = useState(p.source); // cambia a references: true con «Resumir sus referencias»
+  const [source, setSource] = useState(p.source); // cambia a references: true con «Resumir (o Explicar) sus referencias»
   const [vacia, setVacia] = useState(false); // la página no tiene texto
   const [text, setText] = useState("");
   const [result, setResult] = useState<CommandResult | null>(null);
@@ -73,8 +73,10 @@ export function AiPreview(p: {
     const live = () => ctl.current === c && !c.signal.aborted; // cancelado: ni error ni eventos
     const fail = (e: unknown) => {
       if (!live()) return;
-      if (sinTexto(e) && p.command === "summarize" && source.type === "page" && !source.block_ids) {
+      // «Explicar» manda el bloque del cursor, que puede estar vacío aunque la página no lo esté.
+      if (sinTexto(e) && source.type === "page" && (p.command === "explain" || (p.command === "summarize" && !source.block_ids))) {
         setVacia(true);
+        if (p.command === "explain") return setError(refs ? "Esta página no tiene referencias para explicar." : "No hay texto para explicar aquí.");
         return setError(refs ? "Esta página no tiene contenido ni referencias para resumir." : "La página está vacía.");
       }
       setError(failure(e));
@@ -190,7 +192,7 @@ export function AiPreview(p: {
       }}
       className="flex flex-col gap-2 rounded-block border border-line bg-sheet p-3 shadow-sm">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">{refs ? "Resumen de las referencias" : TITLE[p.command]}</h3>
+        <h3 className="text-sm font-semibold">{refs ? `${TITLE[p.command]} de las referencias` : TITLE[p.command]}</h3>
         <span aria-live="polite" className="font-mono text-xs text-muted">
           {status}
         </span>
@@ -323,8 +325,8 @@ export function AiPreview(p: {
           </button>
         )}
         {vacia && !refs && source.type === "page" && (
-          <button type="button" className={primary} onClick={() => (setSource({ ...source, references: true }), again())}>
-            Resumir sus referencias
+          <button type="button" className={primary} onClick={() => (setSource({ type: "page", id: source.id, references: true }), again())}>
+            {p.command === "explain" ? "Explicar" : "Resumir"} sus referencias
           </button>
         )}
         {(result || error) && !saved && !vacia && (
