@@ -96,7 +96,7 @@ async function embed({ task, userId, input }: EmbedArgs): Promise<EmbedResult> {
   try {
     // Mismo proveedor que el worker (worker/src/worker/embed.py): solo DeepInfra.
     const provider = { only: ["deepinfra"] };
-    res = await fetch(`${BASE}/embeddings`, { method: "POST", headers: h, body: JSON.stringify({ model: MODELS.embed, input, provider }) });
+    res = await fetch(`${BASE}/embeddings`, { method: "POST", headers: h, body: JSON.stringify({ model: MODELS.embed, input, provider }), signal: AbortSignal.timeout(EMBED_TIMEOUT_MS) });
   } catch (e) {
     await logCall({ userId, task, model: MODELS.embed, latencyMs: performance.now() - t0, status: "error", error: String(e) });
     throw unavailable();
@@ -127,6 +127,7 @@ async function embed({ task, userId, input }: EmbedArgs): Promise<EmbedResult> {
 }
 
 const CHAT_TIMEOUT_MS = 120_000;
+const EMBED_TIMEOUT_MS = 20_000; // un proveedor colgado no deja esperando al asistente ni a los comandos
 const CMD_MAX_TOKENS = 4000; // tope de salida de los comandos (el costo de un quiz o resumen no queda abierto)
 
 /** Mismo modelo de OpenRouter, sin la fecha (-AAAAMMDD) ni la variante (:free): `openai/gpt-4o-mini` no es `openai/gpt-4o`. */

@@ -58,7 +58,7 @@ export function buildPrompt(question: string, fragments: Fragment[], nonce = new
 
 /** reservedAt: created_at de la reserva que tomó este intento; identifica al dueño (una retomada la cambia). */
 const MAX_SELECTION_CHARS = 40_000; // subrayados adjuntos de una selección de varias páginas
-const EMBED_HIGHLIGHT_CHARS = 10_000; // para buscar fragmentos basta el comienzo; bge-m3 no acepta textos muy largos
+export const EMBED_CHARS = 10_000; // para buscar fragmentos basta el comienzo; bge-m3 no acepta textos muy largos
 
 export type Prepared = { userId: string; req: AskRequest; quota: Gasto | null; replay: AssistantMessage | null; reservedAt: string | null; highlight?: AskQuote };
 type Send = (e: AskEvent) => void;
@@ -196,7 +196,7 @@ export async function runAsk(p: Prepared, send: Send = () => {}, signal?: AbortS
   try {
     send({ event: "status", data: { stage: "searching" } });
     // Con subrayado, se busca por el subrayado y la pregunta juntos (la pregunta sola suele ser «¿qué significa esto?»).
-    const emb = await llamarIA({ task: "embed_query", userId, input: [p.highlight ? `${p.highlight.text.slice(0, EMBED_HIGHLIGHT_CHARS)}\n${req.question}` : req.question] });
+    const emb = await llamarIA({ task: "embed_query", userId, input: [p.highlight ? `${p.highlight.text.slice(0, EMBED_CHARS)}\n${req.question}` : req.question] });
     ids.push(emb.aiCallId);
     const hit = await withUser(userId, (tx) => search(tx, req.scope, req.question, emb.vectors[0]));
     // Con un subrayado adjunto se pregunta igual: el subrayado puede tener la respuesta aunque ningún fragmento pase el umbral.

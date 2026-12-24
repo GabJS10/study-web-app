@@ -237,6 +237,55 @@ describe("comandos con IA", () => {
     expect(user).toMatch(/contexto página=3>>>\nCapítulo 4\./);
   });
 
+  it("resumir y explicar buscan apoyo en los PDF: en la materia desde una página, en el documento desde un subrayado", async () => {
+    const u = await usuario();
+    const { s, d, h, v } = await docConSubrayado(u);
+    const lejos = new Array(1024).fill(0);
+    lejos[1] = 1;
+    const chunk = (documentId: string, pageNumber: number, content: string, embedding: number[]) =>
+      withUser(u, (tx) => tx.insert(chunks).values({ id: id(), documentId, userId: u, pageNumber, chunkIndex: pageNumber, content, language: "spanish", embedding }));
+    await chunk(d, 7, "El margen de contribución cubre los costos fijos.", v);
+    await chunk(d, 8, "El punto de equilibrio aparece en el índice.", lejos); // coincide por palabras, no por significado
+    await chunk(await documento(u, s), 1, "Otro libro de la misma materia.", v);
+    await chunk(await documento(u, await materia(u)), 1, "Libro de otra materia.", v);
+
+    let or = openRouter(["ok"], v);
+    await correr(u, cmd({ type: "highlight", id: h }, "explain"));
+    expect(or.calls[0].body).toMatchObject({ input: ["El punto de equilibrio"] });
+    let [sys, user] = or.chat()[0].body.messages.map((m) => m.content);
+    expect(sys).toContain("fragmentos de apoyo");
+    expect(user).toMatch(/<<<FRAGMENTO ([0-9a-f]{16}) n=1 documento="Libro" página=7>>>\nEl margen de contribución cubre los costos fijos\.\n<<<FIN \1>>>$/);
+    expect(user.match(/Capítulo 4\./g)).toHaveLength(1); // la página del subrayado no se repite
+    for (const fuera of ["índice", "Otro libro", "otra materia"]) expect(user).not.toContain(fuera);
+
+    const p = (await pages.create(u, { id: id(), subject_id: s, title: "Costos", position: "a0", content: [parrafo("b1", TEXTO)] })).page.id;
+    or = openRouter(["ok"], v);
+    await correr(u, cmd({ type: "page", id: p }));
+    user = or.chat()[0].body.messages[1].content;
+    for (const dentro of ["margen de contribución", "Otro libro", "Capítulo 4."]) expect(user).toContain(dentro);
+    for (const fuera of ["índice", "otra materia"]) expect(user).not.toContain(fuera);
+
+    // Sin nada parecido, el prompt es el de siempre; los demás comandos no buscan.
+    or = openRouter(["ok"], new Array(1024).fill(0).with(2, 1));
+    await correr(u, cmd({ type: "page", id: p }));
+    [sys, user] = or.chat()[0].body.messages.map((m) => m.content);
+    expect(sys + user).not.toMatch(/fragmentos de apoyo/i);
+    or = openRouter(["mindmap"], v);
+    await correr(u, cmd({ type: "page", id: p }, "mindmap"));
+    expect(or.calls).toHaveLength(1);
+  });
+
+  it("si la búsqueda de apoyo falla, resume solo con el origen", async () => {
+    const u = await usuario();
+    const p = await pagina(u);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const or = openRouter(["ok"]); // sin vector: /embeddings responde algo inválido
+    expect((await correr(u, cmd({ type: "page", id: p }))).result).toEqual({ kind: "text", text: "ok" });
+    expect(or.calls.map((c) => c.url.split("/").at(-1))).toEqual(["embeddings", "completions"]);
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
+  });
+
   it("selección de varias páginas: highlight_ids junta los textos por página; ajeno 404; mal formado o de otro documento 400", async () => {
     const u = await usuario();
     const { s: m, d, h } = await docConSubrayado(u);
