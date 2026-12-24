@@ -61,7 +61,7 @@ flowchart LR
 
 **`web/app/app/ai-preview.tsx`**:
 - `source` pasa a estado local (`useState(p.source)`); `start()` y `origin` usan ese estado.
-- En `failure`/render: si el error es `invalid_request` con `details.fields.source` («no tiene texto»), comando `summarize`, origen página sin `block_ids` ni `references` → mensaje «La página está vacía.» y botón **«Resumir sus referencias»** que pone `references: true` y `setRun(v7())`.
+- En `failure`/render: si el error es `invalid_request` con `details.fields.source` («no tiene texto»), comando `summarize`, origen página sin `block_ids` ni `references` → mensaje «La página está vacía.» y botón **«Resumir sus referencias»** que pone `references: true` y `setRun(v7())`. **Desde el 24 dic. 2026** `/Explicar` ofrece lo mismo («Explicar sus referencias»), también si el bloque del cursor está vacío.
 - Si también falla con referencias: «Esta página no tiene contenido ni referencias para resumir.»
 - Título del panel con referencias: «Resumen de las referencias». «Insertar» sigue igual (inserta el resumen en la página).
 

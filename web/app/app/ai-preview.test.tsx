@@ -151,6 +151,26 @@ describe("AiPreview", () => {
     expect(screen.queryByRole("button", { name: "Resumir sus referencias" })).toBeNull();
   });
 
+  it("explicar un bloque vacío: ofrece «Explicar sus referencias» y las pide sin block_ids", async () => {
+    const reqs: CommandRequest[] = [];
+    h.run = async (req, on) => {
+      reqs.push(req);
+      if (reqs.length !== 2) throw new ApiRequestError(400, "validation_error", "Datos inválidos.", { fields: { source: "no tiene texto" } });
+      on(done({ kind: "text", text: "Las referencias tratan de…" }));
+    };
+    render(<AiPreview command="explain" source={{ type: "page", id: PAGE, block_ids: ["b1"] }} onInsert={() => {}} onClose={() => {}} />);
+    expect((await screen.findByRole("alert")).textContent).toBe("No hay texto para explicar aquí.");
+    fireEvent.click(screen.getByRole("button", { name: "Explicar sus referencias" }));
+    expect(await screen.findByText("Explicación de las referencias")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Insertar" })).toBeTruthy();
+    expect(reqs[1].source).toEqual({ type: "page", id: PAGE, references: true });
+    cleanup();
+
+    render(<AiPreview command="explain" source={{ type: "page", id: PAGE, references: true }} onClose={() => {}} />);
+    expect((await screen.findByRole("alert")).textContent).toBe("Esta página no tiene referencias para explicar.");
+    expect(screen.queryByRole("button", { name: "Explicar sus referencias" })).toBeNull();
+  });
+
   it("mapa que no se puede dibujar: muestra el error y no ofrece «Insertar»", async () => {
     h.mermaid.mockRejectedValue(new Error("Parse error"));
     h.run = async (_req, on) => on(done({ kind: "mermaid", code: "mindmap\n  ((roto" }));
