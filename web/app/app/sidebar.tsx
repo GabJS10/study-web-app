@@ -11,6 +11,7 @@ import { Logo } from "../logo";
 import { SignOutButton } from "../sign-out-button";
 import { abrirBuscar } from "./buscar/abrir";
 import { publicarColores, SIN_COLOR } from "./color-materia";
+import { confirmar } from "./confirmar";
 
 const DRAG_TYPE = "application/x-estudio-page";
 const PLEGADA_KEY = "estudio:barra:plegada";
@@ -157,14 +158,14 @@ export function Sidebar() {
       router.push(`/app/p/${page.id}`);
     });
 
-  const trashSubject = (s: Subject) => {
-    if (!confirm(`¿Mandar «${s.name}» y todas sus páginas a la papelera?`)) return;
+  const trashSubject = async (s: Subject) => {
+    if (!(await confirmar(`¿Mandar «${s.name}» y todas sus páginas a la papelera?`, "Mandar a la papelera"))) return;
     run(() => api.deleteSubject(s.id));
     if (currentId && pages[s.id]?.some((p) => p.id === currentId)) router.push("/app");
   };
 
-  const trashPage = (p: PageSummary) => {
-    if (!confirm(`¿Mandar «${p.title || "Sin título"}» y sus subpáginas a la papelera?`)) return;
+  const trashPage = async (p: PageSummary) => {
+    if (!(await confirmar(`¿Mandar «${p.title || "Sin título"}» y sus subpáginas a la papelera?`, "Mandar a la papelera"))) return;
     const all = pages[p.subject_id] ?? [];
     run(() => api.deletePage(p.id));
     if (currentId && isInside(all, p.id, currentId)) router.push("/app");

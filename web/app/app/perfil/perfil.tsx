@@ -7,6 +7,7 @@ import { v7 } from "uuid";
 import { api, ApiRequestError } from "@/lib/api-client";
 import { aplicarTema, leerTema, suscribirTema, type Tema } from "@/lib/tema";
 import type { AiKey, CreateMemory, Memory, MemoryKind, TopicMastery } from "@/lib/api-types";
+import { confirmar } from "../confirmar";
 import { hrefFor } from "../references";
 import { Alert, BTN, PRIMARY, type Failure } from "../repaso/repaso";
 
@@ -335,7 +336,7 @@ function Clave({ listo }: { listo: boolean }) {
             <button
               type="button"
               aria-disabled={ocupado}
-              onClick={() => confirm("¿Borrar tu clave? El asistente dejará de responder hasta que pongas otra.") && hacer(api.deleteAiKey, "Clave borrada.")}
+              onClick={async () => (await confirmar("¿Borrar tu clave? El asistente dejará de responder hasta que pongas otra.", "Borrar")) && hacer(api.deleteAiKey, "Clave borrada.")}
               className={BTN}
             >
               Borrar

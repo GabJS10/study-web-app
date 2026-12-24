@@ -5,6 +5,7 @@ import { Toaster } from "sonner";
 import { auth } from "@/lib/auth";
 import { Assistant } from "./assistant";
 import { Buscar } from "./buscar/buscar";
+import { Confirmacion } from "./confirmar";
 import { Pomodoro } from "./pomodoro";
 import { Sidebar } from "./sidebar";
 import { TransicionRuta } from "./transicion-ruta";
@@ -37,6 +38,7 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
             <TransicionRuta>{children}</TransicionRuta>
           </main>
           <Buscar />
+          <Confirmacion />
         </div>
       </RequireSession>
     </Suspense>

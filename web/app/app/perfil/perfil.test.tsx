@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 // Perfil de estudio (fase 7): recuerdos que se ven, agregan, editan y borran, y el dominio por tema. API simulada.
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Memory } from "@/lib/api-types";
 
 const h = vi.hoisted(() => ({
+  confirmar: vi.fn(),
   api: { listMemories: vi.fn(), createMemory: vi.fn(), updateMemory: vi.fn(), deleteMemory: vi.fn(), mastery: vi.fn(), aiKey: vi.fn(), putAiKey: vi.fn(), deleteAiKey: vi.fn() },
 }));
 vi.mock("@/lib/api-client", () => {
@@ -19,6 +21,8 @@ vi.mock("@/lib/api-client", () => {
   }
   return { api: h.api, ApiRequestError };
 });
+
+vi.mock("../confirmar", () => ({ confirmar: h.confirmar }));
 
 const { Perfil } = await import("./perfil");
 const { ApiRequestError } = await import("@/lib/api-client");
@@ -237,16 +241,14 @@ describe("clave de OpenRouter", () => {
   it("borrar pide confirmación", async () => {
     h.api.aiKey.mockResolvedValue({ configured: true, last4: "wxyz" });
     h.api.deleteAiKey.mockResolvedValue({ configured: false, last4: null });
-    const confirmar = vi.fn(() => false);
-    vi.stubGlobal("confirm", confirmar);
+    h.confirmar.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     render(<Perfil />);
     await screen.findByText("sk-or-…wxyz");
-    fireEvent.click(seccion().getByRole("button", { name: "Borrar" }));
+    await act(async () => void fireEvent.click(seccion().getByRole("button", { name: "Borrar" })));
+    expect(h.confirmar).toHaveBeenCalledTimes(1);
     expect(h.api.deleteAiKey).not.toHaveBeenCalled();
-    confirmar.mockReturnValue(true);
     fireEvent.click(seccion().getByRole("button", { name: "Borrar" }));
     expect(await screen.findByLabelText("Tu clave")).toBeTruthy();
-    vi.unstubAllGlobals();
   });
 
   it("si no se pudo consultar, «Reintentar» la vuelve a pedir y muestra los controles", async () => {

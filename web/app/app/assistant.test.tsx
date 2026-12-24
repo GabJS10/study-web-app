@@ -4,6 +4,9 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { askAbout, Assistant, preguntarAlAsistente } from "./assistant";
+import { confirmar } from "./confirmar";
+
+vi.mock("./confirmar", () => ({ confirmar: vi.fn() }));
 
 const SUBJECT = { id: "0193f0aa-0000-7000-8000-0000000000a1", name: "Costos", color: null, icon: null, position: "a0", created_at: "", updated_at: "" };
 const DOC = { id: "0193f0aa-0000-7000-8000-0000000000d1", subject_id: SUBJECT.id, title: "Libro de costos", status: "ready" };
@@ -104,19 +107,20 @@ describe("panel del asistente", () => {
     });
 
     it("pide permiso para cambiar un borrador o soltar un subrayado adjunto; si no, los conserva", async () => {
-      const confirmar = vi.fn(() => false);
-      vi.stubGlobal("confirm", confirmar);
+      const permiso = vi.mocked(confirmar).mockReset().mockResolvedValue(false);
+      const llega = () => act(async () => preguntarAlAsistente({ question: "Q2", subjectId: "" }));
       const caja = await abrir();
       fireEvent.change(caja, { target: { value: "mi borrador" } });
-      act(() => preguntarAlAsistente({ question: "Q2", subjectId: "" }));
+      await llega();
       expect(caja.value).toBe("mi borrador");
-      confirmar.mockReturnValue(true);
-      act(() => preguntarAlAsistente({ question: "Q2", subjectId: "" }));
+      permiso.mockResolvedValue(true);
+      await llega();
       expect(caja.value).toBe("Q2");
-      expect(confirmar).toHaveBeenCalledTimes(2);
+      expect(document.activeElement).toBe(caja);
+      expect(permiso).toHaveBeenCalledTimes(2);
       act(() => askAbout({ document_id: DOC.id, highlight: { id: "h1", text: "lo subrayado" } }));
-      confirmar.mockReturnValue(false);
-      act(() => preguntarAlAsistente({ question: "Q2", subjectId: "" }));
+      permiso.mockResolvedValue(false);
+      await llega();
       expect(screen.getByLabelText("Subrayado adjunto").textContent).toBe("lo subrayado");
     });
 
