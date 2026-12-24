@@ -2,6 +2,7 @@
 
 // Pastilla del pomodoro en la barra superior de /app (fase 1b). Vive en el layout: sigue corriendo al cambiar de página.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { v7 } from "uuid";
 import { api, ApiRequestError, notifyFocusChanged } from "@/lib/api-client";
 import type { CreateFocusSession, FocusPhase, FocusSettings, FocusStats, Sound, SoundId, Subject } from "@/lib/api-types";
@@ -180,7 +181,10 @@ export function Pomodoro({ userId }: { userId: string }) {
       save(r.state);
       const msg = r.state.phase === "focus" ? "A estudiar: empieza el enfoque." : `${PHASE[r.state.phase]}: toca descansar.`;
       if (audioOn.current) sound().chime();
-      if (typeof Notification !== "undefined" && Notification.permission === "granted") new Notification("Pomodoro", { body: msg });
+      // Con la app delante basta el aviso de la página. Si no, avisa el navegador y el de la página espera a que se cierre.
+      const delante = document.hasFocus();
+      toast("Pomodoro", { id: "pomodoro", description: msg, duration: delante ? 10_000 : Infinity });
+      if (!delante && typeof Notification !== "undefined" && Notification.permission === "granted") new Notification("Pomodoro", { body: msg });
     };
     tick();
     const id = setInterval(tick, 1000);

@@ -4,6 +4,7 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentType } from "react";
+import { Toaster } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FocusSettings } from "@/lib/api-types";
 
@@ -107,6 +108,29 @@ describe("ajustes del usuario", () => {
     await userEvent.type(campo, "30");
     expect((campo as HTMLInputElement).value).toBe("30");
   });
+});
+
+describe("aviso al cambiar de fase", () => {
+  for (const delante of [true, false])
+    it(delante ? "con la app delante: solo el aviso de la página" : "con la app detrás: también el del navegador", async () => {
+      const Notificacion = Object.assign(vi.fn(function () {}), { permission: "granted" });
+      vi.stubGlobal("Notification", Notificacion);
+      vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} })); // jsdom no lo tiene
+      const foco = vi.spyOn(document, "hasFocus").mockReturnValue(delante);
+      const ahora = Date.now();
+      localStorage.setItem(
+        STATE_U1,
+        JSON.stringify({ id: sesion.id, phase: "focus", cycle: 1, startedAt: ahora - 26 * 60_000, endsAt: ahora - 60_000, pausedAt: null, subject_id: null, page_id: null }),
+      );
+      try {
+        render(<><Toaster /><PomodoroDe userId="u1" /></>);
+        expect(await screen.findByText(/: toca descansar\.$/)).toBeTruthy();
+        expect(Notificacion).toHaveBeenCalledTimes(delante ? 0 : 1);
+      } finally {
+        foco.mockRestore();
+        vi.unstubAllGlobals();
+      }
+    });
 });
 
 describe("sesiones pendientes", () => {

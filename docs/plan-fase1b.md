@@ -44,7 +44,7 @@ flowchart LR
 **Entra**
 - Temporizador ajustable: enfoque (25 min por defecto), descanso corto (5), descanso largo (15) y cuántos ciclos de enfoque van antes del descanso largo (4). Se puede iniciar, pausar, seguir, saltar la fase y detener.
 - Cálculo con **hora de fin**, no restando segundos: no se desvía si la pestaña duerme. Sobrevive a recargar la página (estado en `localStorage`).
-- Aviso al cambiar de fase: una notificación del navegador, si hay permiso, y un tono corto.
+- Aviso al cambiar de fase: una notificación del navegador, si hay permiso, y un tono corto. **Desde el 24 dic. 2026** sale un aviso dentro de la página (Sonner) y la del navegador solo si la app no está delante.
 - 5 sonidos que se pueden mezclar, cada uno con su volumen:
   - Ruido blanco y ruido marrón generados en el navegador (Web Audio, sin archivo).
   - Lluvia, cafetería y bosque como grabaciones en bucle **sin cortes** (`AudioBufferSourceNode.loop = true` sobre el audio ya decodificado, nunca `<audio loop>`).
