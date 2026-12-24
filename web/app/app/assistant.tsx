@@ -8,6 +8,7 @@ import { v7 } from "uuid";
 import { api, ApiRequestError, askStream } from "@/lib/api-client";
 import type { AskScope, Citation, Id, Quota, Subject } from "@/lib/api-types";
 import { CuadroMateria } from "./color-materia";
+import { confirmar } from "./confirmar";
 import { openPageContext, PAGE_OPEN } from "./pomodoro";
 
 type Turn = { id: Id; question: string; answer: string; found: boolean | null; citations: Citation[]; stage?: string };
@@ -72,13 +73,17 @@ export function Assistant() {
     return () => (window.removeEventListener(PAGE_OPEN, sync), window.removeEventListener(ASK_ABOUT, ask));
   }, []);
   useEffect(() => {
-    const escribir = (e: Event) => {
+    const escribir = async (e: Event) => {
       const p = (e as CustomEvent<Pregunta>).detail;
       setOpen(true);
       setEscrita((n) => n + 1);
       // Lo que estaba a medias no se pierde sin permiso.
       const pendiente = about || (question.trim() && question !== p.question);
-      if (pendiente && !confirm("Tienes una pregunta sin enviar en el asistente. ¿Cambiarla por la de la búsqueda?")) return;
+      if (pendiente) {
+        const cambiar = await confirmar("Tienes una pregunta sin enviar en el asistente. ¿Cambiarla por la de la búsqueda?", "Cambiar");
+        campo.current?.focus(); // la ventana lo devolvió a donde estaba antes de abrirse el panel
+        if (!cambiar) return;
+      }
       setAbout(null);
       if (p.subjectId) setChosen(p.subjectId);
       setQuestion(p.question);
@@ -134,8 +139,9 @@ export function Assistant() {
 
   // Borra de la base la conversación del alcance actual: no se puede deshacer, así que se confirma.
   async function borrar() {
-    if (!scope || busy || !confirm("¿Borrar esta conversación? No se puede deshacer.")) return;
+    if (!scope || busy || !(await confirmar("¿Borrar esta conversación? No se puede deshacer.", "Borrar"))) return;
     const key = scopeKey;
+    if (alcance.current !== key) return; // con la pregunta abierta se cambió de pantalla («atrás» del navegador)
     soltarCarga.current(); // un historial que llegue después del borrado traería lo borrado
     setBusy(true); // ni enviar ni otro borrado mientras tanto
     try {
