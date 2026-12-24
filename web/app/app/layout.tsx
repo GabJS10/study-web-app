@@ -24,7 +24,7 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
   return (
     <Suspense fallback={<p className="p-6 text-muted">Cargando…</p>}>
       <RequireSession>
-        <Toaster position="top-center" closeButton containerAriaLabel="Avisos" toastOptions={{ closeButtonAriaLabel: "Cerrar aviso" }} style={COLORES_AVISO} />
+        <Toaster position="top-center" closeButton containerAriaLabel="Avisos" toastOptions={{ closeButtonAriaLabel: "Cerrar aviso", descriptionClassName: "text-ink-2!" }} style={COLORES_AVISO} />
         {/* Solo scrollean la barra y el contenido, nunca la ventana: el alto es el de la pantalla.
             `relative` en cada zona con scroll: sin él, los textos sr-only (absolutos) se salen y alargan la ventana. */}
         <div className="flex h-dvh bg-app text-ink">
