@@ -1,6 +1,13 @@
 {
   "version": 2,
   "skills": {
+    "deslop-ui": {
+      "source": "gwevans/skills",
+      "commit": "0215c2b578d84263fdcf993e3200d635beeb04e6",
+      "sourceType": "github",
+      "skillPath": "skills/deslop-ui/SKILL.md",
+      "computedHash": "6553325893c3019e49206d2d343ff8c6398cae132b87bef7fc6e7b3dc0a76583"
+    },
     "find-skills": {
       "source": "vercel-labs/skills",
       "commit": "e7fd0e9e52f029fe87729d8185cb8caf7049f678",

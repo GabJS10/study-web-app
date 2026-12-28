@@ -39,4 +39,4 @@ App de estudio tipo Notion con IA: materias y páginas con bloques, PDFs con sub
 
 ## Skills del proyecto
 
-En `.agents/skills/` (enlazadas en `.claude/skills/`; versiones fijadas en `skills-lock.json`): `find-skills` y `openrouter-models`. La skill `aws-emulator` se instala por usuario con `aws agent-toolkit add-skill --skill-name aws-emulator --agent claude-code` (requiere AWS CLI 2.35+).
+En `.agents/skills/` (enlazadas en `.claude/skills/`; versiones fijadas en `skills-lock.json`): `deslop-ui`, `find-skills` y `openrouter-models`. La skill `aws-emulator` se instala por usuario con `aws agent-toolkit add-skill --skill-name aws-emulator --agent claude-code` (requiere AWS CLI 2.35+).
