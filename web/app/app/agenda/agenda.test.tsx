@@ -62,15 +62,19 @@ afterEach(() => {
 });
 
 describe("carga", () => {
-  it("la tabla no dice que esté vacía hasta que llegan los datos", async () => {
-    localStorage.setItem("estudio:agenda:vista", JSON.stringify("table"));
-    let llegan = (_: { items: Task[] }) => {};
+  it.each([
+    ["table", /Nada por aquí/],
+    ["calendar", /Nada con fecha este mes/],
+  ])("la vista %s dice «Cargando…», y que está vacía solo cuando llegan los datos", async (vista, vacia) => {
+    localStorage.setItem("estudio:agenda:vista", JSON.stringify(vista));
+    let llegan: (r: { items: Task[] }) => void = () => {};
     h.api.listTasks.mockReturnValue(new Promise((r) => (llegan = r)));
     render(<Agenda />);
     expect(await screen.findByText("Cargando…")).toBeTruthy();
-    expect(screen.queryByText(/Nada por aquí/)).toBeNull();
+    expect(screen.queryByText(vacia)).toBeNull();
     llegan({ items: [] });
-    expect(await screen.findByText(/Nada por aquí/)).toBeTruthy();
+    expect(await screen.findByText(vacia)).toBeTruthy();
+    expect(screen.queryByText("Cargando…")).toBeNull();
   });
 });
 

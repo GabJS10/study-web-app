@@ -195,14 +195,17 @@ export function Agenda() {
   const moveToDay = (r: Ref, day: LocalDate) =>
     r.kind === "task" ? patchTask(r.id, { due_date: day }) : patchReading(r.id, { target_date: day });
 
-  const vacio = (texto: string) => (cargada ? texto : error ? "No se pudo cargar." : "Cargando…");
+  const vacio = (texto: string) => (cargada ? texto : error ? "No se pudo cargar." : ""); // mientras carga lo dice el encabezado, en las tres vistas
   const editingItem = editing && (editing.kind === "task" ? tasks.find((t) => t.id === editing.id) : readings.find((x) => x.id === editing.id));
 
   return (
     <div className="flex min-w-0 flex-1 flex-wrap gap-3 px-3 pb-3">
       <section aria-label="Agenda" className="min-w-0 flex-[999_1_560px] rounded-sheet border border-line bg-sheet p-5">
         <header className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="font-display text-3xl font-medium">Agenda</h1>
+          <div className="flex items-baseline gap-3">
+            <h1 className="font-display text-3xl font-medium">Agenda</h1>
+            {!cargada && !error && <span role="status" className="text-sm text-muted">Cargando…</span>}
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2 text-sm text-ink-2">
               Materia

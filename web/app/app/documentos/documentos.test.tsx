@@ -45,7 +45,7 @@ afterEach(() => {
 
 describe("documentos", () => {
   it("mientras carga no dice que falten materias ni PDFs", async () => {
-    let llegan = (_: { items: Document[] }) => {};
+    let llegan: (r: { items: Document[] }) => void = () => {};
     h.api.listDocuments.mockReturnValue(new Promise((r) => (llegan = r)));
     render(<Documentos />);
     expect(screen.getByText("Cargando…")).toBeTruthy();
