@@ -184,7 +184,7 @@ describe("lector", () => {
 
   it("la leyenda de colores se edita y se guarda", async () => {
     render(<Reader id={DOC.id} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Colores", hidden: true }));
+    fireEvent.click(await screen.findByRole("button", { name: "Colores" }));
     fireEvent.click(screen.getByRole("button", { name: "Editar colores" }));
     const input = screen.getByLabelText("Significado del color Duda");
     fireEvent.change(input, { target: { value: "No entiendo" } });
@@ -196,7 +196,7 @@ describe("lector", () => {
   it("si guardar la leyenda falla, el borrador queda para reintentar (CodeRabbit, PR #5)", async () => {
     h.api.putHighlightLabels.mockRejectedValueOnce(new Error("Sin conexión."));
     render(<Reader id={DOC.id} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Colores", hidden: true }));
+    fireEvent.click(await screen.findByRole("button", { name: "Colores" }));
     fireEvent.click(screen.getByRole("button", { name: "Editar colores" }));
     fireEvent.change(screen.getByLabelText("Significado del color Duda"), { target: { value: "No entiendo" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
@@ -204,7 +204,7 @@ describe("lector", () => {
     expect((screen.getByLabelText("Significado del color Duda") as HTMLInputElement).value).toBe("No entiendo");
     fireEvent.click(screen.getByRole("button", { name: "Referencias" })); // mirar otro panel no lo borra (CodeRabbit, PR #54)
     expect(screen.queryByRole("form", { name: "Editar colores" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Colores", hidden: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Colores" }));
     expect((screen.getByLabelText("Significado del color Duda") as HTMLInputElement).value).toBe("No entiendo");
   });
 
@@ -269,7 +269,7 @@ describe("mejoras del uso diario", () => {
     const { unmount } = render(<Reader id={DOC.id} />);
     await screen.findByTestId("visor");
     expect(h.view!.theme).toBe("light");
-    fireEvent.change(screen.getByRole("combobox", { name: "Tema del lector", hidden: true }), { target: { value: "sepia" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Tema del lector" }), { target: { value: "sepia" } });
     expect(h.view!.theme).toBe("sepia");
     unmount();
     render(<Reader id={DOC.id} />);
@@ -282,7 +282,7 @@ describe("mejoras del uso diario", () => {
     localStorage.setItem("estudio:lector:tema", JSON.stringify("dark"));
     render(<Reader id={DOC.id} />);
     await screen.findByTestId("visor");
-    await waitFor(() => expect((screen.getByRole("combobox", { name: "Tema del lector", hidden: true }) as HTMLSelectElement).value).toBe("auto"));
+    await waitFor(() => expect((screen.getByRole("combobox", { name: "Tema del lector" }) as HTMLSelectElement).value).toBe("auto"));
     expect(h.view!.theme).toBe("light"); // la app está en claro (jsdom no tiene tema oscuro)
     act(() => document.documentElement.setAttribute("data-theme", "dark"));
     await waitFor(() => expect(h.view!.theme).toBe("dark"));

@@ -162,7 +162,6 @@ Cada pantalla sigue su artboard del lienzo. Solo se cambia el marcado de estilos
 
 **Cambios posteriores (dic. 2026):**
 - Repaso no lleva barra de progreso (repetía «Tarjeta 1 de 6») y la pestaña va en la URL (`?tab=quizzes`).
-- El tema de la hoja y «Colores» del lector están en el menú «Vista».
 - «Asistente» es un botón secundario: el principal es el de cada pantalla.
 - Agenda tiene un solo botón «Nuevo», con menú; las filas de Agenda y Documentos abren su elemento.
 - Los ajustes del pomodoro van plegados.

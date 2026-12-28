@@ -36,7 +36,8 @@ type Panel = "margen" | "refs" | "colores";
 const PANELES: [Panel, string][] = [
   ["margen", "Subrayados"],
   ["refs", "Referencias"],
-]; // «Colores» se abre desde «Vista»
+  ["colores", "Colores"],
+];
 const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
 function readTheme(): SheetTheme {
@@ -317,32 +318,16 @@ export function Reader({ id }: { id: Id }) {
             +
           </button>
         </div>
-        <button type="button" popoverTarget="lector-vista" className={btn}>
-          Vista
-        </button>
-        <div id="lector-vista" popover="auto" className="aparece menu-boton rounded-block border border-line bg-sheet p-1 text-sm text-ink shadow-sheet">
-          <label className="flex items-center justify-between gap-4 py-0.5 pr-0.5 pl-2.5">
-            Hoja
-            <select aria-label="Tema del lector" value={theme} onChange={(e) => chooseTheme(e.target.value as SheetTheme)} className="h-[30px] rounded-control border border-line bg-sheet px-1.5 text-sm">
-              {THEMES.map(([k, label]) => (
-                <option key={k} value={k}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            popoverTarget="lector-vista"
-            popoverTargetAction="hide"
-            aria-expanded={panel === "colores"}
-            aria-controls="lector-panel"
-            onClick={() => setPanel((x) => (x === "colores" ? null : "colores"))}
-            className={`flex h-[30px] w-full items-center rounded-control px-2.5 hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent ${panel === "colores" ? "bg-accent-soft text-accent-ink" : ""}`}
-          >
-            Colores
-          </button>
-        </div>
+        <label className="flex items-center gap-1 text-sm text-ink-2">
+          <span className="etiqueta" aria-hidden>Hoja</span>
+          <select aria-label="Tema del lector" value={theme} onChange={(e) => chooseTheme(e.target.value as SheetTheme)} className="h-[30px] rounded-control border border-line bg-sheet px-1.5 text-sm">
+            {THEMES.map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
         <div className={grupo}>
           {PANELES.map(([k, label]) => (
             <button
