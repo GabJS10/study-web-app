@@ -381,9 +381,11 @@ export function Sidebar() {
                       {s.name}
                     </span>
                   )}
-                  <RowButton label={`Renombrar ${s.name}`} onClick={() => setEditingSubject(s.id)} icon="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" />
-                  <RowButton label={`Nueva página en ${s.name}`} onClick={() => createPage(s.id, null)} icon="M12 5v14M5 12h14" />
-                  <RowButton label={`Mandar ${s.name} a la papelera`} onClick={() => trashSubject(s)} icon="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
+                  <RowButtons>
+                    <RowButton label={`Renombrar ${s.name}`} onClick={() => setEditingSubject(s.id)} icon="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" />
+                    <RowButton label={`Nueva página en ${s.name}`} onClick={() => createPage(s.id, null)} icon="M12 5v14M5 12h14" />
+                    <RowButton label={`Mandar ${s.name} a la papelera`} onClick={() => trashSubject(s)} icon="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
+                  </RowButtons>
                 </div>
                 {open && (
                   <PageList
@@ -493,8 +495,10 @@ function PageList(props: {
                 {page.icon ? `${page.icon} ` : ""}
                 {page.title || <span className="text-muted">Sin título</span>}
               </Link>
-              <RowButton label={`Nueva subpágina en ${page.title || "Sin título"}`} onClick={() => props.onCreate(page.id)} icon="M12 5v14M5 12h14" />
-              <RowButton label={`Mandar ${page.title || "Sin título"} a la papelera`} onClick={() => props.onTrash(page)} icon="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
+              <RowButtons>
+                <RowButton label={`Nueva subpágina en ${page.title || "Sin título"}`} onClick={() => props.onCreate(page.id)} icon="M12 5v14M5 12h14" />
+                <RowButton label={`Mandar ${page.title || "Sin título"} a la papelera`} onClick={() => props.onTrash(page)} icon="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
+              </RowButtons>
             </div>
             {open && <PageList {...props} nodes={children} depth={props.depth + 1} />}
           </li>
@@ -504,13 +508,22 @@ function PageList(props: {
   );
 }
 
+/** Acciones de la fila: sin el ratón ni el foco no ocupan ancho, para no cortar el nombre. Siguen en el orden de Tab. */
+function RowButtons({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="flex w-0 shrink-0 overflow-hidden opacity-0 transition-opacity duration-(--dur-1) group-hover:w-auto group-hover:overflow-visible group-hover:opacity-100 focus-within:w-auto focus-within:overflow-visible focus-within:opacity-100">
+      {children}
+    </span>
+  );
+}
+
 function RowButton({ label, onClick, icon }: { label: string; onClick: () => void; icon: string }) {
   return (
     <button
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="flex size-6 shrink-0 items-center justify-center rounded-control text-muted opacity-0 transition-opacity duration-(--dur-1) hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
+      className="flex size-6 shrink-0 items-center justify-center rounded-control text-muted hover:text-ink"
     >
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
         <path d={icon} />

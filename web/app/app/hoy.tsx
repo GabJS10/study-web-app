@@ -116,8 +116,8 @@ export function Hoy() {
         {review.due_total ? (
           <>
             <p className="text-sm">
-              <span className="cifra mr-1 font-display text-2xl text-ink">{review.due_total}</span>
-              {plural(review.due_total, "tarjeta", "tarjetas")} por repasar hoy.
+              <span className="cifra font-display text-2xl text-ink">{review.due_total}</span>{" "}
+              {review.due_total === 1 ? "tarjeta" : "tarjetas"} por repasar hoy.
             </p>
             <ul className="flex flex-col divide-y divide-line">
               {review.by_subject.map((s) => (
@@ -174,7 +174,7 @@ export function Hoy() {
           <>
             {pagesToday > 0 && (
               <p className="text-sm">
-                <span className="cifra mr-1 font-display text-2xl text-ink">{pagesToday}</span>
+                <span className="cifra font-display text-2xl text-ink">{pagesToday}</span>{" "}
                 {pagesToday === 1 ? "página leída" : "páginas leídas"} hoy.
               </p>
             )}

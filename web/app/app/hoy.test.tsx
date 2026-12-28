@@ -101,7 +101,7 @@ describe("Hoy", () => {
     expect(h.api.today).toHaveBeenCalledWith(expect.any(String));
 
     const rep = block("Repaso");
-    expect(within(rep).getByText(/12 tarjetas por repasar hoy/)).toBeTruthy();
+    expect(within(rep).getByText(/por repasar hoy/).textContent).toBe("12 tarjetas por repasar hoy."); // el número, una vez
     expect(within(rep).getByText(/Parcial en 3 días/)).toBeTruthy();
     expect(within(rep).getByRole("link", { name: "Empezar repaso de Costos I" }).getAttribute("href")).toBe(`/app/repaso?subject_id=${S1}`);
     expect(within(rep).getByRole("link", { name: "Empezar repaso de Sin materia" }).getAttribute("href")).toBe("/app/repaso");

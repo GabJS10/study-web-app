@@ -78,6 +78,7 @@ export function Agenda() {
   const [month, setMonth] = useState(() => today.slice(0, 7));
   const [editing, setEditing] = useState<Ref | null>(null);
   const [error, setError] = useState("");
+  const [cargada, setCargada] = useState(false);
 
   // Recarga desde el servidor. No borra el aviso de error: si se recarga tras un fallo, el aviso tiene que seguir visible.
   const load = useCallback(async () => {
@@ -86,6 +87,7 @@ export function Agenda() {
       setTasks(t);
       setReadings(r);
       setSubjects(s.items);
+      setCargada(true);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -193,13 +195,17 @@ export function Agenda() {
   const moveToDay = (r: Ref, day: LocalDate) =>
     r.kind === "task" ? patchTask(r.id, { due_date: day }) : patchReading(r.id, { target_date: day });
 
+  const vacio = (texto: string) => (cargada ? texto : error ? "No se pudo cargar." : ""); // mientras carga lo dice el encabezado, en las tres vistas
   const editingItem = editing && (editing.kind === "task" ? tasks.find((t) => t.id === editing.id) : readings.find((x) => x.id === editing.id));
 
   return (
     <div className="flex min-w-0 flex-1 flex-wrap gap-3 px-3 pb-3">
       <section aria-label="Agenda" className="min-w-0 flex-[999_1_560px] rounded-sheet border border-line bg-sheet p-5">
         <header className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="font-display text-3xl font-medium">Agenda</h1>
+          <div className="flex items-baseline gap-3">
+            <h1 className="font-display text-3xl font-medium">Agenda</h1>
+            {!cargada && !error && <span role="status" className="text-sm text-muted">Cargando…</span>}
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2 text-sm text-ink-2">
               Materia
@@ -256,6 +262,7 @@ export function Agenda() {
               onToday={() => setMonth(today.slice(0, 7))}
               onOpen={(x) => setEditing(ref(x))}
               onMoveToDay={moveToDay}
+              vacio={vacio("Nada con fecha este mes.")}
             />
           )}
           {view === "board" && (
@@ -278,7 +285,7 @@ export function Agenda() {
               />
             </div>
           )}
-          {view === "table" && <Table items={[...shownTasks, ...shownReadings]} subjectById={subjectById} onOpen={(x) => setEditing(ref(x))} />}
+          {view === "table" && <Table items={[...shownTasks, ...shownReadings]} subjectById={subjectById} onOpen={(x) => setEditing(ref(x))} vacio={vacio("Nada por aquí todavía.")} />}
         </div>
       </section>
 
@@ -359,6 +366,7 @@ function Calendar(props: {
   onToday: () => void;
   onOpen: (x: Task | Reading) => void;
   onMoveToDay: (r: Ref, day: LocalDate) => void;
+  vacio: string;
 }) {
   const { month, today, items, subjectById, onOpen, onMoveToDay } = props;
   const [expanded, setExpanded] = useState<LocalDate | null>(null);
@@ -440,7 +448,7 @@ function Calendar(props: {
 
       {/* En el celular: lista por días (las 7 columnas no caben). */}
       <ul aria-label={`Días de ${title}`} className="flex flex-col gap-3 md:hidden">
-        {daysWithItems.length === 0 && <li className="text-sm text-muted">Nada con fecha este mes.</li>}
+        {daysWithItems.length === 0 && <li className="text-sm text-muted">{props.vacio}</li>}
         {daysWithItems.map((d) => (
           <li key={d}>
             <h3 className="mb-1 text-sm font-medium">
@@ -551,7 +559,7 @@ const COLUMNS: [SortKey, string][] = [
   ["status", "Estado"],
 ];
 
-function Table({ items, subjectById, onOpen }: { items: (Task | Reading)[]; subjectById: Map<Id, Subject>; onOpen: (x: Task | Reading) => void }) {
+function Table({ items, subjectById, onOpen, vacio }: { items: (Task | Reading)[]; subjectById: Map<Id, Subject>; onOpen: (x: Task | Reading) => void; vacio: string }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "day", dir: 1 });
   const [kind, setKind] = useState<Kind | "">("");
   const [stage, setStage] = useState<number | "">("");
@@ -618,7 +626,7 @@ function Table({ items, subjectById, onOpen }: { items: (Task | Reading)[]; subj
             {rows.length === 0 && (
               <tr>
                 <td colSpan={6} className="py-6 text-center text-muted">
-                  Nada por aquí todavía.
+                  {vacio}
                 </td>
               </tr>
             )}

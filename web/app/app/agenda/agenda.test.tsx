@@ -61,6 +61,23 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("carga", () => {
+  it.each([
+    ["table", /Nada por aquí/],
+    ["calendar", /Nada con fecha este mes/],
+  ])("la vista %s dice «Cargando…», y que está vacía solo cuando llegan los datos", async (vista, vacia) => {
+    localStorage.setItem("estudio:agenda:vista", JSON.stringify(vista));
+    let llegan: (r: { items: Task[] }) => void = () => {};
+    h.api.listTasks.mockReturnValue(new Promise((r) => (llegan = r)));
+    render(<Agenda />);
+    expect(await screen.findByText("Cargando…")).toBeTruthy();
+    expect(screen.queryByText(vacia)).toBeNull();
+    llegan({ items: [] });
+    expect(await screen.findByText(vacia)).toBeTruthy();
+    expect(screen.queryByText("Cargando…")).toBeNull();
+  });
+});
+
 describe("calendario", () => {
   it("arrastrar una tarea a otro día llama a PATCH con la fecha nueva (día local)", async () => {
     h.api.listTasks.mockResolvedValue({ items: [task("1", "2026-12-03")] });
