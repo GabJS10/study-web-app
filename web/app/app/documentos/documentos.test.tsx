@@ -67,7 +67,7 @@ describe("documentos", () => {
     const lista = screen.getByRole("table", { name: "PDF de la materia" });
     expect(await within(lista).findByText("30")).toBeTruthy();
     expect(within(lista).queryByText("Procesando")).toBeNull();
-    expect(within(lista).getByRole("link", { name: "Abrir" })).toBeTruthy();
+    expect(within(lista).getByRole("link", { name: "Capítulo 4" })).toBeTruthy();
     const llamadas = h.api.listDocuments.mock.calls.length;
     await act(() => vi.advanceTimersByTimeAsync(6000));
     expect(h.api.listDocuments.mock.calls.length).toBe(llamadas); // listo: deja de consultar
@@ -137,7 +137,7 @@ describe("listo, con o sin asistente", () => {
       .mockResolvedValue({ items: [doc({ status: "ready" })] });
     render(<Documentos />);
     expect(await screen.findByText("Preparando el asistente, 62 %")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Abrir" }).getAttribute("href")).toBe("/app/d/d1");
+    expect(screen.getByRole("link", { name: "Capítulo 4" }).getAttribute("href")).toBe("/app/d/d1");
     await act(() => vi.advanceTimersByTimeAsync(3000));
     expect(screen.queryByText(/Preparando/)).toBeNull();
   });
@@ -156,7 +156,7 @@ describe("listo, con o sin asistente", () => {
     h.api.listDocuments.mockResolvedValue({ items: [doc({ status: "ready", vectors: "error", error_message: "Tu clave no tiene saldo." })] });
     render(<Documentos />);
     expect(await screen.findByText("Tu clave no tiene saldo.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Abrir" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Capítulo 4" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(h.api.retryDocument).toHaveBeenCalledWith("d1");
   });

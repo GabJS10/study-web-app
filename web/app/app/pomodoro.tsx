@@ -9,6 +9,7 @@ import type { CreateFocusSession, FocusPhase, FocusSettings, FocusStats, Sound, 
 import { SoundEngine } from "@/lib/audio";
 import * as pomo from "@/lib/pomodoro";
 import { CuadroMateria } from "./color-materia";
+import { BTN } from "./repaso/repaso";
 
 // Por cuenta: el pomodoro y las sesiones pendientes de una cuenta no pasan a otra en el mismo navegador.
 const stateKey = (user: string) => `estudio:${user}:pomodoro`;
@@ -312,80 +313,20 @@ export function Pomodoro({ userId }: { userId: string }) {
           aria-label="Pomodoro"
           className="aparece-sube fixed top-12 right-4 z-30 flex max-h-[calc(100dvh-4rem)] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-y-auto gap-4 rounded-block border border-line bg-sheet p-4 text-sm text-ink shadow-lg"
         >
-          <div className="flex items-baseline justify-between">
-            <span className="font-medium">{label}</span>
-            <span className="font-mono text-2xl font-medium">{clock(left)}</span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {!state && <PanelButton onClick={startPomodoro} primary disabled={!loaded}>Iniciar</PanelButton>}
-            {state && state.pausedAt === null && <PanelButton onClick={() => act("pause")}>Pausar</PanelButton>}
-            {state && state.pausedAt !== null && <PanelButton onClick={() => act("resume")} primary>Seguir</PanelButton>}
-            {state && <PanelButton onClick={() => act("skip")}>Saltar fase</PanelButton>}
-            {state && <PanelButton onClick={() => act("stop")}>Detener</PanelButton>}
-          </div>
+          {/* El tiempo, la fase y pausar o seguir están en la pastilla, justo encima. */}
+          {state && (
+            <div className="flex flex-wrap gap-2">
+              <PanelButton onClick={() => act("skip")}>Saltar fase</PanelButton>
+              <PanelButton onClick={() => act("stop")}>Detener</PanelButton>
+            </div>
+          )}
           {otherTab && (
             <p role="status" className="rounded-control bg-focus-bg px-3 py-2 text-focus-ink">
               Hay un pomodoro corriendo en otra pestaña.
             </p>
           )}
 
-          <fieldset className="grid grid-cols-2 gap-2">
-            <legend className="etiqueta mb-1">Tiempos (min)</legend>
-            {(Object.keys(LIMITS) as (keyof typeof LIMITS)[]).map((k) => (
-              <label key={k} className="flex flex-col gap-1 text-xs text-ink-2">
-                {LIMITS[k][2]}
-                <input
-                  type="number"
-                  min={LIMITS[k][0]}
-                  max={LIMITS[k][1]}
-                  step={1}
-                  // Borrador mientras se escribe: vaciar el campo no lo fuerza a 1 (escribir "30" daba 130).
-                  value={drafts[k] ?? settings[k]}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    setDrafts((d) => ({ ...d, [k]: raw }));
-                    const v = Number(raw);
-                    if (raw !== "" && Number.isInteger(v) && v >= LIMITS[k][0] && v <= LIMITS[k][1]) change({ [k]: v });
-                  }}
-                  onBlur={() => setDrafts((d) => ({ ...d, [k]: undefined }))}
-                  className="rounded-control border border-line bg-sheet px-2 py-1 text-sm text-ink"
-                />
-              </label>
-            ))}
-          </fieldset>
-
-          <fieldset className="flex flex-col gap-2">
-            <legend className="etiqueta mb-1">Sonidos</legend>
-            {sounds.length === 0 && <p className="text-xs text-muted">Cargando sonidos…</p>}
-            {sounds.map((s) => {
-              const m = settings.sound_mix.find((x) => x.sound_id === s.id);
-              return (
-                <div key={s.id} className="flex items-center gap-2">
-                  <label className="flex w-32 items-center gap-2">
-                    <input type="checkbox" checked={!!m} onChange={(e) => setVolume(s.id, e.target.checked ? 0.5 : null)} />
-                    {s.name}
-                  </label>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={m?.volume ?? 0.5}
-                    disabled={!m}
-                    aria-label={`Volumen de ${s.name}`}
-                    onChange={(e) => setVolume(s.id, Number(e.target.value))}
-                    className="flex-1 accent-[var(--focus-solid)]"
-                  />
-                </div>
-              );
-            })}
-            <label className="flex items-center gap-2 text-ink-2">
-              <input type="checkbox" checked={settings.mute_on_breaks} onChange={(e) => change({ mute_on_breaks: e.target.checked })} />
-              Silencio en los descansos
-            </label>
-          </fieldset>
-
-          <div className="flex flex-col gap-1 border-t border-line pt-3">
+          <div className="flex flex-col gap-1">
             <span className="etiqueta">Tiempo de enfoque</span>
             {stats ? (
               <>
@@ -404,6 +345,67 @@ export function Pomodoro({ userId }: { userId: string }) {
               <p className="text-xs text-muted">Sin datos todavía.</p>
             )}
           </div>
+
+          <details className="border-t border-line pt-3">
+            <summary className="cursor-pointer rounded-control font-medium focus-visible:outline-2 focus-visible:outline-accent">Ajustes</summary>
+            <div className="mt-3 flex flex-col gap-4">
+              <fieldset className="grid grid-cols-2 gap-2">
+                <legend className="etiqueta mb-1">Tiempos (min)</legend>
+                {(Object.keys(LIMITS) as (keyof typeof LIMITS)[]).map((k) => (
+                  <label key={k} className="flex flex-col gap-1 text-xs text-ink-2">
+                    {LIMITS[k][2]}
+                    <input
+                      type="number"
+                      min={LIMITS[k][0]}
+                      max={LIMITS[k][1]}
+                      step={1}
+                      // Borrador mientras se escribe: vaciar el campo no lo fuerza a 1 (escribir "30" daba 130).
+                      value={drafts[k] ?? settings[k]}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setDrafts((d) => ({ ...d, [k]: raw }));
+                        const v = Number(raw);
+                        if (raw !== "" && Number.isInteger(v) && v >= LIMITS[k][0] && v <= LIMITS[k][1]) change({ [k]: v });
+                      }}
+                      onBlur={() => setDrafts((d) => ({ ...d, [k]: undefined }))}
+                      className="rounded-control border border-line bg-sheet px-2 py-1 text-sm text-ink"
+                    />
+                  </label>
+                ))}
+              </fieldset>
+
+              <fieldset className="flex flex-col gap-2">
+                <legend className="etiqueta mb-1">Sonidos</legend>
+                {sounds.length === 0 && <p className="text-xs text-muted">Cargando sonidos…</p>}
+                {sounds.map((s) => {
+                  const m = settings.sound_mix.find((x) => x.sound_id === s.id);
+                  return (
+                    <div key={s.id} className="flex items-center gap-2">
+                      <label className="flex w-32 items-center gap-2">
+                        <input type="checkbox" checked={!!m} onChange={(e) => setVolume(s.id, e.target.checked ? 0.5 : null)} />
+                        {s.name}
+                      </label>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={m?.volume ?? 0.5}
+                        disabled={!m}
+                        aria-label={`Volumen de ${s.name}`}
+                        onChange={(e) => setVolume(s.id, Number(e.target.value))}
+                        className="flex-1 accent-[var(--focus-solid)]"
+                      />
+                    </div>
+                  );
+                })}
+                <label className="flex items-center gap-2 text-ink-2">
+                  <input type="checkbox" checked={settings.mute_on_breaks} onChange={(e) => change({ mute_on_breaks: e.target.checked })} />
+                  Silencio en los descansos
+                </label>
+              </fieldset>
+            </div>
+          </details>
 
           {notice && (
             <p role="alert" className="text-xs text-err">
@@ -433,17 +435,9 @@ function IconButton({ label, onClick, icon, disabled }: { label: string; onClick
   );
 }
 
-function PanelButton({ children, onClick, primary, disabled }: { children: React.ReactNode; onClick: () => void; primary?: boolean; disabled?: boolean }) {
+function PanelButton({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
   return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      className={
-        (primary
-          ? "rounded-control bg-focus-solid px-3 py-1.5 font-medium text-on-accent"
-          : "rounded-control border border-line bg-sheet px-3 py-1.5 text-ink") + " disabled:opacity-50"
-      }
-    >
+    <button type="button" onClick={onClick} className={BTN}>
       {children}
     </button>
   );

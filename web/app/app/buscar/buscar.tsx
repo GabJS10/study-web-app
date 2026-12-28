@@ -10,15 +10,16 @@ import { api } from "@/lib/api-client";
 import type { EntityType, SearchResult, Subject } from "@/lib/api-types";
 import { preguntarAlAsistente } from "../assistant";
 import { CuadroMateria } from "../color-materia";
+import { CHAT, Icono, LAPIZ, MARCADOR, PAGINA } from "../icono";
 import { hrefFor } from "../references";
 import { ABRIR, RESULTADO, urlDeBuscar } from "./abrir";
 
 const DELAY_MS = 300;
-const GROUPS: [EntityType, string, string][] = [
+const GROUPS: [EntityType, string, React.ReactNode][] = [
   ["document", "En tus PDF", "PDF"],
-  ["page", "Páginas", "¶"],
-  ["note", "Notas", "✎"],
-  ["highlight", "Subrayados", "❝"],
+  ["page", "Páginas", <Icono key="p" d={PAGINA} />],
+  ["note", "Notas", <Icono key="n" d={LAPIZ} />],
+  ["highlight", "Subrayados", <Icono key="s" d={MARCADOR} />],
 ];
 const PREGUNTAR = "buscar-preguntar";
 const ICONO = "grid size-8 shrink-0 place-items-center rounded-[8px]";
@@ -257,7 +258,7 @@ function Ventana({ onClose }: { onClose: () => void }) {
                     }}
                     className={`${OPCION} ${id === active ? "bg-accent-soft" : ""}`}
                   >
-                    <span aria-hidden="true" className={`${ICONO} ${type === "document" ? "bg-err-soft text-[10px] font-bold text-err" : "bg-soft"}`}>
+                    <span aria-hidden="true" className={`${ICONO} ${type === "document" ? "bg-soft text-[10px] font-bold text-ink-2" : "bg-soft text-ink-2"}`}>
                       {icon}
                     </span>
                     <span className="min-w-0 flex-1">
@@ -288,7 +289,7 @@ function Ventana({ onClose }: { onClose: () => void }) {
               </p>
               <button type="button" {...option(PREGUNTAR)} onClick={ask} className={`${OPCION} items-center ${active === PREGUNTAR ? "bg-accent-soft" : ""}`}>
                 <span aria-hidden="true" className={`${ICONO} bg-soft text-accent`}>
-                  ✦
+                  <Icono d={CHAT} />
                 </span>
                 <span className="min-w-0 flex-1 truncate">Preguntar al asistente: «{text}»</span>
                 <kbd aria-hidden="true" className={TECLA}>

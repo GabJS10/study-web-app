@@ -8,6 +8,7 @@ import type { Id, LocalDate, Reading, ReadingStatus, Subject, Task, TaskStatus, 
 import { addMonths, byPosition, dropInColumn, fechaCorta, groupByDay, localDay, monthGrid, moveInColumn } from "@/lib/agenda";
 import { positionAtEnd } from "@/lib/tree";
 import { CuadroMateria } from "../color-materia";
+import { PRIMARY } from "../repaso/repaso";
 
 type View = "table" | "calendar" | "board";
 type Kind = "task" | "exam" | "reading";
@@ -213,7 +214,7 @@ export function Agenda() {
               <select
                 value={subjectFilter}
                 onChange={(e) => setSubjectFilter(e.target.value)}
-                className="rounded-control border border-line bg-sheet px-2 py-1 text-ink"
+                className="h-[30px] rounded-control border border-line bg-sheet px-2 text-ink"
               >
                 <option value="">Todas</option>
                 {subjects.map((s) => (
@@ -223,11 +224,23 @@ export function Agenda() {
                 ))}
               </select>
             </label>
-            {(["task", "exam", "reading"] as Kind[]).map((k) => (
-              <button key={k} onClick={() => create(k)} className="rounded-control bg-accent px-3 py-1.5 text-sm font-medium text-on-accent">
-                {k === "task" ? "Nueva tarea" : k === "exam" ? "Nuevo examen" : "Nueva lectura"}
-              </button>
-            ))}
+            <button type="button" popoverTarget="agenda-nuevo" className={PRIMARY}>
+              Nuevo
+            </button>
+            <div id="agenda-nuevo" popover="auto" className="aparece menu-boton rounded-block border border-line bg-sheet p-1 text-sm text-ink shadow-sheet">
+              {(["task", "exam", "reading"] as Kind[]).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  popoverTarget="agenda-nuevo"
+                  popoverTargetAction="hide"
+                  onClick={() => create(k)}
+                  className="flex h-[30px] w-full items-center rounded-control px-2.5 hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  {KIND_LABEL[k]}
+                </button>
+              ))}
+            </div>
           </div>
         </header>
 
@@ -349,7 +362,7 @@ export function Progress({ r }: { r: Reading }) {
   if (!r.total_pages) return <span className="font-mono text-xs text-muted">{r.pages_read} págs.</span>;
   return (
     <span className="flex items-center gap-2 font-mono text-xs text-muted">
-      <progress value={r.pages_read} max={r.total_pages} aria-label={`Progreso de ${r.title}`} className="h-1.5 w-20 accent-accent" />
+      <progress value={r.pages_read} max={r.total_pages} aria-label={`Progreso de ${r.title}`} className="h-1.5 w-20 appearance-none overflow-hidden rounded-full bg-line [&::-moz-progress-bar]:bg-accent [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-accent" />
       {r.pages_read}/{r.total_pages}
     </span>
   );
@@ -497,7 +510,7 @@ function Board<S extends string>(props: {
       <h2 className="etiqueta mb-2">{props.title}</h2>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {cols.map(([s, label]) => (
-          <div key={s} onDragOver={allowDrop} onDrop={(e) => drop(e, s, null)} className="min-h-24 rounded-block border border-line bg-app p-2">
+          <div key={s} onDragOver={allowDrop} onDrop={(e) => drop(e, s, null)} className="min-h-24 rounded-block bg-app p-2">
             <h3 className="mb-2 flex justify-between px-1 text-xs font-medium text-ink-2">
               {label}
               <span className="font-mono text-muted">{colOf(s).length}</span>
@@ -522,9 +535,10 @@ function Board<S extends string>(props: {
                       e.preventDefault();
                       for (const u of moveInColumn(colOf(s), x.id, e.key === "ArrowUp" ? -1 : 1) ?? []) onMove(u.id, { position: u.position });
                     }}
-                    className="rounded-control border border-line bg-sheet p-2 text-sm focus:outline-2 focus:outline-accent"
+                    onClick={() => onOpen(x)} // toda la tarjeta; el teclado usa el botón del título
+                    className="cursor-pointer rounded-control border border-line bg-sheet p-2 text-sm hover:bg-soft focus:outline-2 focus:outline-accent"
                   >
-                    <button onClick={() => onOpen(x)} className="block w-full text-left font-medium">
+                    <button type="button" className="block w-full text-left font-medium">
                       {x.title}
                     </button>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
@@ -584,7 +598,7 @@ function Table({ items, subjectById, onOpen, vacio }: { items: (Task | Reading)[
       <div className="flex flex-wrap gap-3 text-sm text-ink-2">
         <label className="flex items-center gap-2">
           Tipo
-          <select value={kind} onChange={(e) => setKind(e.target.value as Kind | "")} className="rounded-control border border-line bg-sheet px-2 py-1 text-ink">
+          <select value={kind} onChange={(e) => setKind(e.target.value as Kind | "")} className="h-[30px] rounded-control border border-line bg-sheet px-2 text-ink">
             <option value="">Todos</option>
             <option value="task">Tareas</option>
             <option value="exam">Exámenes</option>
@@ -596,7 +610,7 @@ function Table({ items, subjectById, onOpen, vacio }: { items: (Task | Reading)[
           <select
             value={stage}
             onChange={(e) => setStage(e.target.value === "" ? "" : Number(e.target.value))}
-            className="rounded-control border border-line bg-sheet px-2 py-1 text-ink"
+            className="h-[30px] rounded-control border border-line bg-sheet px-2 text-ink"
           >
             <option value="">Todos</option>
             <option value="0">Pendiente</option>
@@ -631,9 +645,10 @@ function Table({ items, subjectById, onOpen, vacio }: { items: (Task | Reading)[
               </tr>
             )}
             {rows.map((x) => (
-              <tr key={x.id} className="border-b border-line">
+              <tr key={x.id} onClick={() => onOpen(x)} className="cursor-pointer border-b border-line hover:bg-soft">
                 <td className="py-2 pr-3">
-                  <button onClick={() => onOpen(x)} className="text-left font-medium underline-offset-2 hover:underline">
+                  {/* Sin onClick propio: el clic (o Enter) sube a la fila. */}
+                  <button type="button" className="text-left font-medium underline decoration-line underline-offset-3">
                     {x.title}
                   </button>
                 </td>

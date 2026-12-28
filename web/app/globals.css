@@ -216,6 +216,13 @@ body {
 }
 
 @layer components {
+  /* Menú de un botón (popover nativo: Escape y un clic fuera lo cierran), debajo y alineado a su derecha. */
+  .menu-boton {
+    inset: auto;
+    margin: 4px 0 0;
+    position-area: bottom span-left;
+    position-try-fallbacks: flip-inline;
+  }
   /* Menús y diálogos: entran fundiéndose y creciendo un poco hacia su ancla; salen sin animación. */
   .aparece {
     transition:

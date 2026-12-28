@@ -8,6 +8,7 @@ import { v7 } from "uuid";
 import { api, ApiRequestError, askStream } from "@/lib/api-client";
 import type { AskScope, Citation, Id, Quota, Subject } from "@/lib/api-types";
 import { CuadroMateria } from "./color-materia";
+import { CHAT, Icono } from "./icono";
 import { confirmar } from "./confirmar";
 import { openPageContext, PAGE_OPEN } from "./pomodoro";
 
@@ -202,11 +203,9 @@ export function Assistant() {
       <button
         onClick={() => (open ? cerrar() : setOpen(true))}
         aria-expanded={open}
-        className="flex h-[30px] items-center gap-2 rounded-control bg-accent px-3 text-sm font-medium text-on-accent hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="flex h-[30px] items-center gap-2 rounded-control border border-line bg-sheet px-3 text-sm font-medium text-ink hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent"
       >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-          <path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" />
-        </svg>
+        <Icono d={CHAT} size={14} />
         Asistente
       </button>
       {open && (

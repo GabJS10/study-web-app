@@ -18,8 +18,8 @@ const RATINGS: [FlashcardRating, string, string][] = [
   [3, "Bien", "text-accent-ink"],
   [4, "Fácil", "text-ok"],
 ];
-export const BTN = "rounded-control border border-line bg-sheet px-3 py-1 text-sm hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
-export const PRIMARY = "rounded-control bg-accent px-3 py-1 text-sm font-medium text-on-accent hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50";
+export const BTN = "inline-flex h-[30px] items-center rounded-control border border-line bg-sheet px-3 text-sm hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
+export const PRIMARY = "inline-flex h-[30px] items-center gap-1 rounded-control bg-accent px-3 text-sm font-medium text-on-accent hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50";
 
 export type Failure = { message: string; retry?: () => void }; // sin retry: reintentar no cambiaría nada
 
@@ -369,7 +369,20 @@ export function Repaso() {
   // Un id inválido, ajeno o borrado cae a «Todas»: lo que muestra el selector es lo que se filtra.
   const want = picked.toLowerCase();
   const subjectId = UUID.test(want) && (!subjects || subjects.some((s) => s.id === want)) ? want : "";
-  const [tab, setTab] = useState<"cards" | "quizzes">("cards");
+  // La pestaña va en la URL (?tab=quizzes): se conserva al recargar y se puede compartir.
+  const tabParam = useSearchParams().get("tab") === "quizzes" ? "quizzes" : "cards";
+  const [tab, setTab] = useState<"cards" | "quizzes">(tabParam);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- como `picked`: se repite al volver a mostrar la ruta
+    setTab(tabParam);
+  }, [tabParam]);
+  function chooseTab(k: "cards" | "quizzes") {
+    setTab(k);
+    const url = new URL(window.location.href);
+    if (k === "quizzes") url.searchParams.set("tab", k);
+    else url.searchParams.delete("tab");
+    window.history.replaceState(null, "", url);
+  }
 
   useEffect(() => {
     api.listSubjects().then((r) => setSubjects(r.items), () => setSubjects([])); // sin materias se repasa todo
@@ -404,7 +417,7 @@ export function Repaso() {
             type="button"
             role="tab"
             aria-selected={tab === k}
-            onClick={() => setTab(k)}
+            onClick={() => chooseTab(k)}
             className={`-mb-px border-b-2 px-3 py-1.5 text-sm transition-colors duration-(--dur-1) ${tab === k ? "border-accent font-medium text-ink" : "border-transparent text-muted hover:text-ink"}`}
           >
             {label}

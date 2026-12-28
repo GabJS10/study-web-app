@@ -208,7 +208,7 @@ export function Perfil() {
         <form onSubmit={add} aria-label="Agregar recuerdo" className="flex flex-col gap-2 rounded-block border border-line bg-sheet p-3">
           <label className="flex items-center gap-2 text-sm text-ink-2">
             Tipo
-            <select value={kind} onChange={(e) => setKind(e.target.value as MemoryKind)} className="rounded-control border border-line bg-sheet px-2 py-1 text-ink">
+            <select value={kind} onChange={(e) => setKind(e.target.value as MemoryKind)} className="h-[30px] rounded-control border border-line bg-sheet px-2 text-ink">
               <option value="preference">Preferencia</option>
               <option value="goal">Meta</option>
             </select>
@@ -217,7 +217,7 @@ export function Perfil() {
             Nuevo recuerdo
             <textarea ref={newBox} maxLength={MAX} value={text} onChange={(e) => setText(e.target.value)} className={FIELD} />
           </label>
-          <button type="submit" disabled={!text.trim()} aria-disabled={busy} className={`${PRIMARY} self-start`}>
+          <button type="submit" disabled={!text.trim()} aria-disabled={busy} className={`${BTN} self-start`}>
             Agregar
           </button>
         </form>
@@ -360,7 +360,7 @@ function Clave({ listo }: { listo: boolean }) {
                 onChange={(e) => setTexto(e.target.value)}
                 placeholder="sk-or-…"
                 maxLength={300}
-                className={FIELD}
+                className={`${FIELD} h-[30px]`}
               />
             </label>
             <button type="submit" disabled={!texto.trim()} aria-disabled={ocupado} className={PRIMARY}>
