@@ -150,7 +150,6 @@ Cada pantalla sigue su artboard del lienzo. Solo se cambia el marcado de estilos
    - la tarjeta va sobre `bg-sheet`, con la pregunta y la respuesta en `font-read`;
    - el origen va como chip (documento y página en `cifra`);
    - los cuatro botones de calificación llevan el color del estado y el atajo en `cifra`;
-   - hay una barra de progreso de la sesión;
    - el resumen por materia va al lado si cabe y debajo en pantallas estrechas.
 5. **Buscar** (`buscar/buscar.tsx`):
    - un campo grande arriba y los resultados agrupados (En tus PDF, Páginas), con `etiqueta` como encabezado de grupo;
@@ -160,6 +159,13 @@ Cada pantalla sigue su artboard del lienzo. Solo se cambia el marcado de estilos
    - títulos en `font-display` y etiquetas en `etiqueta`;
    - el `bg-white` suelto se cambia por `bg-sheet`.
 7. **Pruebas:** las de los componentes buscan por rol y texto, no por clase, así que deberían seguir pasando. Las que dependan de un texto que cambia, como el saludo de Hoy, se actualizan.
+
+**Cambios posteriores (dic. 2026):**
+- Repaso no lleva barra de progreso (repetía «Tarjeta 1 de 6») y la pestaña va en la URL (`?tab=quizzes`).
+- El tema de la hoja y «Colores» del lector están en el menú «Vista».
+- «Asistente» es un botón secundario: el principal es el de cada pantalla.
+- Agenda tiene un solo botón «Nuevo», con menú; las filas de Agenda y Documentos abren su elemento.
+- Los ajustes del pomodoro van plegados.
 
 ## Bloque C: lector y página (PR 3)
 

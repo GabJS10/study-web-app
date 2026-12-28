@@ -95,7 +95,7 @@ export function Documentos() {
 
   const chip = (st: DocumentStatus) =>
     st === "error" ? "bg-err-soft text-err" : st === "processing" ? "bg-warn-soft text-warn" : "border border-line text-ink-2";
-  const accion = "rounded-control border border-line px-2 py-0.5 text-ink-2 hover:bg-soft";
+  const accion = "relative z-10 rounded-control border border-line bg-sheet px-2 py-0.5 text-ink-2 hover:bg-soft";
 
   return (
     <section aria-label="Documentos" className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-8 py-6">
@@ -189,9 +189,16 @@ export function Documentos() {
             </thead>
             <tbody className="[&>tr:last-child>*]:border-b-0">
               {docs.map((d) => (
-                <tr key={d.id}>
+                <tr key={d.id} className={d.status === "ready" ? "relative hover:bg-soft" : undefined}>
                   <th scope="row" className="border-b border-line px-4 py-2.5 text-left font-normal">
-                    <span className="block truncate font-medium" title={d.file_name}>{d.title}</span>
+                    {d.status === "ready" ? (
+                      // after: el enlace cubre toda la fila; los botones van por encima (z-10).
+                      <Link href={`/app/d/${d.id}`} title={d.file_name} className="block truncate font-medium underline decoration-line underline-offset-3 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent">
+                        {d.title}
+                      </Link>
+                    ) : (
+                      <span className="block truncate font-medium" title={d.file_name}>{d.title}</span>
+                    )}
                     {(d.status === "error" || sinAsistente(d)) && d.error_message && <span className="mt-1 block text-xs text-err">{d.error_message}</span>}
                   </th>
                   <td className="cifra border-b border-line px-4 py-2.5 text-ink-2">{d.page_count ?? "—"}</td>
@@ -214,7 +221,7 @@ export function Documentos() {
                     {d.status === "ready" && d.vectors === "no_key" && (
                       <span className="mt-1.5 block text-xs text-muted">
                         Sin asistente.{" "}
-                        <Link href="/app/perfil#clave" className="text-accent-ink underline">
+                        <Link href="/app/perfil#clave" className="relative z-10 text-accent-ink underline">
                           Agrega tu clave
                         </Link>
                       </span>
@@ -223,11 +230,6 @@ export function Documentos() {
                   </td>
                   <td className="border-b border-line px-4 py-2.5">
                     <div className="flex flex-wrap justify-end gap-1.5">
-                      {d.status === "ready" && (
-                        <Link href={`/app/d/${d.id}`} className={accion}>
-                          Abrir
-                        </Link>
-                      )}
                       {(d.status === "processing" || d.status === "error") && (
                         <a href={`/api/v1/documents/${d.id}/file`} target="_blank" rel="noreferrer" className={accion}>
                           Abrir

@@ -371,4 +371,16 @@ describe("barra lateral", () => {
     await waitFor(() => expect(h.api.dueCount).toHaveBeenCalled());
     expect(screen.getByRole("link", { name: "Repaso" })).toBeTruthy();
   });
+
+  it("la pestaña va en la URL: ?tab=quizzes la abre y cambiarla la actualiza", async () => {
+    h.search = new URLSearchParams({ tab: "quizzes" });
+    window.history.replaceState(null, "", "/app/repaso?tab=quizzes&subject_id=x");
+    render(<Repaso />);
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Quizzes" }).getAttribute("aria-selected")).toBe("true"));
+    fireEvent.click(screen.getByRole("tab", { name: "Tarjetas" }));
+    expect(window.location.search).toBe("?subject_id=x");
+    fireEvent.click(screen.getByRole("tab", { name: "Quizzes" }));
+    expect(window.location.search).toBe("?subject_id=x&tab=quizzes");
+    window.history.replaceState(null, "", "/");
+  });
 });
