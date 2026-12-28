@@ -316,7 +316,7 @@ describe("repaso: quizzes", () => {
     render(<Repaso />);
     fireEvent.click(screen.getByRole("tab", { name: "Quizzes" }));
     const item = await screen.findByRole("button", { name: /Costos/ });
-    expect(item.textContent).toContain("1 / 2");
+    expect(item.textContent).toContain("Último intento: 1 de 2");
     fireEvent.click(item);
 
     const g1 = await screen.findByRole("radiogroup", { name: /¿Qué es un costo fijo\?/ });

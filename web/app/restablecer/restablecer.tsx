@@ -50,7 +50,7 @@ export function Restablecer({ token }: { token: string | null }) {
     <Portada titulo="Elige tu contraseña" bajada="Escríbela dos veces. Al guardarla se cierran las sesiones abiertas.">
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
         <label className={ETIQUETA}>
-          Contraseña nueva · mín. 8
+          Contraseña nueva (mínimo 8 caracteres)
           <input name="password" type="password" required minLength={8} autoComplete="new-password" className={CAMPO} />
         </label>
         <label className={ETIQUETA}>

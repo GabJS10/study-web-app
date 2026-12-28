@@ -107,13 +107,13 @@ describe("Hoy", () => {
     expect(within(rep).getByRole("link", { name: "Empezar repaso de Sin materia" }).getAttribute("href")).toBe("/app/repaso");
 
     const ag = block("Agenda");
-    expect(within(ag).getByText(/Vencida/)).toBeTruthy();
-    expect(within(ag).getByText(/Examen · en 3 días/)).toBeTruthy();
+    expect(within(ag).getByText(/Tarea vencida el \d+ dic/)).toBeTruthy();
+    expect(within(ag).getByText(/Examen en 3 días/)).toBeTruthy();
     expect(within(ag).getByText(/mañana/)).toBeTruthy();
     // La materia va también con su nombre, no solo con el color.
-    expect((await within(ag).findByText(/Leer cap\. 2/)).textContent).toBe("Leer cap. 2 · Costos I");
+    expect((await within(ag).findByText("Costos I")).parentElement!.textContent).toBe("Leer cap. 2 Costos I");
 
-    expect(within(ag).getByText(/Tarea · en curso/)).toBeTruthy();
+    expect(within(ag).getByText(/Tarea en curso/)).toBeTruthy();
 
     const lec = block("Lecturas");
     expect(within(lec).getByText(/páginas leídas hoy/).textContent).toContain("12");
@@ -121,7 +121,7 @@ describe("Hoy", () => {
     expect(within(lec).getByText("Meta en 2 días")).toBeTruthy();
     expect(within(lec).getByText("40/120")).toBeTruthy();
     expect(within(lec).getByText("+12 págs. hoy")).toBeTruthy();
-    expect(within(lec).getByText("Meta vencida · 2026-12-05")).toBeTruthy();
+    expect(within(lec).getByText(/^Meta vencida el 5 dic/)).toBeTruthy();
     // Documento en la papelera: el título sin enlace, el progreso igual.
     expect(within(lec).queryByRole("link", { name: "Artículo" })).toBeNull();
     expect(within(lec).getByText("Artículo")).toBeTruthy();
@@ -133,7 +133,7 @@ describe("Hoy", () => {
     expect(within(weak).queryByRole("button", { name: "Practicar Libro de costos" })).toBeNull();
 
     expect(within(block("Dudas")).getByRole("link", { name: /Libro de costos/ }).textContent).toMatch(/2 dudas sin nota/);
-    expect(screen.getByText("Llevas 5 días seguidos · 50 min de pomodoro hoy")).toBeTruthy();
+    expect(screen.getByText("Llevas 5 días seguidos y 50 min de pomodoro hoy")).toBeTruthy();
   });
 
   it("«Practicar» abre la vista previa de /quiz de esa página debajo de la fila, y «Descartar» la cierra", async () => {
@@ -151,11 +151,12 @@ describe("Hoy", () => {
   it("vacío: cada bloque dice qué hacer", async () => {
     h.api.today.mockResolvedValue(EMPTY);
     render(<Hoy />);
-    expect(await screen.findByText(/Crea flashcards desde un subrayado o con \/flashcards/)).toBeTruthy();
+    expect(await screen.findByText(/Créalas desde un subrayado o con \/tarjetas/)).toBeTruthy();
     expect(screen.getByText(/Nada pendiente/)).toBeTruthy();
     expect(screen.getByText(/No tienes lecturas en curso/)).toBeTruthy();
-    expect(screen.getByText(/Sin temas débiles/)).toBeTruthy();
-    expect(screen.getByText(/Sin dudas pendientes/)).toBeTruthy();
+    // Sin nada que mostrar, estos dos no aparecen.
+    expect(screen.queryByRole("region", { name: "Temas débiles" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Dudas" })).toBeNull();
     expect(screen.getByText(/Todavía no tienes racha/)).toBeTruthy();
   });
 
@@ -163,7 +164,7 @@ describe("Hoy", () => {
     h.api.today.mockRejectedValueOnce(new Error("Sin conexión con el servidor."));
     render(<Hoy />);
     fireEvent.click(await screen.findByRole("button", { name: "Reintentar" }));
-    expect(await screen.findByText("Costos I")).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Repaso" })).toBeTruthy();
   });
 
   it("al volver a Hoy, si el tema ya no es débil la vista previa no se reabre sola", async () => {
@@ -188,7 +189,7 @@ describe("Hoy", () => {
 
   it.each([["estudio:focus-changed"], ["estudio:flashcards-changed"]])("con Hoy visible, el evento %s lo recarga (racha y repaso)", async (ev) => {
     render(<Hoy />);
-    await screen.findByText("Costos I");
+    await screen.findByRole("region", { name: "Repaso" });
     h.api.today.mockResolvedValue({ ...FULL, streak: { days: 6, studied_today: true, focus_minutes_today: 75 } });
     act(() => {
       window.dispatchEvent(new Event(ev));

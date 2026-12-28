@@ -97,7 +97,7 @@ describe("calendario", () => {
   it("en el calendario cada entrada dice su materia, no solo el color", async () => {
     h.api.listTasks.mockResolvedValue({ items: [task("A", "2026-12-15", { subject_id: "S1" })], next_cursor: null });
     render(<Agenda />);
-    const entradas = await screen.findAllByTitle("Tarea: Tarea A · Costos");
+    const entradas = await screen.findAllByTitle("Tarea: Tarea A (Costos)");
     for (const e of entradas) expect(e.textContent).toBe("Tarea A · Costos");
   });
 

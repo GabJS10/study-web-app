@@ -148,11 +148,6 @@ function Cards({ subjectId }: { subjectId: Id }) {
               ? "Cargando más tarjetas…"
               : `Nada más por hoy. Repasaste ${reviewed} ${reviewed === 1 ? "tarjeta" : "tarjetas"}.`}
       </p>
-      {cards && cards.length > 0 && (
-        <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-soft">
-          <div className="h-full origin-left rounded-full bg-accent transition-transform duration-(--dur-3) ease-out" style={{ transform: `scaleX(${Math.min(idx / cards.length, 1)})` }} />
-        </div>
-      )}
       {failure && <Alert failure={failure} />}
       {card && (
         <ViewTransition key={card.id} enter="tarjeta-entra" exit="tarjeta-sale" default="none">
@@ -343,8 +338,13 @@ function Quizzes({ subjectId }: { subjectId: Id }) {
           <li key={q.id}>
             <button type="button" onClick={() => start(q.id)} className="flex w-full items-center gap-3 rounded-block border border-line bg-sheet px-4 py-2.5 text-left hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent">
               <span className="flex-1 font-medium">{q.title}</span>
-              <span className="cifra text-xs text-muted">
-                {q.question_count} preg.{q.last_attempt ? ` · último: ${q.last_attempt.score} / ${q.last_attempt.total}` : ""}
+              {q.last_attempt && (
+                <span className="text-xs text-muted">
+                  Último intento: {q.last_attempt.score} de {q.last_attempt.total}
+                </span>
+              )}{" "}
+              <span className="w-20 text-right text-xs text-muted">
+                {q.question_count} {q.question_count === 1 ? "pregunta" : "preguntas"}
               </span>
             </button>
           </li>

@@ -195,7 +195,7 @@ function Ventana({ onClose }: { onClose: () => void }) {
           maxLength={200}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="Páginas, notas, subrayados y PDFs…"
+          placeholder="Páginas, notas, subrayados y PDF…"
           className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted"
         />
         {subjectId && <CuadroMateria id={subjectId} />}

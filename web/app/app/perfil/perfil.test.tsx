@@ -22,6 +22,7 @@ vi.mock("@/lib/api-client", () => {
   return { api: h.api, ApiRequestError };
 });
 
+vi.mock("./modelo", () => ({ Modelo: () => null })); // tiene sus pruebas en modelo.test.tsx
 vi.mock("../confirmar", () => ({ confirmar: h.confirmar }));
 
 const { Perfil } = await import("./perfil");

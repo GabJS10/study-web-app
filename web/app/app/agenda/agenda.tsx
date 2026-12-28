@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { v7 } from "uuid";
 import { api } from "@/lib/api-client";
 import type { Id, LocalDate, Reading, ReadingStatus, Subject, Task, TaskStatus, UpdateReading, UpdateTask } from "@/lib/api-types";
-import { addMonths, byPosition, dropInColumn, groupByDay, localDay, monthGrid, moveInColumn } from "@/lib/agenda";
+import { addMonths, byPosition, dropInColumn, fechaCorta, groupByDay, localDay, monthGrid, moveInColumn } from "@/lib/agenda";
 import { positionAtEnd } from "@/lib/tree";
 import { CuadroMateria } from "../color-materia";
 
@@ -323,7 +323,7 @@ function Chip({ x, materia, lista, onOpen }: { x: Task | Reading; materia?: stri
         e.dataTransfer.effectAllowed = "move";
       }}
       onClick={onOpen}
-      title={`${KIND_LABEL[kindOf(x)]}: ${x.title}${materia ? ` · ${materia}` : ""}`}
+      title={`${KIND_LABEL[kindOf(x)]}: ${x.title}${materia ? ` (${materia})` : ""}`}
       className={`relative flex w-full items-center gap-1 rounded-control px-1.5 py-0.5 text-left text-xs ${chipClass(x)}`}
     >
       {x.subject_id && <CuadroMateria id={x.subject_id} />}
@@ -453,7 +453,7 @@ function Calendar(props: {
           <li key={d}>
             <h3 className="mb-1 text-sm font-medium">
               {dayLabel(d)}
-              {d === today && " · hoy"}
+              {d === today && ", hoy"}
             </h3>
             <div className="flex flex-col gap-1">
               {all.get(d)!.shown.map((x) => (
@@ -535,7 +535,7 @@ function Board<S extends string>(props: {
                           {subjectById.get(x.subject_id)?.name}
                         </span>
                       )}
-                      {dayOf(x) && <span className="font-mono">{dayOf(x)}</span>}
+                      {dayOf(x) && <span>{fechaCorta(dayOf(x)!)}</span>}
                       {!("kind" in x) && <Progress r={x} />}
                     </div>
                   </li>
@@ -648,8 +648,8 @@ function Table({ items, subjectById, onOpen, vacio }: { items: (Task | Reading)[
                     </span>
                   )}
                 </td>
-                <td className="py-2 pr-3 font-mono text-xs">
-                  {dayOf(x) ?? <span className="text-muted">sin fecha</span>}
+                <td className="py-2 pr-3">
+                  {dayOf(x) ? fechaCorta(dayOf(x)!) : <span className="text-muted">Sin fecha</span>}
                   {"kind" in x && x.due_time && ` ${x.due_time}`}
                 </td>
                 <td className="py-2 pr-3">{STAGE[x.status][1]}</td>
