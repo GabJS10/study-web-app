@@ -44,6 +44,19 @@ afterEach(() => {
 });
 
 describe("documentos", () => {
+  it("mientras carga no dice que falten materias ni PDFs", async () => {
+    let llegan = (_: { items: Document[] }) => {};
+    h.api.listDocuments.mockReturnValue(new Promise((r) => (llegan = r)));
+    render(<Documentos />);
+    expect(screen.getByText("Cargando…")).toBeTruthy();
+    expect(screen.queryByText(/Crea una materia/)).toBeNull();
+    await screen.findByText("Costos");
+    expect(screen.queryByText(/todavía no tiene PDFs/)).toBeNull();
+    await act(async () => llegan({ items: [] }));
+    expect(screen.getByText(/todavía no tiene PDFs/)).toBeTruthy();
+    expect(screen.queryByText("Cargando…")).toBeNull();
+  });
+
   it("mientras procesa consulta cada 3 s hasta que queda listo", async () => {
     h.api.listDocuments
       .mockResolvedValueOnce({ items: [doc({})] })

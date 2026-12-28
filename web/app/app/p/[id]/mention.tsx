@@ -19,7 +19,7 @@ export function MentionChip({ type, id, label }: { type: EntityType; id: string;
     <Link
       // Con "!": la regla de BlockNote para los <a> del editor está fuera de @layer y le gana a las utilidades.
       href={hrefFor(type, id)}
-      className={`rounded-control bg-accent-soft px-1 text-accent-ink focus-visible:outline-2 focus-visible:outline-accent ${broken ? "line-through! opacity-70" : "no-underline! hover:underline!"}`}
+      className={`rounded-control bg-accent-soft px-1 text-accent-ink! focus-visible:outline-2 focus-visible:outline-accent ${broken ? "line-through! opacity-70" : "no-underline! hover:underline!"}`}
     >
       @{label}
       {broken && <span className="sr-only"> (en la papelera)</span>}

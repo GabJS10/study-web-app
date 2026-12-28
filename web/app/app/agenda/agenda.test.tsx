@@ -61,6 +61,19 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("carga", () => {
+  it("la tabla no dice que esté vacía hasta que llegan los datos", async () => {
+    localStorage.setItem("estudio:agenda:vista", JSON.stringify("table"));
+    let llegan = (_: { items: Task[] }) => {};
+    h.api.listTasks.mockReturnValue(new Promise((r) => (llegan = r)));
+    render(<Agenda />);
+    expect(await screen.findByText("Cargando…")).toBeTruthy();
+    expect(screen.queryByText(/Nada por aquí/)).toBeNull();
+    llegan({ items: [] });
+    expect(await screen.findByText(/Nada por aquí/)).toBeTruthy();
+  });
+});
+
 describe("calendario", () => {
   it("arrastrar una tarea a otro día llama a PATCH con la fecha nueva (día local)", async () => {
     h.api.listTasks.mockResolvedValue({ items: [task("1", "2026-12-03")] });

@@ -32,9 +32,9 @@ function Barra({ valor, etiqueta, tono }: { valor: number; etiqueta: string; ton
 }
 
 export function Documentos() {
-  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [subjects, setSubjects] = useState<Subject[] | null>(null);
   const [subjectId, setSubjectId] = useState<Id | "">("");
-  const [docs, setDocs] = useState<Document[]>([]);
+  const [docs, setDocs] = useState<Document[] | null>(null);
   const [error, setError] = useState("");
   // `percent` null: todavía se calcula la huella.
   const [uploading, setUploading] = useState<{ name: string; percent: number | null } | null>(null);
@@ -64,7 +64,7 @@ export function Documentos() {
   }, [load]);
 
   // Mientras haya algo subiendo, procesando o preparándose para el asistente, se consulta cada 3 s.
-  const pending = docs.some((d) => d.status === "uploading" || d.status === "processing" || preparando(d));
+  const pending = docs?.some((d) => d.status === "uploading" || d.status === "processing" || preparando(d));
   useEffect(() => {
     if (!pending) return;
     const t = setInterval(load, POLL_MS);
@@ -114,7 +114,7 @@ export function Documentos() {
             onChange={(e) => setSubjectId(e.target.value)}
             className="h-[30px] rounded-control border border-line bg-sheet px-2 text-ink"
           >
-            {subjects.map((s) => (
+            {subjects?.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
               </option>
@@ -123,7 +123,8 @@ export function Documentos() {
         </label>
       </header>
 
-      {!subjects.length && <p className="text-muted">Crea una materia para subir sus PDFs.</p>}
+      {!error && (!subjects || (subjectId && !docs)) && <p className="text-muted">Cargando…</p>}
+      {subjects?.length === 0 && <p className="text-muted">Crea una materia para subir sus PDFs.</p>}
 
       {subjectId && (
         <div
@@ -179,7 +180,7 @@ export function Documentos() {
         </p>
       )}
 
-      {docs.length > 0 && (
+      {docs && docs.length > 0 && (
         <div className="overflow-x-auto rounded-sheet border border-line bg-sheet">
           <table aria-label="PDFs de la materia" className="w-full min-w-[640px] border-separate border-spacing-0 text-sm">
             <thead>
@@ -263,7 +264,7 @@ export function Documentos() {
           </table>
         </div>
       )}
-      {subjectId && !docs.length && <p className="text-muted">Esta materia todavía no tiene PDFs.</p>}
+      {docs?.length === 0 && <p className="text-muted">Esta materia todavía no tiene PDFs.</p>}
     </section>
   );
 }
