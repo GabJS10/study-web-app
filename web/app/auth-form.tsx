@@ -37,30 +37,28 @@ export async function llamar(p: () => Promise<Resultado>): Promise<Resultado> {
 /** Crear cuenta (endpoint /registro de lib/auth.ts): siempre responde lo mismo, exista o no la cuenta. */
 const pedirCuenta = (email: string, name: string) => authClient.$fetch("/registro", { method: "POST", body: { email, name } });
 
-export function Portada({ titulo, bajada, children }: { titulo: string; bajada: string; children: React.ReactNode }) {
+export function Portada({ titulo, bajada, children }: { titulo: string; bajada?: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-1 flex-wrap bg-sheet text-ink">
       {/* Lo que es la app, en tinta azul. En móvil va arriba y se acorta. */}
-      <section aria-label="Estudio" className="flex flex-[1_1_520px] flex-col justify-between gap-10 bg-cover px-8 py-8 text-cover-ink sm:px-14 sm:py-10">
+      <section aria-label="Estudio" className="flex flex-[1_1_520px] flex-col gap-10 bg-cover px-8 py-8 text-cover-ink sm:px-14 sm:py-10">
         <Logo className="h-7 self-start" hoja="fill-cover-accent" />
-        <div className="flex max-w-[520px] flex-col gap-7">
+        <div className="my-auto flex max-w-[520px] flex-col gap-7">
           <p className="font-display text-3xl leading-[1.12] sm:text-[44px]">
             Estudia con tu material. <em>Pregunta, y te cita la página.</em>
           </p>
           <figure className="flex flex-col gap-3 rounded-block bg-cover-ink/10 px-5 py-4 max-sm:hidden">
-            <figcaption className="etiqueta text-cover-muted">Asistente · Solo tus documentos</figcaption>
+            <figcaption className="etiqueta text-cover-muted">Asistente</figcaption>
             <p className="font-read text-base leading-relaxed">La respuesta sale de lo que subiste, y cada idea lleva su cita.</p>
-            <span className="cifra self-start rounded-control border border-cover-ink/35 px-2 py-0.5 text-xs">[1] Tus apuntes · pág. N</span>
           </figure>
         </div>
-        <p className="etiqueta text-cover-muted max-sm:hidden">PDF · Subrayados · Repaso · Pomodoro</p>
       </section>
 
       <main className="flex flex-[1_1_420px] items-center justify-center px-8 py-12">
         <div className="flex w-full max-w-[360px] flex-col gap-7">
           <div className="flex flex-col gap-2">
             <h1 className="font-display text-[34px] leading-tight font-medium">{titulo}</h1>
-            <p className="text-ink-2">{bajada}</p>
+            {bajada && <p className="text-ink-2">{bajada}</p>}
           </div>
           {children}
         </div>
@@ -108,7 +106,7 @@ export function AuthForm({ mode, google = false, errorInicial }: { mode: "login"
   return (
     <Portada
       titulo={mode === "signup" ? "Crear cuenta" : "Entrar"}
-      bajada={mode === "signup" ? "Tu nombre y tu correo. La contraseña la eliges con el enlace que te enviamos." : "Con el correo de tu cuenta."}
+      bajada={mode === "signup" ? "Tu nombre y tu correo. La contraseña la eliges con el enlace que te enviamos." : undefined}
     >
       {google && (
         <>

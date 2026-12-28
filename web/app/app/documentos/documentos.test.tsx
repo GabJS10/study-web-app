@@ -51,9 +51,9 @@ describe("documentos", () => {
     expect(screen.getByText("Cargando…")).toBeTruthy();
     expect(screen.queryByText(/Crea una materia/)).toBeNull();
     await screen.findByText("Costos");
-    expect(screen.queryByText(/todavía no tiene PDFs/)).toBeNull();
+    expect(screen.queryByText(/todavía no tiene PDF/)).toBeNull();
     await act(async () => llegan({ items: [] }));
-    expect(screen.getByText(/todavía no tiene PDFs/)).toBeTruthy();
+    expect(screen.getByText(/todavía no tiene PDF/)).toBeTruthy();
     expect(screen.queryByText("Cargando…")).toBeNull();
   });
 
@@ -64,9 +64,10 @@ describe("documentos", () => {
     render(<Documentos />);
     expect((await screen.findByRole("status")).textContent).toBe("Procesando");
     await act(() => vi.advanceTimersByTimeAsync(3000));
-    const lista = screen.getByRole("table", { name: "PDFs de la materia" });
-    expect(await within(lista).findByText("Listo")).toBeTruthy();
-    expect(within(lista).getByText(/30 páginas/)).toBeTruthy();
+    const lista = screen.getByRole("table", { name: "PDF de la materia" });
+    expect(await within(lista).findByText("30")).toBeTruthy();
+    expect(within(lista).queryByText("Procesando")).toBeNull();
+    expect(within(lista).getByRole("link", { name: "Abrir" })).toBeTruthy();
     const llamadas = h.api.listDocuments.mock.calls.length;
     await act(() => vi.advanceTimersByTimeAsync(6000));
     expect(h.api.listDocuments.mock.calls.length).toBe(llamadas); // listo: deja de consultar
@@ -125,7 +126,7 @@ describe("documentos", () => {
     expect(screen.queryByRole("progressbar")).toBeNull();
     await act(() => vi.advanceTimersByTimeAsync(3000));
     expect(screen.getByRole("progressbar", { name: "Preparación de Capítulo 4" }).getAttribute("aria-valuenow")).toBe("62");
-    expect(screen.getByText("preparando el asistente 62 %")).toBeTruthy();
+    expect(screen.getByText("Preparando el asistente, 62 %")).toBeTruthy();
   });
 });
 
@@ -135,16 +136,16 @@ describe("listo, con o sin asistente", () => {
       .mockResolvedValueOnce({ items: [doc({ status: "ready", vectors: "pending", progress: 62 })] })
       .mockResolvedValue({ items: [doc({ status: "ready" })] });
     render(<Documentos />);
-    expect(await screen.findByText("preparando el asistente 62 %")).toBeTruthy();
+    expect(await screen.findByText("Preparando el asistente, 62 %")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Abrir" }).getAttribute("href")).toBe("/app/d/d1");
     await act(() => vi.advanceTimersByTimeAsync(3000));
-    expect(screen.queryByText(/preparando/)).toBeNull();
+    expect(screen.queryByText(/Preparando/)).toBeNull();
   });
 
   it("sin clave lleva a Perfil y deja de consultar", async () => {
     h.api.listDocuments.mockResolvedValue({ items: [doc({ status: "ready", vectors: "no_key" })] });
     render(<Documentos />);
-    expect((await screen.findByRole("link", { name: "agrega tu clave" })).getAttribute("href")).toBe("/app/perfil#clave");
+    expect((await screen.findByRole("link", { name: "Agrega tu clave" })).getAttribute("href")).toBe("/app/perfil#clave");
     expect(screen.queryByRole("button", { name: "Reintentar" })).toBeNull();
     const n = h.api.listDocuments.mock.calls.length;
     await act(() => vi.advanceTimersByTimeAsync(6000));

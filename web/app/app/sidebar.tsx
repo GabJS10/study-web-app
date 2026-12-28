@@ -309,16 +309,6 @@ export function Sidebar() {
         </svg>
         Perfil de estudio
       </Link>
-      <Link
-        href="/app/calidad"
-        aria-current={pathname === "/app/calidad" ? "page" : undefined}
-        className={`flex h-[30px] items-center gap-2.5 rounded-control px-2.5 transition-colors duration-(--dur-1) ${pathname === "/app/calidad" ? "bg-accent-soft font-medium text-accent-ink" : "text-ink-2 hover:bg-soft hover:text-ink"}`}
-      >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-          <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
-        </svg>
-        Calidad
-      </Link>
 
       <div className="flex items-center justify-between px-2.5 pt-1">
         <h2 className="etiqueta">Materias</h2>
@@ -406,8 +396,7 @@ export function Sidebar() {
 
       <NewSubject onCreate={createSubject} />
 
-      <div className="mt-auto flex items-center justify-between gap-2 border-t border-line px-2.5 pt-2.5">
-        <span className="cifra text-[11px] text-muted">Alt+↑/↓ reordena</span>
+      <div className="mt-auto border-t border-line px-2.5 pt-2.5">
         <SignOutButton />
       </div>
     </nav>
@@ -483,7 +472,7 @@ function PageList(props: {
                 href={`/app/p/${page.id}`}
                 aria-current={active ? "page" : undefined}
                 className="min-w-0 flex-1 truncate"
-                title={page.title || undefined}
+                title={`${name}\nAlt+↑ o Alt+↓ para reordenar`}
                 onKeyDown={(e) => {
                   // Alternativa de teclado al arrastre: Alt+↑ / Alt+↓ cambia el orden entre hermanas.
                   if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;

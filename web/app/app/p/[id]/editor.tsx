@@ -138,15 +138,15 @@ export default function Editor(props: {
               [
                 ...getDefaultReactSlashMenuItems(editor),
                 {
-                  title: "Diagrama Mermaid",
-                  subtext: "Diagrama a partir de texto",
+                  title: "Diagrama",
+                  subtext: "Se dibuja a partir de texto (Mermaid)",
                   aliases: ["mermaid", "diagrama", "flujo"],
                   group: "Bloques de estudio",
                   onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: "mermaid" }),
                 },
                 {
                   title: "Fórmula",
-                  subtext: "Ecuación en LaTeX (KaTeX)",
+                  subtext: "Ecuación en LaTeX",
                   aliases: ["formula", "fórmula", "latex", "katex", "ecuacion", "ecuación"],
                   group: "Bloques de estudio",
                   onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: "formula" }),
@@ -155,7 +155,7 @@ export default function Editor(props: {
                 ai("Explicar", "explain", "Explica el bloque en palabras simples", ["explicar", "explain"]),
                 ai("Mapa mental", "mindmap", "Las ideas de la página en un árbol", ["mapa", "mental", "mindmap"]),
                 ai("Mapa conceptual", "conceptmap", "Conceptos de la página y cómo se relacionan", ["mapa", "conceptual", "conceptos", "relaciones"]),
-                ai("Flashcards", "flashcards", "Tarjetas de repaso de la página", ["flashcards", "tarjetas"]),
+                ai("Tarjetas", "flashcards", "Preguntas y respuestas para repasar la página", ["flashcards", "tarjetas"]),
                 ai("Quiz", "quiz", "Preguntas de opción múltiple de la página", ["quiz", "preguntas"]),
               ],
               query,

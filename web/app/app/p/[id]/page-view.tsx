@@ -176,8 +176,7 @@ export function PageView({ id }: { id: string }) {
 
   return (
     <>
-      <header className="flex min-h-[54px] flex-wrap items-center justify-between gap-2.5 px-5 py-1">
-        <span className="truncate text-sm text-muted">{page.title || "Sin título"}</span>
+      <header className="flex min-h-7 items-center justify-end px-5">
         <SaveStatus status={status} message={message} />
       </header>
 
@@ -259,11 +258,11 @@ export function PageView({ id }: { id: string }) {
 }
 
 function SaveStatus({ status, message }: { status: Status; message: string }) {
-  const label = { saved: "Guardado", saving: "Guardando…", offline: "Sin conexión · se guardará al volver", conflict: "Conflicto de versiones", error: message || "No se pudo guardar" }[status];
-  const dot = status === "saved" ? "bg-ok" : status === "saving" ? "bg-muted" : status === "offline" ? "bg-warn" : "bg-err";
+  const label = { saved: "Guardado", saving: "Guardando…", offline: "Sin conexión. Se guardará al volver", conflict: "Conflicto de versiones", error: message || "No se pudo guardar" }[status];
+  // Se guarda solo: se ve únicamente si algo va mal. Lo demás queda para el lector de pantalla.
+  const visible = status === "offline" ? "text-xs text-warn" : "text-xs text-err";
   return (
-    <span role="status" className="cifra flex items-center gap-1.5 text-[11px] text-muted">
-      <span className={`size-1.5 rounded-full ${dot}`} aria-hidden="true" />
+    <span role="status" className={status === "saved" || status === "saving" ? "sr-only" : visible}>
       {label}
     </span>
   );

@@ -40,10 +40,10 @@ function SourceEditor(props: { label: string; value: string; rows: number; onSav
 function BlockFrame(props: { title: string; editing: boolean; onEdit: () => void; children: React.ReactNode }) {
   return (
     <div contentEditable={false} className="my-1 w-full overflow-hidden rounded-block border border-line">
-      <div className="flex items-center justify-between border-b border-line bg-app px-3.5 py-2 font-mono text-[11px] text-muted">
+      <div className="flex items-center justify-between border-b border-line bg-app px-3.5 py-2 text-xs text-muted">
         <span>{props.title}</span>
         {!props.editing && (
-          <button onClick={props.onEdit} className="text-[11px] text-muted hover:text-ink">
+          <button onClick={props.onEdit} className="hover:text-ink">
             Editar
           </button>
         )}
@@ -95,7 +95,7 @@ const mermaidConfig = {
 function MermaidRender({ block, editor }: ReactCustomBlockRenderProps<typeof mermaidConfig>) {
   const [editing, setEditing] = useState(false);
   return (
-    <BlockFrame title="MERMAID" editing={editing} onEdit={() => setEditing(true)}>
+    <BlockFrame title="Diagrama" editing={editing} onEdit={() => setEditing(true)}>
       {editing ? (
         <SourceEditor
           label="Código del diagrama"
@@ -128,7 +128,7 @@ function FormulaRender({ block, editor }: ReactCustomBlockRenderProps<typeof for
   const [editing, setEditing] = useState(false);
   const out = renderFormula(block.props.latex);
   return (
-    <BlockFrame title="FÓRMULA · LaTeX" editing={editing} onEdit={() => setEditing(true)}>
+    <BlockFrame title="Fórmula" editing={editing} onEdit={() => setEditing(true)}>
       {editing ? (
         <SourceEditor
           label="Fórmula en LaTeX"

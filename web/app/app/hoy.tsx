@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, FLASHCARDS_CHANGED, FOCUS_CHANGED } from "@/lib/api-client";
 import type { Id, Task, Today } from "@/lib/api-types";
+import { fechaCorta } from "@/lib/agenda";
 import { AiPreview } from "./ai-preview";
 import { Progress } from "./agenda/agenda";
 import { CuadroMateria } from "./color-materia";
@@ -38,14 +39,15 @@ function Block({ title, wide, children }: { title: string; wide?: boolean; child
 
 function TaskRow({ t, date, materia, overdue }: { t: Task; date: string; materia?: string; overdue?: boolean }) {
   const days = t.due_date ? Math.round((Date.parse(t.due_date) - Date.parse(date)) / DAY) : 0;
-  const kind = t.kind === "exam" ? "Examen" : "Tarea";
-  const when = overdue ? `Vencida · ${kind} del ${t.due_date}` : t.due_date ? `${kind} · ${inDays(days)}` : `${kind} · en curso`;
+  const exam = t.kind === "exam";
+  const kind = exam ? "Examen" : "Tarea";
+  const when = overdue ? `${kind} ${exam ? "vencido" : "vencida"} el ${fechaCorta(t.due_date!)}` : `${kind} ${t.due_date ? inDays(days) : "en curso"}`;
   return (
     <li className="flex items-baseline gap-2 py-1.5 text-sm">
       {t.subject_id && <CuadroMateria id={t.subject_id} />}
       <span className="flex-1">
-        {t.title}
-        {materia && <span className="text-muted"> · {materia}</span>}
+        <span className="mr-2">{t.title}</span>{" "}
+        {materia && <span className="text-muted">{materia}</span>}
       </span>
       <span className={overdue ? "font-medium text-focus-ink" : "text-muted"}>
         {when}
@@ -144,7 +146,7 @@ export function Hoy() {
             </ul>
           </>
         ) : (
-          <p className={EMPTY}>No tienes tarjetas para hoy. Crea flashcards desde un subrayado o con /flashcards.</p>
+          <p className={EMPTY}>No tienes tarjetas para hoy. Créalas desde un subrayado o con /tarjetas en una página.</p>
         )}
       </Block>
 
@@ -194,7 +196,7 @@ export function Hoy() {
                       )}
                       {days !== null && (
                         <span className={days < 0 ? "font-medium text-focus-ink" : "text-muted"}>
-                          {days < 0 ? `Meta vencida · ${r.target_date}` : `Meta ${inDays(days)}`}
+                          {days < 0 ? `Meta vencida el ${fechaCorta(r.target_date!)}` : `Meta ${inDays(days)}`}
                         </span>
                       )}
                     </span>
@@ -212,69 +214,65 @@ export function Hoy() {
         )}
       </Block>
 
+      {weak_topics.length > 0 && (
       <Block title="Temas débiles">
-        {weak_topics.length ? (
-          <ul className="flex flex-col divide-y divide-line">
-            {weak_topics.map((w) => {
-              const open = practice === w.source.id;
-              return (
-                <li key={`${w.source.type}:${w.source.id}`} className="flex flex-col gap-2 py-2 text-sm">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="flex-1 font-medium">{w.source.title}</span>
-                    <span className="cifra text-muted">
-                      {w.correct} de {w.attempts} aciertos ({Math.round((w.correct / w.attempts) * 100)} %)
-                    </span>
-                    {w.source.type === "page" ? (
-                      <button
-                        type="button"
-                        aria-expanded={open}
-                        aria-label={`Practicar ${w.source.title}`}
-                        onClick={() => setPractice(open ? null : w.source.id)}
-                        className={BTN}
-                      >
-                        Practicar
-                      </button>
-                    ) : (
-                      <Link href={hrefFor("document", w.source.id)} aria-label={`Abrir ${w.source.title}`} className={BTN}>
-                        Abrir
-                      </Link>
-                    )}
-                  </div>
-                  {open && <AiPreview command="quiz" source={{ type: "page", id: w.source.id }} onClose={() => setPractice(null)} />}
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className={EMPTY}>Sin temas débiles. Responde quizzes y repasa tarjetas para ver qué te cuesta.</p>
-        )}
-      </Block>
-
-      <Block title="Dudas">
-        {doubts.length ? (
-          <ul className="flex flex-col gap-1.5 text-sm">
-            {doubts.map((d) => (
-              <li key={d.document_id}>
-                <Link href={hrefFor("document", d.document_id)} className="underline">
-                  {d.title}: {plural(d.count, "duda sin nota", "dudas sin nota")}
-                </Link>
+        <ul className="flex flex-col divide-y divide-line">
+          {weak_topics.map((w) => {
+            const open = practice === w.source.id;
+            return (
+              <li key={`${w.source.type}:${w.source.id}`} className="flex flex-col gap-2 py-2 text-sm">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="flex-1 font-medium">{w.source.title}</span>
+                  <span className="cifra text-muted">
+                    {w.correct} de {w.attempts} aciertos ({Math.round((w.correct / w.attempts) * 100)} %)
+                  </span>
+                  {w.source.type === "page" ? (
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      aria-label={`Practicar ${w.source.title}`}
+                      onClick={() => setPractice(open ? null : w.source.id)}
+                      className={BTN}
+                    >
+                      Practicar
+                    </button>
+                  ) : (
+                    <Link href={hrefFor("document", w.source.id)} aria-label={`Abrir ${w.source.title}`} className={BTN}>
+                      Abrir
+                    </Link>
+                  )}
+                </div>
+                {open && <AiPreview command="quiz" source={{ type: "page", id: w.source.id }} onClose={() => setPractice(null)} />}
               </li>
-            ))}
-          </ul>
-        ) : (
-          <p className={EMPTY}>Sin dudas pendientes. Subraya en rojo lo que no entiendas.</p>
-        )}
+            );
+          })}
+        </ul>
       </Block>
+      )}
+
+      {doubts.length > 0 && (
+      <Block title="Dudas">
+        <ul className="flex flex-col gap-1.5 text-sm">
+          {doubts.map((d) => (
+            <li key={d.document_id}>
+              <Link href={hrefFor("document", d.document_id)} className="underline">
+                {d.title}: {plural(d.count, "duda sin nota", "dudas sin nota")}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Block>
+      )}
 
       <Block title="Racha">
         {streak.days ? (
           <p className="text-sm">
-            Llevas {plural(streak.days, "día seguido", "días seguidos")} · {streak.focus_minutes_today} min de pomodoro hoy
+            Llevas {plural(streak.days, "día seguido", "días seguidos")}{streak.focus_minutes_today > 0 && ` y ${streak.focus_minutes_today} min de pomodoro hoy`}
             {!streak.studied_today && <span className="text-muted"> (estudia hoy para no perderla)</span>}
           </p>
         ) : (
           <p className={EMPTY}>
-            Todavía no tienes racha. Haz un pomodoro, repasa tarjetas o responde un quiz. {streak.focus_minutes_today} min de pomodoro hoy.
+            Todavía no tienes racha. Haz un pomodoro, repasa tarjetas o responde un quiz.
           </p>
         )}
       </Block>

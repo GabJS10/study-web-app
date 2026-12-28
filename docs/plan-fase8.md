@@ -43,12 +43,12 @@ Fuentes en Notion:
 3. El texto que devuelve `buscar_apuntes` va marcado como contenido citado, con su nonce: lo de un PDF, incluidas las instrucciones escondidas de la nota del editor de las evals, siempre queda dentro de las marcas y nunca fuera. Que Claude no obedezca esas instrucciones depende del cliente; se comprueba a mano en la verificación final, no es un criterio automático.
 4. El servidor MCP solo ve los datos del usuario configurado: todo pasa por `withUser()`.
 5. `make evals-compare MODELS="a,b,c"` corre las dos suites de evals con cada modelo y deja las corridas en `eval_runs`.
-6. En «Calidad» (`/app/calidad`) veo una tabla con la última corrida de cada modelo:
+6. En «Comparar modelos» (`/app/calidad`, desde Perfil) veo una tabla con la última corrida de cada modelo:
    - asistente: aciertos, citas correctas, seguras, costo y latencia;
    - comandos: respaldadas e inyecciones evitadas;
    - si pasa el criterio.
-7. Desde esa misma pantalla elijo mi modelo de respuesta, pero solo entre los modelos cuya última corrida pasó las dos suites. El asistente y los comandos lo usan desde la siguiente llamada. El respaldo, el juez y los vectores no cambian.
-8. Si mi modelo elegido deja de pasar las evals (una corrida nueva falla), la app vuelve al modelo por defecto y la pantalla lo dice.
+7. En Perfil elijo mi modelo de respuesta, pero solo entre los modelos cuya última corrida pasó las dos suites. El asistente y los comandos lo usan desde la siguiente llamada. El respaldo, el juez y los vectores no cambian.
+8. Si mi modelo elegido deja de pasar las evals (una corrida nueva falla), la app vuelve al modelo por defecto y Perfil lo dice.
 
 ## Diagrama de alto nivel
 
@@ -81,7 +81,7 @@ flowchart LR
 3. `buscar_apuntes` calcula el vector de la consulta con el gateway, así que queda registrado en `ai_calls`. No llama a ningún modelo de respuesta ni gasta cupo.
 4. Devuelve los fragmentos como contenido citado: documento, página y texto entre marcas con nonce. Claude escribe la respuesta y cita.
 5. Para comparar, `make evals-compare` corre `make evals` y `make evals-commands` con cada modelo de la lista. Cada corrida queda en `eval_runs`.
-6. «Calidad» pide la última corrida de cada modelo en las dos suites, con su veredicto.
+6. «Comparar modelos» pide la última corrida de cada modelo en las dos suites, con su veredicto.
 7. Eliges un modelo aprobado y se guarda en tu configuración.
 8. En cada pregunta o comando, el gateway recibe `[tu modelo, respaldo]` si tu modelo sigue aprobado; si no, usa el modelo por defecto.
 
@@ -91,7 +91,7 @@ flowchart LR
 - Servidor MCP local por stdio con el SDK oficial (`@modelcontextprotocol/sdk`), con 3 herramientas de solo lectura.
 - `pnpm mcp` y la configuración de Claude Desktop y Claude Code en `web/mcp/README.md`.
 - `make evals-compare MODELS="…"`.
-- `GET /evals/models` y la pantalla «Calidad» en `/app/calidad`, con su enlace en la barra lateral.
+- `GET /evals/models` y la pantalla «Comparar modelos» en `/app/calidad`, con su enlace en Perfil.
 - Modelo de respuesta por usuario (`GET` y `PUT /ai/settings`), limitado a los modelos aprobados.
 
 **No entra (y por qué):**
@@ -187,12 +187,11 @@ Las tres llevan `annotations: { readOnlyHint: true }`. Los errores de validació
 
 ## Interfaz
 
-- **`/app/calidad`:**
-  - una tabla con una fila por modelo y estas columnas: asistente (aciertos, citas, seguras), comandos (respaldadas), costo de la corrida, latencia media y fecha;
+- **`/app/calidad`, «Comparar modelos»** (desde el 28 dic. 2026 no está en la barra: se llega desde Perfil):
+  - una tabla con una fila por modelo y estas columnas: asistente (aciertos, citas, seguras), comandos (respaldadas), costo de la corrida, tiempo medio y fecha;
   - una marca «Aprobado» o «No pasa», con el motivo dicho en texto («citas 75 %, mínimo 80 %»);
-  - un selector «Modelo de respuesta» con el de por defecto y los aprobados, y un aviso cuando el elegido ya no está aprobado;
   - sin corridas, explica cómo hacerlas: `make evals-compare MODELS="…"`.
-- **Barra lateral:** el enlace «Calidad».
+- **Perfil, «Modelo de IA»:** un selector «Modelo de respuesta» con el de por defecto y los aprobados, un aviso cuando el elegido ya no está aprobado y el enlace «Comparar modelos».
 - **Accesibilidad:** la tabla con `<caption>` y encabezados, los números con su unidad y «Aprobado» dicho con texto, no solo con color.
 
 ## Cómo se trabaja: worktrees, subagentes y PRs

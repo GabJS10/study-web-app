@@ -276,7 +276,7 @@ export function Pomodoro({ userId }: { userId: string }) {
   const left = state ? pomo.remaining(state, now) : settings.focus_minutes * 60_000;
   const mixNames = settings.sound_mix.map((m) => sounds.find((s) => s.id === m.sound_id)?.name).filter(Boolean).join(" + ");
   const label = state
-    ? `${PHASE[state.phase]}${state.phase === "focus" ? ` ${state.cycle}/${settings.cycles_before_long}` : ""}${state.pausedAt !== null ? " · en pausa" : ""}`
+    ? `${PHASE[state.phase]}${state.phase === "focus" ? ` ${state.cycle}/${settings.cycles_before_long}` : ""}${state.pausedAt !== null ? ", en pausa" : ""}`
     : "Pomodoro";
   const todayMin = stats?.data.by_day.find((d) => d.date === stats.today)?.focus_minutes ?? 0;
   const weekMin = stats?.data.by_day.reduce((s, d) => s + d.focus_minutes, 0) ?? 0;
@@ -293,7 +293,8 @@ export function Pomodoro({ userId }: { userId: string }) {
           <span role="timer" aria-label={`Quedan ${clock(left)}`} className="font-mono text-sm font-medium">
             {clock(left)}
           </span>
-          <span className="max-w-48 truncate text-xs">{mixNames ? `${label} · ${mixNames}` : label}</span>
+          <span className="text-xs">{label}</span>
+          {mixNames && <span className="max-w-32 truncate text-xs opacity-75">{mixNames}</span>}
         </button>
         {!state ? (
           <IconButton label="Iniciar pomodoro" onClick={startPomodoro} icon="play" disabled={!loaded} />
@@ -329,7 +330,7 @@ export function Pomodoro({ userId }: { userId: string }) {
           )}
 
           <fieldset className="grid grid-cols-2 gap-2">
-            <legend className="mb-1 font-mono text-[11px] tracking-wide text-muted">TIEMPOS (MIN)</legend>
+            <legend className="etiqueta mb-1">Tiempos (min)</legend>
             {(Object.keys(LIMITS) as (keyof typeof LIMITS)[]).map((k) => (
               <label key={k} className="flex flex-col gap-1 text-xs text-ink-2">
                 {LIMITS[k][2]}
@@ -354,7 +355,7 @@ export function Pomodoro({ userId }: { userId: string }) {
           </fieldset>
 
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 font-mono text-[11px] tracking-wide text-muted">SONIDOS</legend>
+            <legend className="etiqueta mb-1">Sonidos</legend>
             {sounds.length === 0 && <p className="text-xs text-muted">Cargando sonidos…</p>}
             {sounds.map((s) => {
               const m = settings.sound_mix.find((x) => x.sound_id === s.id);
@@ -385,11 +386,12 @@ export function Pomodoro({ userId }: { userId: string }) {
           </fieldset>
 
           <div className="flex flex-col gap-1 border-t border-line pt-3">
-            <span className="font-mono text-[11px] tracking-wide text-muted">TIEMPO DE ENFOQUE</span>
+            <span className="etiqueta">Tiempo de enfoque</span>
             {stats ? (
               <>
-                <p>
-                  Hoy: <strong>{todayMin} min</strong> · Últimos 7 días: <strong>{weekMin} min</strong>
+                <p className="flex gap-4">
+                  <span>Hoy: <strong>{todayMin} min</strong></span>
+                  <span>Últimos 7 días: <strong>{weekMin} min</strong></span>
                 </p>
                 {stats.data.by_subject.map((b) => (
                   <p key={b.subject_id ?? "ninguna"} className="flex items-center gap-1.5 text-xs text-ink-2">

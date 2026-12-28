@@ -115,7 +115,7 @@ export function Visor({ svg, onClose }: { svg: string; onClose: () => void }) {
       className="m-auto h-[calc(100dvh-2rem)] max-h-none w-[calc(100vw-2rem)] max-w-none flex-col overflow-hidden rounded-[16px] border border-line bg-sheet text-ink shadow-sheet backdrop:bg-scrim open:flex"
     >
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
-        <span className="min-w-0 flex-1 truncate text-[12px] text-muted">Clic: acercar · Alt+clic: alejar · Arrastra para moverte</span>
+        <span className="min-w-0 flex-1 truncate text-[12px] text-muted">Clic para acercar, Alt+clic para alejar, arrastra para moverte</span>
         <button type="button" aria-label="Alejar diagrama" className={boton} onClick={() => zoomCentro(1 / PASO)}>
           −
         </button>

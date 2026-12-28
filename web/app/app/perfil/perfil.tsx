@@ -10,6 +10,7 @@ import type { AiKey, CreateMemory, Memory, MemoryKind, TopicMastery } from "@/li
 import { confirmar } from "../confirmar";
 import { hrefFor } from "../references";
 import { Alert, BTN, PRIMARY, type Failure } from "../repaso/repaso";
+import { Modelo } from "./modelo";
 
 const GROUPS: [MemoryKind, string, string][] = [
   ["preference", "Preferencias", "Cómo te gusta que te expliquen, p. ej. «explícame con ejemplos de la vida diaria»."],
@@ -216,16 +217,15 @@ export function Perfil() {
             Nuevo recuerdo
             <textarea ref={newBox} maxLength={MAX} value={text} onChange={(e) => setText(e.target.value)} className={FIELD} />
           </label>
-          <div className="flex items-center gap-2">
-            <button type="submit" disabled={!text.trim()} aria-disabled={busy} className={`${PRIMARY} self-start`}>
-              Agregar
-            </button>
-            <span className="font-mono text-xs text-muted">
-              {text.length} de {MAX} caracteres
-            </span>
-          </div>
+          <button type="submit" disabled={!text.trim()} aria-disabled={busy} className={`${PRIMARY} self-start`}>
+            Agregar
+          </button>
         </form>
       )}
+
+      <Clave listo={!!items} />
+      <Modelo />
+      <Apariencia />
 
       {mastery && (
         <table className="w-full border-collapse text-left text-sm">
@@ -263,8 +263,6 @@ export function Perfil() {
         </table>
       )}
 
-      <Clave listo={!!mastery} />
-      <Apariencia />
     </section>
   );
 }

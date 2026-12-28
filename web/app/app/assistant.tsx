@@ -218,24 +218,21 @@ export function Assistant() {
         >
           <div className="-mx-4 -mt-4 flex items-center gap-2 border-b border-line px-4 py-3">
             <h2 className="font-display text-lg font-medium">Asistente</h2>
-            <span className="etiqueta ml-auto">Solo tus documentos</span>
             <button
               onClick={borrar}
               disabled={busy || !scope || !turns.length || cargado !== scopeKey}
-              aria-label="Borrar el chat"
-              title="Borrar el chat"
-              className="rounded-control px-2 py-1 text-xs text-muted hover:bg-soft hover:text-ink disabled:opacity-40"
+              className="ml-auto rounded-control px-2 py-1 text-xs text-muted hover:bg-soft hover:text-ink disabled:opacity-40"
             >
-              Borrar chat
+              Borrar el chat
             </button>
             <button onClick={cerrar} aria-label="Cerrar el asistente" className="rounded-control px-2 py-1 text-muted hover:bg-soft hover:text-ink">
               ✕
             </button>
           </div>
           {about ? (
-            <p className="cifra text-xs text-muted">alcance: este documento</p>
+            <p className="text-xs text-muted">Responde con este documento.</p>
           ) : page.page_id ? (
-            <p className="cifra text-xs text-muted">alcance: esta página y su materia</p>
+            <p className="text-xs text-muted">Responde con esta página y su materia.</p>
           ) : (
             <label className="flex items-center gap-2 text-sm text-ink-2">
               Materia
@@ -271,7 +268,7 @@ export function Assistant() {
                           title={c.quote}
                           className="cifra rounded-control border border-line px-2 py-0.5 text-xs text-accent-ink no-underline hover:bg-accent-soft"
                         >
-                          [{c.n}] {titles.get(c.document_id) ?? "Documento"} · pág. {c.page_number}
+                          [{c.n}] {titles.get(c.document_id) ?? "Documento"}, pág. {c.page_number}
                         </Link>
                       </li>
                     ))}

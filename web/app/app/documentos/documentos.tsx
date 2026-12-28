@@ -17,8 +17,6 @@ const STATUS: Record<DocumentStatus, string> = {
 };
 const POLL_MS = 3000; // 00.2: la app consulta cada 3 s mientras hay algo procesando
 
-const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-
 const preparando = (d: Document) => d.status === "ready" && d.vectors === "pending";
 const sinAsistente = (d: Document) => d.status === "ready" && d.vectors === "error";
 
@@ -96,16 +94,13 @@ export function Documentos() {
   }
 
   const chip = (st: DocumentStatus) =>
-    st === "ready" ? "bg-ok-soft text-ok" : st === "error" ? "bg-err-soft text-err" : st === "processing" ? "bg-warn-soft text-warn" : "border border-line text-ink-2";
+    st === "error" ? "bg-err-soft text-err" : st === "processing" ? "bg-warn-soft text-warn" : "border border-line text-ink-2";
   const accion = "rounded-control border border-line px-2 py-0.5 text-ink-2 hover:bg-soft";
 
   return (
     <section aria-label="Documentos" className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-8 py-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-display text-3xl font-medium">Documentos</h1>
-          <p className="mt-1 text-sm text-muted">Un PDF listo se lee, se subraya y se busca. El asistente lo usa cuando termina de prepararse.</p>
-        </div>
+        <h1 className="font-display text-3xl font-medium">Documentos</h1>
         <label className="flex items-center gap-2 text-sm text-ink-2">
           Materia
           {subjectId && <CuadroMateria id={subjectId} />}
@@ -123,8 +118,7 @@ export function Documentos() {
         </label>
       </header>
 
-      {!error && (!subjects || (subjectId && !docs)) && <p className="text-muted">Cargando…</p>}
-      {subjects?.length === 0 && <p className="text-muted">Crea una materia para subir sus PDFs.</p>}
+      {subjects?.length === 0 && <p className="text-muted">Crea una materia para subir sus PDF.</p>}
 
       {subjectId && (
         <div
@@ -182,7 +176,7 @@ export function Documentos() {
 
       {docs && docs.length > 0 && (
         <div className="overflow-x-auto rounded-sheet border border-line bg-sheet">
-          <table aria-label="PDFs de la materia" className="w-full min-w-[640px] border-separate border-spacing-0 text-sm">
+          <table aria-label="PDF de la materia" className="w-full min-w-[640px] border-separate border-spacing-0 text-sm">
             <thead>
               <tr>
                 <th scope="col" className="etiqueta w-[46%] border-b border-line px-4 py-2 text-left">Nombre</th>
@@ -197,37 +191,35 @@ export function Documentos() {
               {docs.map((d) => (
                 <tr key={d.id}>
                   <th scope="row" className="border-b border-line px-4 py-2.5 text-left font-normal">
-                    <span className="block truncate font-medium">{d.title}</span>
-                    <span className="cifra text-xs text-muted">
-                      {d.file_name} · {mb(d.bytes)}
-                    </span>
+                    <span className="block truncate font-medium" title={d.file_name}>{d.title}</span>
                     {(d.status === "error" || sinAsistente(d)) && d.error_message && <span className="mt-1 block text-xs text-err">{d.error_message}</span>}
                   </th>
-                  <td className="cifra border-b border-line px-4 py-2.5 text-ink-2">{d.page_count !== null ? `${d.page_count} páginas` : "—"}</td>
+                  <td className="cifra border-b border-line px-4 py-2.5 text-ink-2">{d.page_count ?? "—"}</td>
                   <td className="border-b border-line px-4 py-2.5">
-                    <span
+                    {/* Listo es lo normal: solo se marca lo que falta o falló. */}
+                    {d.status !== "ready" && <span
                       role={d.status === "processing" || d.status === "uploading" ? "status" : undefined}
                       className={`inline-block rounded-full px-2 py-0.5 text-xs transition-colors duration-(--dur-2) ${chip(d.status)}`}
                     >
                       {STATUS[d.status]}
-                    </span>
+                    </span>}
                     {/* Fuera del role="status": el lector de pantalla no anuncia cada cambio de porcentaje. */}
                     {d.status === "processing" && <span className="cifra mt-1.5 block text-xs text-muted">Leyendo el PDF…</span>}
                     {preparando(d) && (
                       <div className="mt-1.5 flex flex-col gap-1">
                         <Barra valor={d.progress} etiqueta={`Preparación de ${d.title}`} tono="bg-warn" />
-                        <span className="cifra text-xs text-muted">preparando el asistente {d.progress} %</span>
+                        <span className="cifra text-xs text-muted">Preparando el asistente, {d.progress} %</span>
                       </div>
                     )}
                     {d.status === "ready" && d.vectors === "no_key" && (
                       <span className="mt-1.5 block text-xs text-muted">
-                        sin asistente ·{" "}
+                        Sin asistente.{" "}
                         <Link href="/app/perfil#clave" className="text-accent-ink underline">
-                          agrega tu clave
+                          Agrega tu clave
                         </Link>
                       </span>
                     )}
-                    {sinAsistente(d) && <span className="mt-1.5 block text-xs text-err">el asistente falló</span>}
+                    {sinAsistente(d) && <span className="mt-1.5 block text-xs text-err">El asistente falló</span>}
                   </td>
                   <td className="border-b border-line px-4 py-2.5">
                     <div className="flex flex-wrap justify-end gap-1.5">
@@ -264,7 +256,8 @@ export function Documentos() {
           </table>
         </div>
       )}
-      {docs?.length === 0 && <p className="text-muted">Esta materia todavía no tiene PDFs.</p>}
+      {!error && (!subjects || (subjectId && !docs)) && <p className="text-muted">Cargando…</p>}
+      {docs?.length === 0 && <p className="text-muted">Esta materia todavía no tiene PDF.</p>}
     </section>
   );
 }
