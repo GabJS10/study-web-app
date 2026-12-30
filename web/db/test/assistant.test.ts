@@ -142,6 +142,25 @@ describe("búsqueda RAG", () => {
     expect(r.fragments.map((f) => f.chunk_id)).toContain(porPalabras);
     expect(r.fragments.find((f) => f.chunk_id === porPalabras)?.similarity).toBeNull();
   });
+
+  it("por palabras basta con alguna; con todas va primero y solo eso cuenta como encontrado", async () => {
+    const u = await usuario();
+    const s = await materia(u);
+    const d = await documento(u, s);
+    for (let i = 0; i < 35; i++) await fragmento(u, d, 1, `Relleno ${i} sobre otros temas`, vec(0, 1, 0.1), i + 10);
+    const alguna = await fragmento(u, d, 7, "Bellarmino, Bellarmino y Bellarmino", vec(500), 98);
+    const buscar = (q: string) => withUser(u, (tx) => search(tx, { type: "subject", id: s }, q, vec(700))); // sin nada parecido por significado
+    const puestos = (r: Awaited<ReturnType<typeof buscar>>) => r.fragments.filter((f) => f.page_number !== 1).map((f) => f.chunk_id);
+
+    let r = await buscar("¿Qué escribió Bellarmino & (Copérnico | !Kepler)?"); // la puntuación no es sintaxis de búsqueda
+    expect(puestos(r)).toEqual([alguna]);
+    expect(r.found).toBe(false);
+
+    const todas = await fragmento(u, d, 8, "Kepler y otros temas largos sobre los astros. Copérnico no escribió nada a Bellarmino", vec(500), 99);
+    r = await buscar("¿escribió Bellarmino Copérnico Kepler?");
+    expect(puestos(r)).toEqual([todas, alguna]);
+    expect(r.found).toBe(true);
+  });
 });
 
 describe("asistente", () => {

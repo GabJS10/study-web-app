@@ -9,6 +9,7 @@ import { notFound } from "./http";
 /** Cuántos fragmentos llegan al modelo y desde qué similitud (coseno) se considera que hay algo. Las evals los ajustan. */
 export const TOP_K = Number(process.env.RAG_TOP_K ?? 8);
 export const MIN_SIMILARITY = Number(process.env.RAG_MIN_SIMILARITY ?? 0.45);
+const ANY_WORD_CHARS = 500; // los comandos buscan con páginas enteras: con miles de palabras, «alguna» coincide con todo y es lenta
 const CANDIDATES = 30; // por cada búsqueda
 const RRF_K = 60;
 
@@ -72,7 +73,7 @@ async function boost(tx: Tx, merged: Map<string, Fragment>, pageId: string | nul
   }
 }
 
-type Row = { chunk_id: string; document_id: string; document_title: string; page_number: number; content: string; similarity?: number };
+type Row = { chunk_id: string; document_id: string; document_title: string; page_number: number; content: string; similarity?: number; all_words?: boolean };
 
 export async function search(tx: Tx, scope: SearchScope, question: string, vector: number[]) {
   const filter = await scopeFilter(tx, scope);
@@ -89,13 +90,17 @@ export async function search(tx: Tx, scope: SearchScope, question: string, vecto
       order by c.embedding <=> ${vec}::halfvec
       limit ${CANDIDATES}`)
   ).rows as Row[];
+  // Una pregunta casi nunca comparte todas sus palabras con el fragmento que la responde: basta con alguna; con todas va primero.
+  const anyWord = (lang: string) => sql`replace(plainto_tsquery(${lang}::regconfig, ${question.slice(0, ANY_WORD_CHARS)})::text, ' & ', ' | ')::tsquery`;
   const byText = (
     await tx.execute(sql`
-      with q as (select websearch_to_tsquery('spanish', ${question}) || websearch_to_tsquery('english', ${question}) as q)
-      select ${cols}
+      with q as (
+        select ${anyWord("spanish")} || ${anyWord("english")} as some,
+          websearch_to_tsquery('spanish', ${question}) || websearch_to_tsquery('english', ${question}) as every)
+      select ${cols}, c.search @@ q.every as all_words
       from chunks c join documents d on d.id = c.document_id, q
-      where ${usable} and c.search @@ q.q
-      order by ts_rank(c.search, q.q) desc
+      where ${usable} and c.search @@ q.some
+      order by all_words desc, ts_rank(c.search, q.some) desc
       limit ${CANDIDATES}`)
   ).rows as Row[];
 
@@ -112,6 +117,6 @@ export async function search(tx: Tx, scope: SearchScope, question: string, vecto
   await boost(tx, merged, scope.type === "page" ? scope.id : null);
   const fragments = [...merged.values()].sort((a, b) => b.score - a.score).slice(0, TOP_K);
   const best = Math.max(-1, ...byVector.map((r) => Number(r.similarity)));
-  // Sin nada parecido ni coincidencias por palabras no se llama al modelo: «no está en tus documentos».
-  return { fragments, found: fragments.length > 0 && (best >= MIN_SIMILARITY || byText.length > 0), best };
+  // Sin nada parecido ni un fragmento con todas las palabras no se llama al modelo: «no está en tus documentos».
+  return { fragments, found: fragments.length > 0 && (best >= MIN_SIMILARITY || byText.some((r) => r.all_words)), best };
 }
