@@ -245,7 +245,7 @@ describe("comandos con IA", () => {
     const chunk = (documentId: string, pageNumber: number, content: string, embedding: number[]) =>
       withUser(u, (tx) => tx.insert(chunks).values({ id: id(), documentId, userId: u, pageNumber, chunkIndex: pageNumber, content, language: "spanish", embedding }));
     await chunk(d, 7, "El margen de contribución cubre los costos fijos.", v);
-    await chunk(d, 8, "El punto de equilibrio aparece en el índice.", lejos); // coincide por palabras, no por significado
+    await chunk(d, 9, "El punto de equilibrio aparece en el índice.", lejos); // coincide por palabras, no por significado (ni es vecino)
     await chunk(await documento(u, s), 1, "Otro libro de la misma materia.", v);
     await chunk(await documento(u, await materia(u)), 1, "Libro de otra materia.", v);
 
@@ -273,6 +273,20 @@ describe("comandos con IA", () => {
     or = openRouter(["mindmap"], v);
     await correr(u, cmd({ type: "page", id: p }, "mindmap"));
     expect(or.calls).toHaveLength(1);
+  });
+
+  it("el apoyo incluye la continuación de la página del subrayado, sin repetir esa página", async () => {
+    const u = await usuario();
+    const { d, h, v } = await docConSubrayado(u);
+    const lejos = new Array(1024).fill(0).with(1, 1);
+    await withUser(u, (tx) =>
+      tx.insert(chunks).values({ id: id(), documentId: d, userId: u, pageNumber: 4, chunkIndex: 1, content: "Entre el margen unitario.", language: "spanish", embedding: lejos }),
+    );
+    const or = openRouter(["ok"], v);
+    await correr(u, cmd({ type: "highlight", id: h }, "explain"));
+    const user = or.chat()[0].body.messages[1].content;
+    expect(user).toMatch(/n=1 documento="Libro" página=4>>>\nEntre el margen unitario\./);
+    expect(user.match(/Capítulo 4\./g)).toHaveLength(1);
   });
 
   it("si la búsqueda de apoyo falla, resume solo con el origen", async () => {

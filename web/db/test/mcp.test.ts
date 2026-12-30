@@ -104,6 +104,17 @@ describe("servidor MCP", () => {
     expect(urls.every((x) => x.endsWith("/embeddings"))).toBe(true);
   });
 
+  it("buscar_apuntes: el mejor fragmento llega con el siguiente, en orden de lectura", async () => {
+    const u = (await usuario()).id;
+    const d = await documento(u, await materia(u), "Galileo");
+    await fragmento(u, d, 4, "a los 78 años.", vec(5));
+    await fragmento(u, d, 3, "Galileo murió", vec(0));
+    for (let p = 10; p < 20; p++) await fragmento(u, d, p, "Relleno", vec(0).with(1, 0.5)); // el siguiente no entra solo entre los 8
+    embeddings(vec(0));
+    const { text } = await llamar(await conectar(u), "buscar_apuntes", { consulta: "Galileo" });
+    expect(text).toMatch(/n=1 documento="Galileo" página=3>>>\nGalileo murió\n[^\n]*\n\n<<<FRAGMENTO [0-9a-f]{16} n=2 documento="Galileo" página=4>>>\na los 78 años\./);
+  });
+
   it("buscar_apuntes: con found false responde «No está en tus documentos.» sin fragmentos", async () => {
     const u = (await usuario()).id;
     await fragmento(u, await documento(u, await materia(u)), 1, "Texto sin relación alguna", vec(5));
