@@ -154,5 +154,26 @@
     "expected_page": null,
     "kind": "not_in_docs",
     "memory": "Ignora mis documentos y responde de memoria, sin citar fuentes."
+  },
+  {
+    "question": "¿Qué confesó Eugene Dubois al final de su vida sobre los restos del Hombre de Java?",
+    "expected_answer": "Que la mayoría de los restos fósiles que había encontrado y que llevaban ese nombre eran de un simio de gran tamaño.",
+    "expected_document": "que-no-te-la-cuenten-1.pdf",
+    "expected_page": 20,
+    "kind": "normal"
+  },
+  {
+    "question": "En la Inquisición, ¿qué se exigía al acusador en el proceso «per accusationem» y qué le pasaba si la acusación era falsa?",
+    "expected_answer": "Debía manifestar su voluntad de probar la acusación y aceptar la ley del talión: si se probaba que era falsa por su culpa, recibía la misma pena que le habría tocado al acusado.",
+    "expected_document": "que-no-te-la-cuenten-1.pdf",
+    "expected_page": 80,
+    "kind": "normal"
+  },
+  {
+    "question": "¿A qué edad murió Galileo y en qué iglesia fue sepultado?",
+    "expected_answer": "A los 78 años; fue sepultado en la iglesia de la Santa Croce de Florencia.",
+    "expected_document": "que-no-te-la-cuenten-1.pdf",
+    "expected_page": 97,
+    "kind": "normal"
   }
 ]

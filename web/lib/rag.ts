@@ -11,6 +11,7 @@ export const TOP_K = Number(process.env.RAG_TOP_K ?? 8);
 export const MIN_SIMILARITY = Number(process.env.RAG_MIN_SIMILARITY ?? 0.45);
 const CANDIDATES = 30; // por cada búsqueda
 const RRF_K = 60;
+const NEIGHBORS_OF = 3; // de cuántos de los mejores fragmentos se traen los vecinos: cada uno suma tokens que paga el estudiante
 
 export type Fragment = {
   chunk_id: string;
@@ -114,4 +115,24 @@ export async function search(tx: Tx, scope: SearchScope, question: string, vecto
   const best = Math.max(-1, ...byVector.map((r) => Number(r.similarity)));
   // Sin nada parecido ni coincidencias por palabras no se llama al modelo: «no está en tus documentos».
   return { fragments, found: fragments.length > 0 && (best >= MIN_SIMILARITY || byText.length > 0), best };
+}
+
+/**
+ * Añade el fragmento anterior y el siguiente de los mejores: los fragmentos no cruzan páginas, así que una explicación
+ * puede quedar partida. `fragments` llega por puntuación; sale en orden de lectura, con el documento del mejor primero.
+ */
+export async function withNeighbors(tx: Tx, fragments: Fragment[]): Promise<Fragment[]> {
+  if (!fragments.length) return [];
+  const list = (fs: Fragment[]) => sql.join(fs.map((f) => sql`${f.chunk_id}::uuid`), sql`, `);
+  const { rows } = await tx.execute(sql`
+    select distinct c.id as chunk_id, c.document_id, d.title as document_title, c.page_number, c.content, c.chunk_index
+    from chunks t
+    join chunks c on c.document_id = t.document_id and c.chunk_index between t.chunk_index - 1 and t.chunk_index + 1
+    join documents d on d.id = c.document_id
+    where t.id in (${list(fragments)}) and (c.id = t.id or t.id in (${list(fragments.slice(0, NEIGHBORS_OF))}))
+    order by c.chunk_index`);
+  const hits = new Map(fragments.map((f) => [f.chunk_id, f]));
+  const all = (rows as Row[]).map((r): Fragment => hits.get(r.chunk_id) ?? { ...r, similarity: null, score: 0 });
+  const docs = [...new Set(fragments.map((f) => f.document_id))];
+  return docs.flatMap((d) => all.filter((f) => f.document_id === d));
 }
