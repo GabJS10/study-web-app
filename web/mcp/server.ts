@@ -14,7 +14,7 @@ import { db, withUser } from "../lib/db";
 import { assertTimeZone } from "../lib/http";
 import { isWeak, topics } from "../lib/mastery";
 import * as memories from "../lib/memories";
-import { search, type SearchScope } from "../lib/rag";
+import { search, withNeighbors, type SearchScope } from "../lib/rag";
 import { localNow, pending } from "../lib/today";
 
 const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -70,7 +70,10 @@ export function createServer(userId: string, opts: { tz?: string; now?: () => Da
         scope = { type: "subject", id: hits[0].id };
       }
       const emb = await llamarIA({ task: "embed_query", userId, input: [consulta] });
-      const hit = await withUser(userId, (tx) => search(tx, scope, consulta, emb.vectors[0]));
+      const hit = await withUser(userId, async (tx) => {
+        const r = await search(tx, scope, consulta, emb.vectors[0]);
+        return { ...r, fragments: await withNeighbors(tx, r.fragments) };
+      });
       if (!hit.found) return text(NOT_FOUND);
       const nonce = newNonce();
       return text(

@@ -16,7 +16,7 @@ import { referencesText } from "./links";
 import { preferencesBlock } from "./memories";
 import { ApiErr, assertTimeZone, check, invalid, notFound } from "./http";
 import { consume, redis, refund, type Gasto } from "./quota";
-import { MIN_SIMILARITY, search, type Fragment } from "./rag";
+import { MIN_SIMILARITY, search, withNeighbors, type Fragment } from "./rag";
 
 const COMMANDS: readonly CommandName[] = ["summarize", "explain", "mindmap", "conceptmap", "flashcards", "quiz"];
 /** Los mapas salen como código Mermaid. */
@@ -262,9 +262,12 @@ async function supportFragments(p: PreparedCommand): Promise<Fragment[]> {
   try {
     const emb = await llamarIA({ task: "embed_query", userId: p.userId, input: [query] });
     const scope = documentId ? { type: "document" as const, id: documentId } : { type: "page" as const, id: p.req.source.id };
-    const { fragments } = await withUser(p.userId, (tx) => search(tx, scope, query, emb.vectors[0]));
-    // La página del subrayado ya va entera como contexto.
-    return fragments.filter((f) => (f.similarity ?? -1) >= MIN_SIMILARITY && !(f.document_id === documentId && f.page_number === page));
+    const fragments = await withUser(p.userId, async (tx) => {
+      const hits = (await search(tx, scope, query, emb.vectors[0])).fragments;
+      return withNeighbors(tx, hits.filter((f) => (f.similarity ?? -1) >= MIN_SIMILARITY));
+    });
+    // La página del subrayado ya va entera como contexto; se quita al final para conservar a sus vecinos (dónde sigue el texto).
+    return fragments.filter((f) => !(f.document_id === documentId && f.page_number === page));
   } catch (e) {
     if (e instanceof ApiErr && e.code.startsWith("ai_key_")) throw e;
     // Son solo apoyo: sin ellos el comando trabaja con el origen.

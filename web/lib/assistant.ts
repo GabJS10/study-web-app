@@ -12,7 +12,7 @@ import { ApiErr, assertTimeZone, check, invalid } from "./http";
 import { aliveHighlight, aliveHighlights, isHighlightIds } from "./highlights";
 import { preferencesBlock } from "./memories";
 import { consume, quota as peekQuota, refund, type Gasto } from "./quota";
-import { scopeFilter, search, type Fragment } from "./rag";
+import { scopeFilter, search, withNeighbors, type Fragment } from "./rag";
 import { iso } from "./subjects";
 
 export const NOT_FOUND = "No está en tus documentos.";
@@ -198,7 +198,10 @@ export async function runAsk(p: Prepared, send: Send = () => {}, signal?: AbortS
     // Con subrayado, se busca por el subrayado y la pregunta juntos (la pregunta sola suele ser «¿qué significa esto?»).
     const emb = await llamarIA({ task: "embed_query", userId, input: [p.highlight ? `${p.highlight.text.slice(0, EMBED_CHARS)}\n${req.question}` : req.question] });
     ids.push(emb.aiCallId);
-    const hit = await withUser(userId, (tx) => search(tx, req.scope, req.question, emb.vectors[0]));
+    const hit = await withUser(userId, async (tx) => {
+      const r = await search(tx, req.scope, req.question, emb.vectors[0]);
+      return { ...r, fragments: await withNeighbors(tx, r.fragments) };
+    });
     // Con un subrayado adjunto se pregunta igual: el subrayado puede tener la respuesta aunque ningún fragmento pase el umbral.
     if (!hit.found && !p.highlight) {
       answer = NOT_FOUND;

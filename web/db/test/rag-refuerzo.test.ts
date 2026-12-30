@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { auth } from "../../lib/auth";
 import { db, withUser } from "../../lib/db";
-import { search } from "../../lib/rag";
+import { search, withNeighbors } from "../../lib/rag";
 import * as subjects from "../../lib/subjects";
 import { chunks, documents, highlights, links, pages } from "../schema";
 
@@ -104,5 +104,36 @@ describe("refuerzo del RAG", () => {
     const { b, page } = await escenario(u);
     await withUser(otro, (tx) => tx.insert(links).values({ userId: otro, sourceType: "page", sourceId: page, targetType: "document", targetId: b }));
     expect(await titulos(u, { type: "page", id: page })).toEqual(["A", "B"]);
+  });
+});
+
+describe("vecinos de los mejores fragmentos", () => {
+  it("trae el anterior y el siguiente de los 3 mejores, sin repetir, en orden de lectura y sin salir del documento", async () => {
+    const u = await usuario();
+    const { s, a, b } = await escenario(u);
+    // A pasa a tener 12 fragmentos, uno por página; solo el 0 (de escenario) tiene vector.
+    await withUser(u, (tx) =>
+      tx.insert(chunks).values(
+        Array.from({ length: 11 }, (_, i) => ({ id: id(), documentId: a, userId: u, pageNumber: i + 2, chunkIndex: i + 1, content: `Fragmento ${i + 1}`, language: "spanish" })),
+      ),
+    );
+    const paginas = await withUser(u, async (tx) => {
+      const { fragments } = await search(tx, { type: "subject", id: s }, Q, vec(0));
+      const deA = (await tx.select().from(chunks)).filter((c) => c.documentId === a);
+      const f = (i: number) => {
+        const c = deA.find((x) => x.chunkIndex === i)!;
+        return { chunk_id: c.id, document_id: a, document_title: "A", page_number: c.pageNumber, content: c.content, similarity: null, score: 0 };
+      };
+      // Mejores: A5, B0 y A6 (vecinos entre sí); A10 es el cuarto y no trae a los suyos.
+      const r = await withNeighbors(tx, [f(5), fragments.find((x) => x.document_id === b)!, f(6), f(10)]);
+      expect(r.find((x) => x.document_id === b)?.similarity).toBeCloseTo(0.958, 2); // conserva los datos de la búsqueda
+      return r.map((x) => `${x.document_title}${x.page_number}`);
+    });
+    expect(paginas).toEqual(["A5", "A6", "A7", "A8", "A11", "B1"]);
+  });
+
+  it("sin fragmentos no consulta nada", async () => {
+    const u = await usuario();
+    expect(await withUser(u, (tx) => withNeighbors(tx, []))).toEqual([]);
   });
 });
