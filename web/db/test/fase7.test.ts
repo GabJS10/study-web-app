@@ -16,8 +16,9 @@ import * as pages from "../../lib/pages";
 import * as readings from "../../lib/readings";
 import * as subjects from "../../lib/subjects";
 import * as today from "../../lib/today";
-import { chunks, documents, flashcardReviews, flashcards, focusSessions, pages as pagesT, notes as notesT, quizAttempts, quizzes, readingLog, tasks } from "../schema";
+import { chunks, flashcardReviews, flashcards, focusSessions, pages as pagesT, notes as notesT, quizAttempts, quizzes, readingLog, tasks } from "../schema";
 import { conClave } from "./sesion";
+import { insertarPdf } from "./libro";
 
 process.env.REDIS_URL = "redis://127.0.0.1:6379/14"; // base aparte, como en assistant.test.ts
 process.env.OPENROUTER_API_KEY ??= "clave-de-prueba";
@@ -36,7 +37,7 @@ const pagina = async (u: string, s: string, title = "Apuntes") => (await pages.c
 async function documento(u: string, s: string) {
   const d = id();
   await withUser(u, (tx) =>
-    tx.insert(documents).values({ id: d, userId: u, subjectId: s, title: "Libro", fileName: "l.pdf", s3Key: `pdfs/${u}/${d}.pdf`, bytes: 1, pageCount: 10, status: "ready" }),
+    insertarPdf(tx, { id: d, userId: u, subjectId: s, title: "Libro", fileName: "l.pdf", s3Key: `pdfs/${u}/${d}.pdf`, bytes: 1, pageCount: 10, status: "ready" }),
   );
   return d;
 }

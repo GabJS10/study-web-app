@@ -5,6 +5,7 @@ import { buildTree, dropTarget, isInside } from "./tree";
 const p = (id: string, parent: string | null, position: string): PageSummary => ({
   id,
   subject_id: "s",
+  reading_id: null,
   parent_page_id: parent,
   title: id,
   icon: null,

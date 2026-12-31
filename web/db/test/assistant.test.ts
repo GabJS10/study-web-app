@@ -14,6 +14,7 @@ import { search } from "../../lib/rag";
 import * as subjects from "../../lib/subjects";
 import { aiCalls, assistantMessages, chunks, documents } from "../schema";
 import { conClave, crearSesion } from "./sesion";
+import { insertarPdf } from "./libro";
 
 // Base aparte para no tocar los contadores de desarrollo. Sin flushDb: las claves son de usuarios nuevos en cada
 // prueba y caducan solas, y vaciar la base pisaba los contadores de otro `make test` corriendo en paralelo.
@@ -53,7 +54,7 @@ async function materia(u: string) {
 async function documento(u: string, subjectId: string, extra: Partial<typeof documents.$inferInsert> = {}) {
   const docId = id();
   await withUser(u, (tx) =>
-    tx.insert(documents).values({
+    insertarPdf(tx, {
       id: docId,
       userId: u,
       subjectId,

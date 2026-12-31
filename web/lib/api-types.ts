@@ -40,9 +40,11 @@ export type UpdateSubject = Partial<Pick<Subject, "name" | "color" | "icon" | "p
 /** Documento de BlockNote: lista de bloques con su propio id. */
 export type PageContent = unknown[];
 
+/** Un cuaderno: de una Sala (subject_id), de un libro (reading_id) o suelto (los dos null). */
 export type PageSummary = {
   id: Id;
-  subject_id: Id;
+  subject_id: Id | null;
+  reading_id: Id | null;
   parent_page_id: Id | null;
   title: string;
   icon: string | null;
@@ -54,7 +56,8 @@ export type Page = PageSummary & { content: PageContent; version: number };
 
 export type CreatePage = {
   id: Id;
-  subject_id: Id;
+  subject_id?: Id | null;
+  reading_id?: Id | null;
   parent_page_id?: Id | null;
   title?: string;
   icon?: string;
@@ -63,10 +66,12 @@ export type CreatePage = {
 };
 export type UpdatePage = { base_version: number; title?: string; icon?: string | null; content?: PageContent };
 export type UpdatePageResult = { version: number; updated_at: string };
-export type MovePage = { subject_id?: Id; parent_page_id: Id | null; position: string };
+/** Sin subject_id ni reading_id, la página se queda en su lugar; con alguno, va justo ahí (null: suelta). */
+export type MovePage = { subject_id?: Id | null; reading_id?: Id | null; parent_page_id: Id | null; position: string };
 
 export type ImageMime = "image/png" | "image/jpeg" | "image/webp" | "image/gif";
-export type CreateImageUpload = { id: Id; page_id: Id; mime_type: ImageMime; bytes: number };
+/** De una página, o portada de un libro (uno de los dos). */
+export type CreateImageUpload = { id: Id; page_id?: Id | null; reading_id?: Id | null; mime_type: ImageMime; bytes: number };
 export type ImageUpload = { upload_url: string; method: "PUT"; headers: Record<string, string>; expires_at: string };
 export type ImageComplete = { id: Id; src: string }; // src = /api/v1/images/{id}
 
@@ -99,6 +104,7 @@ export type CreateFocusSession = {
   completed: boolean; // false si se detuvo antes de tiempo
   subject_id?: Id | null;
   page_id?: Id | null;
+  reading_id?: Id | null; // el libro abierto
   client_now?: string; // hora del dispositivo al enviar: el servidor corrige un reloj adelantado o atrasado
 };
 
@@ -145,34 +151,42 @@ export type UpdateTask = Partial<Omit<CreateTask, "id">>;
 
 export type ReadingStatus = "to_read" | "reading" | "done";
 
+/** Un libro, con PDF (document_id) o en papel. */
 export type Reading = {
   id: Id;
-  subject_id: Id | null;
+  subject_ids: Id[]; // sus Salas, en orden
   document_id: Id | null;
   title: string; // 1–300
   author: string | null;
-  total_pages: number | null; // ≥ 1
-  pages_read: number; // 0..total_pages
+  total_pages: number | null; // ≥ 1; con PDF, las del PDF
+  pages_read: number; // página actual, 0..total_pages
+  page_offset: number; // punto dentro de la página, de -1 a 1 (alto de página = 1)
   status: ReadingStatus;
+  favorite: boolean;
   target_date: LocalDate | null;
+  last_read_at: string | null;
+  cover_url: string | null;
+  cover_color: string | null; // "#rrggbb"
   position: string;
   created_at: string;
   updated_at: string;
 };
 
+/** Un libro en papel; el de un PDF se crea al subirlo. */
 export type CreateReading = {
   id: Id;
   title: string;
   position: string;
-  subject_id?: Id | null;
-  document_id?: Id | null;
+  subject_ids?: Id[]; // las Salas en las que queda, justo esas
   author?: string | null;
   total_pages?: number | null;
   pages_read?: number;
   status?: ReadingStatus; // por defecto "to_read"; al pasar a "done" sin páginas leídas, pages_read = total_pages
   target_date?: LocalDate | null;
 };
-export type UpdateReading = Partial<Omit<CreateReading, "id">>;
+export type UpdateReading = Partial<Omit<CreateReading, "id">> & { favorite?: boolean; cover_color?: string | null };
+/** offset: de -1 a 1, por defecto 0. */
+export type ReadingPosition = { page: number; offset?: number };
 
 // ---- Documentos (PDF) y asistente con RAG (fases 3 y 4, 00.2) ----
 
@@ -183,7 +197,8 @@ export type VectorsStatus = "pending" | "no_key" | "ready" | "error";
 
 export type Document = {
   id: Id;
-  subject_id: Id;
+  reading_id: Id; // su libro
+  subject_ids: Id[]; // las Salas del libro
   title: string;
   file_name: string;
   bytes: number;
@@ -197,10 +212,10 @@ export type Document = {
 };
 
 /** bytes ≤ 100 MB; sha256 = 64 hex en minúsculas. */
-export type CreateDocumentUpload = { id: Id; subject_id: Id; title: string; file_name: string; bytes: number; sha256: string };
+export type CreateDocumentUpload = { id: Id; subject_id?: Id | null; title: string; file_name: string; bytes: number; sha256: string };
 export type DocumentUpload = { upload_url: string; method: "PUT"; headers: Record<string, string>; expires_at: string };
 
-export type AskScope = { type: "subject" | "page" | "document"; id: Id };
+export type AskScope = { type: "subject" | "page" | "document"; id: Id } | { type: "library" };
 /** question: 1–4000 caracteres. tz: zona IANA del dispositivo (reinicio semanal del cupo, el lunes a las 00:00). */
 /** `highlight_id` (fase 6, «Preguntar» desde un subrayado): solo con alcance `document` y del mismo documento. El servidor lee
  * el subrayado por su id y lo pasa al modelo como contenido citado, nunca como pregunta. */
@@ -222,7 +237,7 @@ export type AskEvent =
 export type AssistantMessage = {
   id: Id;
   scope_type: AskScope["type"];
-  scope_id: Id;
+  scope_id: Id | null; // null: toda la biblioteca
   question: string;
   answer: string | null;
   found: boolean | null;
@@ -309,7 +324,7 @@ export type SearchResult = {
   id: Id;
   title: string;
   snippet: string;
-  subject_id: Id;
+  subject_id: Id | null; // la suya, o la primera Sala de su libro
   document_id?: Id;
   page_number?: number;
   score: number;
@@ -353,7 +368,7 @@ export type CommandEvent =
 export type FlashcardState = "new" | "learning" | "review" | "relearning";
 export type Flashcard = {
   id: Id;
-  subject_id: Id;
+  subject_id: Id | null; // la suya, o la primera Sala de su libro
   front: string;
   back: string;
   highlight_id: Id | null;
@@ -375,11 +390,11 @@ export type UpdateFlashcard = { front?: string; back?: string };
 export type FlashcardRating = 1 | 2 | 3 | 4; // otra vez, difícil, bien, fácil
 export type CreateReview = { id: Id; rating: FlashcardRating; reviewed_at: string };
 export type FlashcardReview = { id: Id; flashcard_id: Id; rating: FlashcardRating; reviewed_at: string };
-export type DueCount = { count: number; by_subject: { subject_id: Id; count: number }[] };
+export type DueCount = { count: number; by_subject: { subject_id: Id | null; count: number }[] };
 
 export type Quiz = {
   id: Id;
-  subject_id: Id;
+  subject_id: Id | null; // la suya, o la primera Sala de su libro
   title: string;
   page_id: Id | null;
   highlight_id: Id | null;

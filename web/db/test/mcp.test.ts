@@ -11,9 +11,10 @@ import * as memories from "../../lib/memories";
 import * as pages from "../../lib/pages";
 import * as subjects from "../../lib/subjects";
 import { createServer, resolveUser } from "../../mcp/server";
-import { chunks, documents, flashcardReviews, flashcards, tasks } from "../schema";
+import { chunks, flashcardReviews, flashcards, tasks } from "../schema";
 import * as aiKey from "../../lib/ai-key";
 import { conClave } from "./sesion";
+import { insertarPdf } from "./libro";
 
 process.env.OPENROUTER_API_KEY ??= "clave-de-prueba";
 const id = () => randomUUID();
@@ -34,7 +35,7 @@ const materia = async (u: string, name = "Historia") => (await subjects.create(u
 async function documento(u: string, s: string, title = "Libro de prueba") {
   const d = id();
   await withUser(u, (tx) =>
-    tx.insert(documents).values({ id: d, userId: u, subjectId: s, title, fileName: "l.pdf", s3Key: `pdfs/${u}/${d}.pdf`, bytes: 1, pageCount: 10, status: "ready" }),
+    insertarPdf(tx, { id: d, userId: u, subjectId: s, title, fileName: "l.pdf", s3Key: `pdfs/${u}/${d}.pdf`, bytes: 1, pageCount: 10, status: "ready" }),
   );
   return d;
 }

@@ -16,6 +16,7 @@ import { search } from "../../lib/search";
 import * as subjects from "../../lib/subjects";
 import { aiCalls, aiKeys, chunks, documents as documentsT } from "../schema";
 import { CLAVE_IA, conClave, crearSesion } from "./sesion";
+import { insertarPdf } from "./libro";
 
 const id = () => randomUUID();
 const TZ = "America/Bogota";
@@ -58,7 +59,7 @@ async function preparar(u: string) {
 async function pdf(u: string, s: string, extra: Partial<typeof documentsT.$inferInsert> = {}) {
   const d = id();
   await withUser(u, async (tx) => {
-    await tx.insert(documentsT).values({ id: d, userId: u, subjectId: s, title: "Libro", fileName: "l.pdf", s3Key: `pdfs/${u}/${d}.pdf`, bytes: 1, pageCount: 1, status: "ready", vectors: "no_key", ...extra });
+    await insertarPdf(tx, { id: d, userId: u, subjectId: s, title: "Libro", fileName: "l.pdf", s3Key: `pdfs/${u}/${d}.pdf`, bytes: 1, pageCount: 1, status: "ready", vectors: "no_key", ...extra });
     await tx.insert(chunks).values({ documentId: d, userId: u, pageNumber: 1, chunkIndex: 0, content: "La zanahoria es una hortaliza.", language: "spanish" });
   });
   return d;

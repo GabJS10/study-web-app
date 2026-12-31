@@ -82,9 +82,10 @@ describe("papelera", () => {
     const u = await usuario();
     const { subject } = await subjects.create(u, { id: id(), name: "Costos", position: "a0" });
     await tasks.create(u, { id: id(), kind: "exam", title: "Parcial", position: "a0", subject_id: subject.id });
-    await lectura(u, { subject_id: subject.id });
+    await lectura(u, { subject_ids: [subject.id] });
+    expect((await readings.list(u, { subject_id: subject.id })).items).toHaveLength(1);
     await subjects.remove(u, subject.id);
     expect((await tasks.list(u, {})).items.some((t) => t.subject_id === subject.id)).toBe(false);
-    expect((await readings.list(u, {})).items.some((r) => r.subject_id === subject.id)).toBe(false);
+    expect((await readings.list(u, {})).items.some((r) => r.subject_ids.includes(subject.id))).toBe(false);
   });
 });

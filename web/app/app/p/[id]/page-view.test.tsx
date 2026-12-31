@@ -39,7 +39,7 @@ const { PageView } = await import("./page-view");
 afterEach(cleanup);
 
 const ID = "0193f0aa-0000-7000-8000-0000000000p1";
-const PAGE: Page = { id: ID, subject_id: "s", parent_page_id: null, title: "Cap 1", icon: null, position: "a0", updated_at: "", content: [], version: 1 };
+const PAGE: Page = { id: ID, subject_id: "s", reading_id: null, parent_page_id: null, title: "Cap 1", icon: null, position: "a0", updated_at: "", content: [], version: 1 };
 const ROTO = "0193f0aa-0000-7000-8000-0000000000n1";
 
 describe("PageView", () => {

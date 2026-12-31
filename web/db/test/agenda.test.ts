@@ -8,8 +8,8 @@ import { db, withUser } from "../../lib/db";
 import * as readings from "../../lib/readings";
 import * as subjects from "../../lib/subjects";
 import * as tasks from "../../lib/tasks";
-import { documents } from "../schema";
 import { crearSesion } from "./sesion";
+import { insertarPdf } from "./libro";
 
 const id = () => randomUUID();
 afterAll(() => db.$client.end());
@@ -30,7 +30,7 @@ const lectura = (extra: object = {}) => ({ id: id(), title: "Cap. 4", position: 
 async function documento(u: string, subjectId: string) {
   const docId = id();
   await withUser(u, (tx) =>
-    tx.insert(documents).values({ id: docId, userId: u, subjectId, title: "cap4", fileName: "cap4.pdf", s3Key: `pdfs/${u}/${docId}.pdf`, bytes: 10 }),
+    insertarPdf(tx, { id: docId, userId: u, subjectId, title: "cap4", fileName: "cap4.pdf", s3Key: `pdfs/${u}/${docId}.pdf`, bytes: 10 }),
   );
   return docId;
 }
@@ -180,14 +180,14 @@ describe("lecturas", () => {
     const b = await usuario();
     const s = await materia(a);
     const doc = await documento(a, s.id);
-    const { reading } = await readings.create(a, lectura({ subject_id: s.id, document_id: doc }));
+    const { reading } = await readings.create(a, lectura({ subject_ids: [s.id] }));
     expect(await readings.update(a, reading.id, {})).toEqual(reading);
-    expect(await settle(readings.create(b, lectura({ document_id: doc })))).toEqual(apiErr(404));
+    expect(await settle(readings.create(a, lectura({ document_id: doc })))).toEqual(apiErr(400)); // el libro de un PDF lo crea su subida
+    expect(await settle(readings.create(b, lectura({ subject_ids: [s.id] })))).toEqual(apiErr(404));
     expect(await settle(readings.update(b, reading.id, { title: "x" }))).toEqual(apiErr(404));
     expect(await settle(readings.remove(b, reading.id))).toEqual(apiErr(404));
-    await subjects.remove(a, s.id); // manda también el documento a la papelera
-    expect(await settle(readings.create(a, lectura({ document_id: doc })))).toEqual(apiErr(400));
-    expect(await settle(readings.create(a, lectura({ subject_id: s.id })))).toEqual(apiErr(400));
+    await subjects.remove(a, s.id);
+    expect(await settle(readings.create(a, lectura({ subject_ids: [s.id] })))).toEqual(apiErr(400));
   });
 
   it("GET con rango filtra por target_date; DELETE a la papelera", async () => {

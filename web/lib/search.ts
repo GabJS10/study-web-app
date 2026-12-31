@@ -5,6 +5,7 @@ import type { EntityType, SearchResult } from "./api-types";
 import { withUser } from "./db";
 import { check, invalid } from "./http";
 import { ENTITY_TYPES } from "./links";
+import { firstSubject, inSubject, readingOfDocument } from "./salas";
 import { assertSubject } from "./tasks";
 
 const LIMIT = 20;
@@ -17,7 +18,7 @@ type Row = {
   id: string;
   title: string;
   snippet: string;
-  subject_id: string;
+  subject_id: string | null;
   document_id: string | null;
   page_number: number | null;
   score: number;
@@ -43,7 +44,8 @@ export async function search(userId: string, q: Record<string, string | undefine
     prefix.length >= 3 ? sql`${any(text)} || (${any(words.slice(0, -1).join(" "))} && to_tsquery('simple', ${prefix} || ':*'))` : any(text);
   // Solo exclusiones («-fijos»): coincidiría con todo.
   const positive = words.some((w) => !w.startsWith("-") && /[\p{L}\p{N}]/u.test(w));
-  const inSubject = (col: string) => (subjectId ? sql`and ${sql.raw(col)} = ${subjectId}` : sql``);
+  const ofPage = subjectId ? sql`and (p.subject_id = ${subjectId} or ${inSubject(sql`p.reading_id`, subjectId)})` : sql``;
+  const ofDocument = subjectId ? sql`and ${inSubject(readingOfDocument(sql`d.id`), subjectId)}` : sql``;
   // Lo guardado como 'simple' (textos cortos sin idioma detectado) se compara además en español e inglés, para que
   // «estudiando» encuentre la nota «Estudio». shortcut: va calculado al vuelo y sin índice; agregar columnas generadas
   // por idioma si pesa. El texto de los PDFs no lo necesita: el worker detecta el idioma de cada fragmento.
@@ -60,40 +62,40 @@ export async function search(userId: string, q: Record<string, string | undefine
       await tx.execute(sql`
         with q as (select ${tsq} as q),
         hits as (
-          select 'page' as type, p.id, coalesce(nullif(p.title, ''), 'Sin título') as title, p.plain_text as body, p.language as lang, p.subject_id,
+          select 'page' as type, p.id, coalesce(nullif(p.title, ''), 'Sin título') as title, p.plain_text as body, p.language as lang, p.subject_id, p.reading_id,
                  null::uuid as document_id, null::int as page_number,
                  ${rank("p.search", "p.language", "p.title || ' ' || p.plain_text")} as score, p.updated_at as at
           from pages p, q
-          where ${has("page")} and p.deleted_at is null ${inSubject("p.subject_id")}
+          where ${has("page")} and p.deleted_at is null ${ofPage}
             and ${match("p.search", "p.language", "p.title || ' ' || p.plain_text")}
           union all
-          select 'note', n.id, d.title || ' · p. ' || h.page_number, n.body, n.language, d.subject_id,
+          select 'note', n.id, d.title || ' · p. ' || h.page_number, n.body, n.language, null, null,
                  d.id, null, ${rank("n.search", "n.language", "n.body")}, n.updated_at
           from notes n
           join highlights h on h.id = n.highlight_id and h.deleted_at is null
           join documents d on d.id = h.document_id and d.deleted_at is null, q
-          where ${has("note")} and n.deleted_at is null ${inSubject("d.subject_id")}
+          where ${has("note")} and n.deleted_at is null ${ofDocument}
             and ${match("n.search", "n.language", "n.body")}
           union all
-          select 'highlight', h.id, d.title || ' · p. ' || h.page_number, h.text, h.language, d.subject_id,
+          select 'highlight', h.id, d.title || ' · p. ' || h.page_number, h.text, h.language, null, null,
                  d.id, h.page_number, ${rank("h.search", "h.language", "h.text")}, h.updated_at
           from highlights h join documents d on d.id = h.document_id and d.deleted_at is null, q
-          where ${has("highlight")} and h.deleted_at is null ${inSubject("d.subject_id")}
+          where ${has("highlight")} and h.deleted_at is null ${ofDocument}
             and ${match("h.search", "h.language", "h.text")}
           union all
           -- Un resultado por página del libro: su mejor fragmento.
           select * from (
-            select distinct on (c.document_id, c.page_number) 'document', d.id, d.title, c.content, c.language, d.subject_id,
+            select distinct on (c.document_id, c.page_number) 'document', d.id, d.title, c.content, c.language, null::uuid, null::uuid,
                    d.id, c.page_number, ts_rank(c.search, q.q), d.created_at
             from chunks c join documents d on d.id = c.document_id, q
-            where ${has("document")} and d.status = 'ready' and d.deleted_at is null ${inSubject("d.subject_id")}
+            where ${has("document")} and d.status = 'ready' and d.deleted_at is null ${ofDocument}
               and c.search @@ q.q
             order by c.document_id, c.page_number, ts_rank(c.search, q.q) desc
           ) c
         ),
         top as (select * from hits order by score desc, at desc limit ${limit})
         -- ts_headline solo sobre los resultados finales. Lo 'simple' se marca con el diccionario con el que coincidió.
-        select top.type, top.id, top.title, top.subject_id, top.document_id, top.page_number, top.score,
+        select top.type, top.id, top.title, coalesce(top.subject_id, ${firstSubject(sql`coalesce(top.reading_id, ${readingOfDocument(sql`top.document_id`)})`)}) as subject_id, top.document_id, top.page_number, top.score,
                ts_headline(
                  case when top.lang <> 'simple'::regconfig then top.lang
                       when to_tsvector('spanish', top.body) @@ q.q then 'spanish'::regconfig else 'english'::regconfig end,

@@ -16,7 +16,15 @@ import { scopeFilter, search, withNeighbors, type Fragment } from "./rag";
 import { iso } from "./subjects";
 
 export const NOT_FOUND = "No está en tus documentos.";
-const SCOPES: readonly AskScope["type"][] = ["subject", "page", "document"];
+const SCOPES: readonly AskScope["type"][] = ["subject", "page", "document", "library"];
+/** Las filas de un alcance; toda la biblioteca no tiene id. */
+const idOf = (s: AskScope) => (s.type === "library" ? null : s.id);
+const sameScope = (s: AskScope) =>
+  and(eq(assistantMessages.scopeType, s.type), s.type === "library" ? isNull(assistantMessages.scopeId) : eq(assistantMessages.scopeId, s.id));
+function scopeOf(v: ReturnType<typeof check>, type: string, id: string): AskScope {
+  const t = v.oneOf(type, SCOPES);
+  return t === "library" ? { type: t } : { type: t, id: v.uuid(id) };
+}
 
 const SYSTEM = `Eres el asistente de estudio de un estudiante. Respondes SOLO con la información de los fragmentos de sus documentos que vienen en el mensaje del usuario.
 
@@ -72,12 +80,12 @@ function parse(body: unknown): AskRequest {
   const highlightIds = v.arrayOpt("highlight_ids");
   const raw = (body as Record<string, unknown> | null)?.scope;
   const s = check(raw);
-  const scope = { type: s.oneOf("type", SCOPES), id: s.uuid("id") };
+  const scope = scopeOf(s, "type", "id");
   const fields: Record<string, string> = {};
   try {
     s.done();
   } catch (e) {
-    if (e instanceof ApiErr) fields.scope = "{ type: subject | page | document, id: UUID }";
+    if (e instanceof ApiErr) fields.scope = "{ type: subject | page | document, id: UUID } o { type: library }";
   }
   try {
     v.done();
@@ -111,7 +119,7 @@ export async function prepareAsk(userId: string, body: unknown, opts: { quota?: 
     await scopeFilter(tx, req.scope);
     if (req.highlight_ids) {
       const hs = await aliveHighlights(tx, req.highlight_ids); // ajeno o en la papelera: 404
-      if (hs[0].documentId !== req.scope.id) throw invalid({ highlight_ids: "deben ser del documento del alcance" });
+      if (hs[0].documentId !== idOf(req.scope)) throw invalid({ highlight_ids: "deben ser del documento del alcance" });
       const text = hs.map((h) => h.text).join("\n");
       // Antes de reservar y gastar cupo: es el mismo tope de texto que el de los comandos con IA.
       if (text.length > MAX_SELECTION_CHARS) throw new ApiErr(413, "too_large", "La selección es demasiado larga: elige menos páginas.");
@@ -119,19 +127,19 @@ export async function prepareAsk(userId: string, body: unknown, opts: { quota?: 
     }
     if (!req.highlight_id) return undefined;
     const { h } = await aliveHighlight(tx, req.highlight_id); // ajeno o en la papelera: 404
-    if (h.documentId !== req.scope.id) throw invalid({ highlight_id: "debe ser del documento del alcance" });
+    if (h.documentId !== idOf(req.scope)) throw invalid({ highlight_id: "debe ser del documento del alcance" });
     return { text: h.text, page_number: h.pageNumber };
   });
   const prev = await withUser(userId, async (tx): Promise<{ reservedAt: string } | { replay: typeof assistantMessages.$inferSelect }> => {
     // La fila sin respuesta reserva el id: un POST repetido o simultáneo no gasta cupo ni llama al modelo otra vez.
     const [row] = await tx
       .insert(assistantMessages)
-      .values({ id: req.id, userId, scopeType: req.scope.type, scopeId: req.scope.id, question: req.question })
+      .values({ id: req.id, userId, scopeType: req.scope.type, scopeId: idOf(req.scope), question: req.question })
       .onConflictDoNothing({ target: assistantMessages.id })
       .returning();
     if (row) return { reservedAt: row.createdAt };
     const [p] = await tx.select().from(assistantMessages).where(eq(assistantMessages.id, req.id));
-    if (!p || p.scopeType !== req.scope.type || p.scopeId !== req.scope.id || p.question !== req.question)
+    if (!p || p.scopeType !== req.scope.type || p.scopeId !== idOf(req.scope) || p.question !== req.question)
       throw new ApiErr(409, "id_conflict", "Ese ID ya existe con otros datos.");
     if (p.answer !== null) return { replay: p };
     // Sin respuesta y reciente: otro POST la está respondiendo. Vieja: el proceso cayó a mitad y se retoma.
@@ -249,12 +257,11 @@ export async function runAsk(p: Prepared, send: Send = () => {}, signal?: AbortS
  * que se están respondiendo (sin respuesta y de hace menos de 2 min): su reserva es la que les deja guardar la respuesta. */
 export async function clearMessages(userId: string, q: Record<string, string | undefined>) {
   const v = check(q);
-  const scopeType = v.oneOf("scope_type", SCOPES);
-  const scopeId = v.uuid("scope_id");
+  const scope = scopeOf(v, "scope_type", "scope_id");
   v.done();
   const enCurso = and(isNull(assistantMessages.answer), sql`${assistantMessages.createdAt} >= now() - interval '2 minutes'`);
   await withUser(userId, (tx) =>
-    tx.delete(assistantMessages).where(and(eq(assistantMessages.scopeType, scopeType), eq(assistantMessages.scopeId, scopeId), not(enCurso!))),
+    tx.delete(assistantMessages).where(and(sameScope(scope), not(enCurso!))),
   );
 }
 
@@ -266,8 +273,7 @@ export async function ask(userId: string, body: unknown, opts: { quota?: boolean
 /** Historial de un alcance, del más nuevo al más viejo, de 50 en 50. */
 export async function messages(userId: string, q: Record<string, string | undefined>) {
   const v = check(q);
-  const scopeType = v.oneOf("scope_type", SCOPES);
-  const scopeId = v.uuid("scope_id");
+  const scope = scopeOf(v, "scope_type", "scope_id");
   const cursor = q.cursor === undefined ? undefined : v.uuid("cursor");
   v.done();
   return withUser(userId, async (tx) => {
@@ -276,8 +282,7 @@ export async function messages(userId: string, q: Record<string, string | undefi
       .from(assistantMessages)
       .where(
         and(
-          eq(assistantMessages.scopeType, scopeType),
-          eq(assistantMessages.scopeId, scopeId),
+          sameScope(scope),
           cursor ? lt(assistantMessages.id, cursor) : undefined,
         ),
       )

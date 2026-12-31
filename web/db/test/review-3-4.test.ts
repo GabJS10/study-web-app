@@ -8,8 +8,9 @@ import { auth } from "../../lib/auth";
 import { db, withUser } from "../../lib/db";
 import { consume, quota, WEEKLY_LIMIT } from "../../lib/quota";
 import * as subjects from "../../lib/subjects";
-import { aiCalls, assistantMessages, chunks, documents } from "../schema";
+import { aiCalls, assistantMessages, chunks } from "../schema";
 import { conClave } from "./sesion";
+import { insertarPdf } from "./libro";
 
 process.env.REDIS_URL = "redis://127.0.0.1:6379/14"; // la de pruebas (ver assistant.test.ts)
 process.env.OPENROUTER_API_KEY ??= "clave-de-prueba";
@@ -34,7 +35,7 @@ async function conLibro(u: string) {
   const s = await materia(u);
   const d = id();
   await withUser(u, async (tx) => {
-    await tx.insert(documents).values({ id: d, userId: u, subjectId: s, title: "Libro", fileName: "l.pdf", s3Key: `pdfs/${u}/${d}.pdf`, bytes: 1, status: "ready" });
+    await insertarPdf(tx, { id: d, userId: u, subjectId: s, title: "Libro", fileName: "l.pdf", s3Key: `pdfs/${u}/${d}.pdf`, bytes: 1, status: "ready" });
     await tx.insert(chunks).values([
       { id: id(), documentId: d, userId: u, pageNumber: 3, chunkIndex: 0, content: "Galileo, proceso de 1616", language: "spanish", embedding: vec(0) },
       { id: id(), documentId: d, userId: u, pageNumber: 4, chunkIndex: 1, content: "Galileo, proceso de 1633", language: "spanish", embedding: vec(0, 1, 0.5) },

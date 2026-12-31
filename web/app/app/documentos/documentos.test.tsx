@@ -19,7 +19,8 @@ const { Documentos } = await import("./documentos");
 
 const doc = (extra: Partial<Document>): Document => ({
   id: "d1",
-  subject_id: "s1",
+  reading_id: "d1",
+  subject_ids: ["s1"],
   title: "Capítulo 4",
   file_name: "cap4.pdf",
   bytes: 2 * 1024 * 1024,
@@ -51,9 +52,9 @@ describe("documentos", () => {
     expect(screen.getByText("Cargando…")).toBeTruthy();
     expect(screen.queryByText(/Crea una materia/)).toBeNull();
     await screen.findByText("Costos");
-    expect(screen.queryByText(/todavía no tiene PDF/)).toBeNull();
+    expect(screen.queryByText(/Todavía no hay PDF/)).toBeNull();
     await act(async () => llegan({ items: [] }));
-    expect(screen.getByText(/todavía no tiene PDF/)).toBeTruthy();
+    expect(screen.getByText(/Todavía no hay PDF/)).toBeTruthy();
     expect(screen.queryByText("Cargando…")).toBeNull();
   });
 
@@ -64,7 +65,7 @@ describe("documentos", () => {
     render(<Documentos />);
     expect((await screen.findByRole("status")).textContent).toBe("Procesando");
     await act(() => vi.advanceTimersByTimeAsync(3000));
-    const lista = screen.getByRole("table", { name: "PDF de la materia" });
+    const lista = screen.getByRole("table", { name: "PDF" });
     expect(await within(lista).findByText("30")).toBeTruthy();
     expect(within(lista).queryByText("Procesando")).toBeNull();
     expect(within(lista).getByRole("link", { name: "Capítulo 4" })).toBeTruthy();

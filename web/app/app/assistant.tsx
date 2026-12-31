@@ -51,7 +51,7 @@ export function Assistant() {
   const [open, setOpen] = useState(false);
   const cerrar = () => startTransition(() => setOpen(false));
   const [page, setPage] = useState(openPageContext);
-  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [subjects, setSubjects] = useState<Subject[] | null>(null); // null: aún no llegan
   const [chosen, setChosen] = useState<Id | "">("");
   const [titles, setTitles] = useState<Map<Id, string>>(new Map());
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -96,9 +96,10 @@ export function Assistant() {
   useEffect(() => {
     if (escrita) campo.current?.focus();
   }, [escrita]);
-  const subjectId = page.subject_id ?? (chosen || subjects[0]?.id || null);
-  const scope: AskScope | null = about ? { type: "document", id: about.document_id } : page.page_id ? { type: "page", id: page.page_id } : subjectId ? { type: "subject", id: subjectId } : null;
-  const scopeKey = scope ? `${scope.type}:${scope.id}` : "";
+  const subjectId = page.subject_id ?? (chosen || subjects?.[0]?.id || null);
+  const suelto = !page.subject_id && page.document_id; // un libro que no está en ninguna materia: se pregunta a su PDF
+  const scope: AskScope | null = about ? { type: "document", id: about.document_id } : page.page_id ? { type: "page", id: page.page_id } : suelto ? { type: "document", id: suelto } : subjectId ? { type: "subject", id: subjectId } : subjects ? { type: "library" } : null;
+  const scopeKey = !scope ? "" : scope.type === "library" ? "library" : `${scope.type}:${scope.id}`;
 
   useEffect(() => {
     if (!open) return;
@@ -132,9 +133,9 @@ export function Assistant() {
   }, [open, scopeKey]);
 
   useEffect(() => {
-    if (!open || !subjectId) return;
-    api.listDocuments(subjectId).then((r) => setTitles(new Map(r.items.map((d) => [d.id, d.title]))), () => {});
-  }, [open, subjectId]);
+    if (!open) return;
+    api.listDocuments().then((r) => setTitles(new Map(r.items.map((d) => [d.id, d.title]))), () => {});
+  }, [open]);
 
   const update = useCallback((id: Id, patch: (t: Turn) => Partial<Turn>) => setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch(t) } : t))), []);
 
@@ -228,16 +229,16 @@ export function Assistant() {
               ✕
             </button>
           </div>
-          {about ? (
+          {about || suelto ? (
             <p className="text-xs text-muted">Responde con este documento.</p>
           ) : page.page_id ? (
-            <p className="text-xs text-muted">Responde con esta página y su materia.</p>
+            <p className="text-xs text-muted">{page.subject_id ? "Responde con esta página y su materia." : "Responde con esta página y su libro, o con toda tu biblioteca."}</p>
           ) : (
             <label className="flex items-center gap-2 text-sm text-ink-2">
               Materia
               {subjectId && <CuadroMateria id={subjectId} />}
               <select value={subjectId ?? ""} onChange={(e) => setChosen(e.target.value)} className="h-[30px] rounded-control border border-line bg-sheet px-2 text-ink">
-                {subjects.map((s) => (
+                {subjects?.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
                   </option>

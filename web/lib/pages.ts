@@ -1,8 +1,9 @@
-// Servicio de páginas (00.2): árbol por materia, contenido de BlockNote con versión, mover y papelera.
+// Servicio de páginas (00.2), los cuadernos de Atril: cada árbol es de una Sala, de un libro o de ninguno (sueltas); contenido de BlockNote con versión, mover y papelera.
 import { isDeepStrictEqual } from "node:util";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { generateNKeysBetween } from "fractional-indexing";
+import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
-import { pages, subjects } from "../db/schema";
+import { flashcards, pages, quizzes, readings, subjects } from "../db/schema";
 import type { MovePage, Page, PageSummary } from "./api-types";
 import { lockUser, type Tx, withUser } from "./db";
 import { ApiErr, check, invalid, notFound } from "./http";
@@ -13,9 +14,10 @@ import { detectLanguage } from "./page-text";
 import { breakLinksTo, syncLinks } from "./links";
 
 type Row = typeof pages.$inferSelect;
-const toSummary = (r: Row): PageSummary => ({
+const toSummary = (r: Omit<Row, "content" | "plainText" | "search">): PageSummary => ({
   id: r.id,
   subject_id: r.subjectId,
+  reading_id: r.readingId,
   parent_page_id: r.parentPageId,
   title: r.title,
   icon: r.icon,
@@ -53,9 +55,30 @@ function textColumns(title: string, content: unknown[]) {
   return { plainText, language: detectLanguage(`${title}\n${plainText}`) };
 }
 
-async function assertSubject(tx: Tx, id: string) {
-  const [s] = await tx.select({ id: subjects.id }).from(subjects).where(and(eq(subjects.id, id), isNull(subjects.deletedAt)));
-  if (!s) throw notFound();
+/** Dónde vive una página: en una Sala, en un libro o suelta (los dos null). Las subpáginas, donde su página. */
+type Place = { subjectId: string | null; readingId: string | null };
+const samePlace = (a: Place, b: Place) => a.subjectId === b.subjectId && a.readingId === b.readingId;
+
+async function assertPlace(tx: Tx, { subjectId, readingId }: Place) {
+  if (subjectId && readingId) throw invalid({ reading_id: "pasa subject_id o reading_id, no los dos" });
+  const [found] = subjectId
+    ? await tx.select({ id: subjects.id }).from(subjects).where(and(eq(subjects.id, subjectId), isNull(subjects.deletedAt)))
+    : readingId
+      ? await tx.select({ id: readings.id }).from(readings).where(and(eq(readings.id, readingId), isNull(readings.deletedAt)))
+      : [true];
+  if (!found) throw notFound();
+}
+
+const loose = and(isNull(pages.subjectId), isNull(pages.readingId), alive);
+
+/** Deja sueltas las páginas vivas de una Sala o un libro que se manda a la papelera, después de las que ya lo estaban.
+ * Quien llama ya tomó lockUser. */
+export async function loosen(tx: Tx, where: SQL) {
+  const roots = await tx.select({ id: pages.id }).from(pages).where(and(where, alive, isNull(pages.parentPageId))).orderBy(asc(pages.position), asc(pages.id));
+  const [{ last }] = await tx.select({ last: sql<string | null>`max(${pages.position})` }).from(pages).where(and(loose, isNull(pages.parentPageId)));
+  const keys = generateNKeysBetween(last, null, roots.length);
+  for (const [i, r] of roots.entries()) await tx.update(pages).set({ position: keys[i] }).where(eq(pages.id, r.id));
+  await tx.update(pages).set({ subjectId: null, readingId: null }).where(and(where, alive));
 }
 
 async function alivePage(tx: Tx, id: string) {
@@ -74,11 +97,27 @@ async function subtree(tx: Tx, id: string): Promise<string[]> {
   return rows.map((r) => r.id);
 }
 
+// Sin `content`: puede pesar 2 MB por página y el árbol no lo usa.
+const list = (tx: Tx, where: SQL | undefined) =>
+  tx.query.pages
+    .findMany({ where: and(where, alive), columns: { content: false, plainText: false, search: false }, orderBy: asc(pages.position) })
+    .then((rows) => rows.map(toSummary));
+
 export function tree(userId: string, subjectId: string) {
   return withUser(userId, async (tx) => {
-    await assertSubject(tx, subjectId);
-    const rows = await tx.select().from(pages).where(and(eq(pages.subjectId, subjectId), alive)).orderBy(asc(pages.position));
-    return rows.map(toSummary);
+    await assertPlace(tx, { subjectId, readingId: null });
+    return list(tx, eq(pages.subjectId, subjectId));
+  });
+}
+
+/** Las páginas de un libro, o todas las del usuario. */
+export function listAll(userId: string, q: Record<string, string | undefined>) {
+  const v = check(q);
+  const readingId = v.uuidOpt("reading_id");
+  v.done();
+  return withUser(userId, async (tx) => {
+    if (readingId) await assertPlace(tx, { subjectId: null, readingId });
+    return list(tx, readingId ? eq(pages.readingId, readingId) : undefined);
   });
 }
 
@@ -86,7 +125,8 @@ export async function create(userId: string, body: unknown): Promise<{ page: Pag
   const v = check(body);
   const input = {
     id: v.uuid("id"),
-    subjectId: v.uuid("subject_id"),
+    subjectId: v.uuidOrNull("subject_id") ?? null,
+    readingId: v.uuidOrNull("reading_id") ?? null,
     parentPageId: v.uuidOrNull("parent_page_id") ?? null,
     title: v.strOpt("title") ?? "",
     icon: v.strOrNull("icon", 32) ?? null,
@@ -98,11 +138,11 @@ export async function create(userId: string, body: unknown): Promise<{ page: Pag
   const text = textColumns(input.title, input.content);
   return withUser(userId, async (tx) => {
     await lockTree(tx, userId);
-    await assertSubject(tx, input.subjectId);
+    await assertPlace(tx, input);
     if (input.parentPageId) {
       const parent = await alivePage(tx, input.parentPageId);
-      if (!parent || parent.subjectId !== input.subjectId)
-        throw invalid({ parent_page_id: "la página padre no existe en esa materia" });
+      if (!parent || !samePlace(parent, input))
+        throw invalid({ parent_page_id: "la página padre no existe en ese lugar" });
     }
     const [row] = await tx
       .insert(pages)
@@ -118,7 +158,7 @@ export async function create(userId: string, body: unknown): Promise<{ page: Pag
     const same =
       prev &&
       !prev.deletedAt &&
-      prev.subjectId === input.subjectId &&
+      samePlace(prev, input) &&
       prev.parentPageId === input.parentPageId &&
       prev.title === input.title &&
       prev.icon === input.icon &&
@@ -176,7 +216,8 @@ export async function update(userId: string, id: string, body: unknown) {
 export async function move(userId: string, id: string, body: unknown) {
   const v = check(body);
   const input: MovePage = {
-    subject_id: v.uuidOpt("subject_id"),
+    subject_id: v.uuidOrNull("subject_id"),
+    reading_id: v.uuidOrNull("reading_id"),
     parent_page_id: v.uuidOrNull("parent_page_id") as string | null,
     position: v.position(),
   };
@@ -187,23 +228,33 @@ export async function move(userId: string, id: string, body: unknown) {
     await lockTree(tx, userId);
     const page = await alivePage(tx, id);
     if (!page) throw notFound();
-    const subjectId = input.subject_id ?? page.subjectId;
-    if (subjectId !== page.subjectId) await assertSubject(tx, subjectId);
+    // Sin subject_id ni reading_id se queda donde está; con alguno, va justo ahí (null: suelta).
+    const stays = input.subject_id === undefined && input.reading_id === undefined;
+    const place: Place = stays ? page : { subjectId: input.subject_id ?? null, readingId: input.reading_id ?? null };
+    const moves = !samePlace(place, page);
+    if (moves) await assertPlace(tx, place);
     const family = await subtree(tx, id);
     if (input.parent_page_id) {
       if (family.includes(input.parent_page_id))
         throw invalid({ parent_page_id: "no se puede mover una página dentro de sí misma o de sus subpáginas" });
       const parent = await alivePage(tx, input.parent_page_id);
-      if (!parent || parent.subjectId !== subjectId)
-        throw invalid({ parent_page_id: "la página padre no existe en esa materia" });
+      if (!parent || !samePlace(parent, place))
+        throw invalid({ parent_page_id: "la página padre no existe en ese lugar" });
     }
     const [row] = await tx
       .update(pages)
-      .set({ subjectId, parentPageId: input.parent_page_id, position: input.position })
+      .set({ subjectId: place.subjectId, readingId: place.readingId, parentPageId: input.parent_page_id, position: input.position })
       .where(eq(pages.id, id))
       .returning();
-    // Las subpáginas acompañan a la página a la otra materia.
-    if (subjectId !== page.subjectId) await tx.update(pages).set({ subjectId }).where(inArray(pages.id, family));
+    // Las subpáginas acompañan a la página, y sus tarjetas y quizzes también.
+    if (moves) {
+      await tx.update(pages).set({ subjectId: place.subjectId, readingId: place.readingId }).where(inArray(pages.id, family));
+      for (const t of [flashcards, quizzes])
+        await tx
+          .update(t)
+          .set({ subjectId: place.subjectId })
+          .where(and(inArray(t.pageId, family), sql`${t.subjectId} is not distinct from ${page.subjectId}::uuid`)); // no las de otra materia ya borrada
+    }
     return toSummary(row);
   });
 }

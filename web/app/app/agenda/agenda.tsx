@@ -8,6 +8,7 @@ import type { Id, LocalDate, Reading, ReadingStatus, Subject, Task, TaskStatus, 
 import { addMonths, byPosition, dropInColumn, fechaCorta, groupByDay, localDay, monthGrid, moveInColumn } from "@/lib/agenda";
 import { positionAtEnd } from "@/lib/tree";
 import { CuadroMateria } from "../color-materia";
+import { confirmar } from "../confirmar";
 import { PRIMARY } from "../repaso/repaso";
 
 type View = "table" | "calendar" | "board";
@@ -56,6 +57,8 @@ const STAGE: Record<TaskStatus | ReadingStatus, [number, string]> = {
 };
 
 const dayLabel = (d: LocalDate) => `${Number(d.slice(8))} de ${MONTHS[Number(d.slice(5, 7)) - 1]} de ${d.slice(0, 4)}`;
+/** La materia que se muestra: de un libro, la primera de sus Salas. */
+const materiaDe = (x: Task | Reading) => ("kind" in x ? x.subject_id : (x.subject_ids[0] ?? null));
 const kindOf = (x: Task | Reading): Kind => ("kind" in x ? x.kind : "reading");
 const dayOf = (x: Task | Reading) => ("kind" in x ? x.due_date : x.target_date);
 const ref = (x: Task | Reading): Ref => ({ kind: "kind" in x ? "task" : "reading", id: x.id });
@@ -151,7 +154,7 @@ export function Agenda() {
         const r = await api.createReading({
           id: v7(),
           title: "Nueva lectura",
-          subject_id,
+          subject_ids: subject_id ? [subject_id] : [],
           position: positionAtEnd(readings.filter((x) => x.status === "to_read")),
         });
         setReadings((rs) => [...rs, r]);
@@ -187,7 +190,7 @@ export function Agenda() {
     }
   }
 
-  const visible = <T extends { subject_id: Id | null }>(xs: T[]) => (subjectFilter ? xs.filter((x) => x.subject_id === subjectFilter) : xs);
+  const visible = <T extends Task | Reading>(xs: T[]) => (subjectFilter ? xs.filter((x) => ("kind" in x ? x.subject_id === subjectFilter : x.subject_ids.includes(subjectFilter))) : xs);
   const shownTasks = visible(tasks);
   const shownReadings = visible(readings);
   const subjectById = useMemo(() => new Map(subjects.map((s) => [s.id, s])), [subjects]);
@@ -339,7 +342,7 @@ function Chip({ x, materia, lista, onOpen }: { x: Task | Reading; materia?: stri
       title={`${KIND_LABEL[kindOf(x)]}: ${x.title}${materia ? ` (${materia})` : ""}`}
       className={`relative flex w-full items-center gap-1 rounded-control px-1.5 py-0.5 text-left text-xs ${chipClass(x)}`}
     >
-      {x.subject_id && <CuadroMateria id={x.subject_id} />}
+      {materiaDe(x) && <CuadroMateria id={materiaDe(x)!} />}
       <span className="truncate">{x.title}</span>
       {materia && <span className={lista ? "ml-auto max-w-[40%] shrink-0 truncate" : "sr-only"}><span className="sr-only"> · </span>{materia}</span>}
     </button>
@@ -443,7 +446,7 @@ function Calendar(props: {
                     </span>
                     <div className="flex flex-col gap-0.5">
                       {((open ? all.get(day)?.shown : g?.shown) ?? []).map((x) => (
-                        <Chip key={x.id} x={x} materia={x.subject_id ? subjectById.get(x.subject_id)?.name : undefined} onOpen={() => onOpen(x)} />
+                        <Chip key={x.id} x={x} materia={subjectById.get(materiaDe(x) ?? "")?.name} onOpen={() => onOpen(x)} />
                       ))}
                       {g && g.more > 0 && (
                         <button onClick={() => setExpanded(open ? null : day)} className="text-left text-xs text-muted underline">
@@ -470,7 +473,7 @@ function Calendar(props: {
             </h3>
             <div className="flex flex-col gap-1">
               {all.get(d)!.shown.map((x) => (
-                <Chip lista key={x.id} x={x} materia={x.subject_id ? subjectById.get(x.subject_id)?.name : undefined} onOpen={() => onOpen(x)} />
+                <Chip lista key={x.id} x={x} materia={subjectById.get(materiaDe(x) ?? "")?.name} onOpen={() => onOpen(x)} />
               ))}
             </div>
           </li>
@@ -543,10 +546,10 @@ function Board<S extends string>(props: {
                     </button>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
                       <span className={`rounded-control px-1.5 ${chipClass(x)}`}>{KIND_LABEL[kindOf(x)]}</span>
-                      {x.subject_id && (
+                      {materiaDe(x) && (
                         <span className="flex items-center gap-1">
-                          <CuadroMateria id={x.subject_id} />
-                          {subjectById.get(x.subject_id)?.name}
+                          <CuadroMateria id={materiaDe(x)!} />
+                          {subjectById.get(materiaDe(x)!)?.name}
                         </span>
                       )}
                       {dayOf(x) && <span>{fechaCorta(dayOf(x)!)}</span>}
@@ -577,7 +580,7 @@ function Table({ items, subjectById, onOpen, vacio }: { items: (Task | Reading)[
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "day", dir: 1 });
   const [kind, setKind] = useState<Kind | "">("");
   const [stage, setStage] = useState<number | "">("");
-  const subjectName = (x: Task | Reading) => (x.subject_id ? (subjectById.get(x.subject_id)?.name ?? "") : "");
+  const subjectName = (x: Task | Reading) => subjectById.get(materiaDe(x) ?? "")?.name ?? "";
   const value: Record<SortKey, (x: Task | Reading) => string | number> = {
     title: (x) => x.title.toLocaleLowerCase(),
     kind: (x) => KIND_LABEL[kindOf(x)],
@@ -656,9 +659,9 @@ function Table({ items, subjectById, onOpen, vacio }: { items: (Task | Reading)[
                   <span className={`rounded-control px-1.5 text-xs ${chipClass(x)}`}>{KIND_LABEL[kindOf(x)]}</span>
                 </td>
                 <td className="py-2 pr-3 text-ink-2">
-                  {x.subject_id && (
+                  {materiaDe(x) && (
                     <span className="flex items-center gap-1.5">
-                      <CuadroMateria id={x.subject_id} />
+                      <CuadroMateria id={materiaDe(x)!} />
                       {subjectName(x)}
                     </span>
                   )}
@@ -737,17 +740,40 @@ function Panel(props: {
         Título
         <input value={draft.title} maxLength={300} onChange={(e) => set({ title: e.target.value })} className={field} />
       </label>
-      <label className="flex flex-col gap-1 text-xs text-ink-2">
-        Materia
-        <select value={draft.subject_id ?? ""} onChange={(e) => set({ subject_id: e.target.value || null })} className={field}>
-          <option value="">Sin materia</option>
-          {subjects.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      {isTask ? (
+        <label className="flex flex-col gap-1 text-xs text-ink-2">
+          Materia
+          <select value={(draft as Task).subject_id ?? ""} onChange={(e) => set({ subject_id: e.target.value || null })} className={field}>
+            <option value="">Sin materia</option>
+            {subjects.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        subjects.length > 0 && (
+          <fieldset className="flex flex-col gap-1 text-xs text-ink-2">
+            <legend className="mb-1">Materias</legend>
+            <div className="flex max-h-40 flex-col gap-1 overflow-y-auto rounded-control border border-line px-2 py-1.5 text-sm text-ink">
+              {subjects.map((s) => {
+                const ids = (draft as Reading).subject_ids;
+                return (
+                  <label key={s.id} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={ids.includes(s.id)}
+                      onChange={(e) => set({ subject_ids: e.target.checked ? [...ids, s.id] : ids.filter((x) => x !== s.id) })}
+                    />
+                    {s.name}
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        )
+      )}
 
       {isTask ? (
         <>
@@ -818,6 +844,7 @@ function Panel(props: {
               <input
                 type="number"
                 min={1}
+                disabled={!!(draft as Reading).document_id} // las dice el PDF
                 value={(draft as Reading).total_pages ?? ""}
                 onChange={(e) => set({ total_pages: int(e.target.value) || null })}
                 className={field}
@@ -848,7 +875,9 @@ function Panel(props: {
       )}
 
       <button
-        onClick={() => {
+        onClick={async () => {
+          const conPdf = !isTask && (item as Reading).document_id;
+          if (conPdf && !(await confirmar("Este libro tiene un PDF: también irá a la papelera, con sus subrayados y notas.", "Mandar a la papelera"))) return;
           // Lo que estaba por guardarse ya no importa: no se envía un PATCH a lo que se manda a la papelera.
           clearTimeout(timer.current);
           pending.current = {};

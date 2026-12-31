@@ -14,6 +14,8 @@ import { publicarColores, SIN_COLOR } from "./color-materia";
 import { confirmar } from "./confirmar";
 
 const DRAG_TYPE = "application/x-estudio-page";
+/** Clave de las páginas que no están en ninguna materia (se quedan sueltas al borrar la suya). */
+const SUELTAS = "sueltas";
 const PLEGADA_KEY = "estudio:barra:plegada";
 
 /** Lo guardado; sin nada guardado, plegada en pantallas estrechas. */
@@ -79,10 +81,10 @@ export function Sidebar() {
       // Si las páginas fallan, las materias que ya se ven quedan al día. Las nuevas esperan a sus páginas: crear una
       // página o mandar la materia a la papelera las necesita.
       setSubjects((antes) => antes.map((s) => items.find((x) => x.id === s.id) ?? s));
-      const lists = await Promise.all(items.map((s) => api.listPages(s.id)));
+      const todas = (await api.listAllPages()).items;
       if (n !== loadSeq.current) return;
       setSubjects(items);
-      setPages(Object.fromEntries(items.map((s, i) => [s.id, lists[i].items])));
+      setPages(Object.groupBy(todas, (p) => p.subject_id ?? p.reading_id ?? SUELTAS) as Record<Id, PageSummary[]>);
       setError("");
     } catch (e) {
       if (n === loadSeq.current) setError((e as Error).message);
@@ -151,28 +153,27 @@ export function Sidebar() {
   const createSubject = (name: string) =>
     run(() => api.createSubject({ id: v7(), name, position: positionAtEnd(subjects) }));
 
-  const createPage = (subjectId: Id, parentId: Id | null) =>
+  const createPage = (subjectId: Id | typeof SUELTAS, parentId: Id | null) =>
     run(async () => {
       const siblings = (pages[subjectId] ?? []).filter((p) => p.parent_page_id === parentId);
-      const page = await api.createPage({ id: v7(), subject_id: subjectId, parent_page_id: parentId, position: positionAtEnd(siblings) });
+      const page = await api.createPage({ id: v7(), subject_id: subjectId === SUELTAS ? null : subjectId, parent_page_id: parentId, position: positionAtEnd(siblings) });
       router.push(`/app/p/${page.id}`);
     });
 
   const trashSubject = async (s: Subject) => {
-    if (!(await confirmar(`¿Mandar «${s.name}» y todas sus páginas a la papelera?`, "Mandar a la papelera"))) return;
+    if (!(await confirmar(`¿Mandar «${s.name}» a la papelera? Sus PDF, páginas y tarjetas se conservan, sin materia.`, "Mandar a la papelera"))) return;
     run(() => api.deleteSubject(s.id));
-    if (currentId && pages[s.id]?.some((p) => p.id === currentId)) router.push("/app");
   };
 
   const trashPage = async (p: PageSummary) => {
     if (!(await confirmar(`¿Mandar «${p.title || "Sin título"}» y sus subpáginas a la papelera?`, "Mandar a la papelera"))) return;
-    const all = pages[p.subject_id] ?? [];
+    const all = pages[p.subject_id ?? p.reading_id ?? SUELTAS] ?? [];
     run(() => api.deletePage(p.id));
     if (currentId && isInside(all, p.id, currentId)) router.push("/app");
   };
 
   /** Mueve `draggedId` respecto de `target` (o al final de la materia si no hay target). */
-  const move = (draggedId: Id, subjectId: Id, target: Id | null, where: Drop) => {
+  const move = (draggedId: Id, subjectId: Id | typeof SUELTAS, target: Id | null, where: Drop) => {
     const all = pages[subjectId] ?? [];
     if (target && isInside(Object.values(pages).flat(), draggedId, target)) {
       setError("No puedes mover una página dentro de sí misma.");
@@ -181,7 +182,7 @@ export function Sidebar() {
     const to = target
       ? dropTarget(all, draggedId, target, where)
       : { parent_page_id: null, position: positionAtEnd(all.filter((p) => p.parent_page_id === null && p.id !== draggedId)) };
-    run(() => api.movePage(draggedId, { subject_id: subjectId, ...to }).then(notifyPagesChanged));
+    run(() => api.movePage(draggedId, { subject_id: subjectId === SUELTAS ? null : subjectId, ...to }).then(notifyPagesChanged));
   };
 
   const btnBarra = "flex size-7 shrink-0 items-center justify-center rounded-control text-muted transition-colors duration-(--dur-1) hover:bg-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-accent";
@@ -393,6 +394,22 @@ export function Sidebar() {
             );
           })}
       </ul>
+
+      {!!pages[SUELTAS]?.length && (
+        <section aria-label="Páginas sin materia" className="flex flex-col gap-px">
+          <h2 className="etiqueta px-2.5 pt-1">Sin materia</h2>
+          <PageList
+            nodes={buildTree(pages[SUELTAS])}
+            depth={1}
+            currentId={currentId}
+            onCreate={(parent) => createPage(SUELTAS, parent)}
+            onTrash={trashPage}
+            onMove={(dragged, target, where) => move(dragged, SUELTAS, target, where)}
+            collapsed={collapsed}
+            onToggle={(id, open) => setCollapsed((c) => ({ ...c, [id]: open }))}
+          />
+        </section>
+      )}
 
       <NewSubject onCreate={createSubject} />
 

@@ -165,12 +165,13 @@ export function Reader({ id }: { id: Id }) {
   }, [page, pages]);
 
   // El asistente (y el pomodoro) toman como alcance la materia del PDF abierto.
-  const subjectId = doc?.subject_id;
+  const cargado = !!doc;
+  const subjectId = doc?.subject_ids[0] ?? null;
   useEffect(() => {
-    if (!subjectId) return;
-    notifyPageOpen({ subject_id: subjectId, page_id: null });
+    if (!cargado) return;
+    notifyPageOpen({ subject_id: subjectId, page_id: null, document_id: id });
     return () => notifyPageOpen(null);
-  }, [subjectId]);
+  }, [cargado, subjectId, id]);
 
   const notesOf = useMemo(() => {
     const m = new Map<Id, Note[]>();

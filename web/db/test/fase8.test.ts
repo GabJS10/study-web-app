@@ -11,8 +11,9 @@ import { db, withUser } from "../../lib/db";
 import * as models from "../../lib/models";
 import * as pages from "../../lib/pages";
 import * as subjects from "../../lib/subjects";
-import { chunks, documents, evalRuns } from "../schema";
+import { chunks, evalRuns } from "../schema";
 import { conClave } from "./sesion";
+import { insertarPdf } from "./libro";
 
 process.env.REDIS_URL = "redis://127.0.0.1:6379/14"; // base aparte, como en assistant.test.ts
 process.env.OPENROUTER_API_KEY ??= "clave-de-prueba";
@@ -173,7 +174,7 @@ describe("gateway con el modelo elegido", () => {
     const s = (await subjects.create(u, { id: id(), name: "Costos", position: "a0" })).subject.id;
     const d = id();
     await withUser(u, (tx) =>
-      tx.insert(documents).values({ id: d, userId: u, subjectId: s, title: "Libro", fileName: "l.pdf", s3Key: `pdfs/${u}/${d}.pdf`, bytes: 1, pageCount: 10, status: "ready" }),
+      insertarPdf(tx, { id: d, userId: u, subjectId: s, title: "Libro", fileName: "l.pdf", s3Key: `pdfs/${u}/${d}.pdf`, bytes: 1, pageCount: 10, status: "ready" }),
     );
     const v = new Array(1024).fill(0);
     v[0] = 1;

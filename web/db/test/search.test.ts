@@ -11,7 +11,8 @@ import * as notes from "../../lib/notes";
 import * as pages from "../../lib/pages";
 import { search } from "../../lib/search";
 import * as subjects from "../../lib/subjects";
-import { chunks, documents as documentsT, notes as notesT } from "../schema";
+import { chunks, notes as notesT } from "../schema";
+import { insertarPdf } from "./libro";
 
 const id = () => randomUUID();
 afterAll(() => db.$client.end());
@@ -29,7 +30,7 @@ const POS = (p: number) => {
 async function documento(u: string, s: string, title = "Libro de costos", status: "ready" | "processing" = "ready") {
   const d = id();
   await withUser(u, (tx) =>
-    tx.insert(documentsT).values({ id: d, userId: u, subjectId: s, title, fileName: "x.pdf", s3Key: `pdfs/${u}/${d}.pdf`, bytes: 1, pageCount: 10, status }),
+    insertarPdf(tx, { id: d, userId: u, subjectId: s, title, fileName: "x.pdf", s3Key: `pdfs/${u}/${d}.pdf`, bytes: 1, pageCount: 10, status }),
   );
   return d;
 }

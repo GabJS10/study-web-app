@@ -9,7 +9,8 @@ import * as highlights from "../../lib/highlights";
 import * as pages from "../../lib/pages";
 import * as quizzes from "../../lib/quizzes";
 import * as subjects from "../../lib/subjects";
-import { documents as documentsT, flashcards as flashcardsT } from "../schema";
+import { flashcards as flashcardsT } from "../schema";
+import { insertarPdf } from "./libro";
 
 const id = () => randomUUID();
 afterAll(() => db.$client.end());
@@ -21,7 +22,7 @@ const pagina = async (u: string, s: string) => (await pages.create(u, { id: id()
 async function subrayado(u: string, s: string) {
   const docId = id();
   await withUser(u, (tx) =>
-    tx.insert(documentsT).values({ id: docId, userId: u, subjectId: s, title: "Libro", fileName: "l.pdf", s3Key: `pdfs/${u}/${docId}.pdf`, bytes: 1, pageCount: 10, status: "ready" }),
+    insertarPdf(tx, { id: docId, userId: u, subjectId: s, title: "Libro", fileName: "l.pdf", s3Key: `pdfs/${u}/${docId}.pdf`, bytes: 1, pageCount: 10, status: "ready" }),
   );
   const r = { x1: 0.1, y1: 0.2, x2: 0.4, y2: 0.22, width: 1, height: 1, pageNumber: 3 };
   const h = await highlights.create(u, { id: id(), document_id: docId, page_number: 3, color: "yellow", text: "Costo fijo", position: { boundingRect: r, rects: [r], pageNumber: 3 } });
@@ -131,8 +132,8 @@ describe("flashcards", () => {
     expect(after).toMatchObject({ id: c.id, source_trashed: true });
     expect(await flashcards.update(u, c.id, { back: "Nueva" })).toMatchObject({ back: "Nueva", source_trashed: true });
 
-    await subjects.remove(u, s); // materia en la papelera: sus tarjetas tampoco salen
-    expect((await flashcards.list(u, {})).items).toEqual([]);
+    await subjects.remove(u, s); // las tarjetas siguen, sin materia
+    expect((await flashcards.list(u, {})).items).toMatchObject([{ id: c.id, subject_id: null }]);
   });
 });
 

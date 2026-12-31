@@ -93,7 +93,7 @@ export function PageView({ id }: { id: string }) {
   // El pomodoro liga cada sesión a la página y materia abiertas.
   const subjectId = page?.subject_id;
   useEffect(() => {
-    if (!subjectId) return;
+    if (subjectId === undefined) return; // null: una página suelta o de un libro
     notifyPageOpen({ subject_id: subjectId, page_id: id });
     return () => notifyPageOpen(null);
   }, [subjectId, id]);

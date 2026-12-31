@@ -186,7 +186,7 @@ export function Hoy() {
                 return (
                   <li key={r.id} className="flex flex-col gap-1 py-2 text-sm">
                     <span className="flex items-baseline gap-2">
-                      {r.subject_id && <CuadroMateria id={r.subject_id} />}
+                      {r.subject_ids[0] && <CuadroMateria id={r.subject_ids[0]} />}
                       {r.document_id && r.document_available ? (
                         <Link href={hrefFor("document", r.document_id)} className="flex-1 font-medium underline underline-offset-2">
                           {r.title}
