@@ -5,7 +5,7 @@ export
 # (web/lib/storage.ts espejar; `make seed` lo vuelve a subir). Vacía (S3_LOCAL_MIRROR=) lo apaga.
 S3_LOCAL_MIRROR ?= $(CURDIR)/web/.data/s3
 
-.PHONY: dev down db-reset db-pull test seed espejo smoke worker evals evals-commands evals-compare
+.PHONY: dev down db-reset migrate restore db-pull test seed espejo smoke worker evals evals-commands evals-compare
 
 # psql dentro del contenedor de Postgres. -e pasa APP_DB_PASSWORD (de .env) a 0002_roles.sql.
 PSQL = docker compose exec -T -e APP_DB_PASSWORD postgres psql -X -q -v ON_ERROR_STOP=1 -U study_owner
@@ -19,6 +19,27 @@ endef
 # Borra la base de desarrollo y aplica todas las migraciones.
 db-reset:
 	$(call recreate_db,study)
+
+# Aplica una sola migración sobre los datos que ya hay, después de guardar una copia: make migrate F=web/db/migrations/0014_libros.sql
+# Todo o nada: si falla, la base queda como estaba. DB=otra la prueba antes en una base distinta.
+# shortcut: no recuerda cuáles se aplicaron; agregar una tabla de migraciones cuando haya más de una base que mantener.
+DB ?= study
+migrate:
+	@test -f "$(F)" || { echo 'Falta F=web/db/migrations/NNNN_nombre.sql'; exit 2; }
+	@set -e; umask 077; mkdir -p web/.data/backups; \
+	  f=$$(mktemp "web/.data/backups/$(DB)-$$(date +%Y%m%d-%H%M%S)-XXXXXX.dump"); \
+	  docker compose exec -T postgres pg_dump -Fc -U study_owner $(DB) > $$f || { rm -f $$f; echo 'Sin copia no se migra.'; exit 1; }; \
+	  echo "Copia: $$f"; \
+	  $(PSQL) -1 -d $(DB) < $(F); \
+	  echo "Aplicada $(F) en $(DB). Para volver: make restore DB=$(DB) B=$$f"
+
+# Vuelve a una copia de `make migrate`: BORRA la base y la crea desde ella. Se pierde lo hecho después de la copia.
+# Primero la restaura aparte: si la copia no sirve, la base no se toca.
+restore:
+	@test -s "$(B)" || { echo 'Falta B=web/.data/backups/<copia>.dump'; exit 2; }
+	$(PSQL) -d postgres -c 'DROP DATABASE IF EXISTS $(DB)_restore WITH (FORCE)' -c 'CREATE DATABASE $(DB)_restore'
+	docker compose exec -T postgres pg_restore -U study_owner -1 -d $(DB)_restore < $(B)
+	$(PSQL) -d postgres -c 'DROP DATABASE IF EXISTS $(DB) WITH (FORCE)' -c 'ALTER DATABASE $(DB)_restore RENAME TO $(DB)'
 
 # TEST_DB permite que varios worktrees prueben en paralelo sin pisarse: make test TEST_DB=study_test_a
 TEST_DB ?= study_test
