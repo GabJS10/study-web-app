@@ -98,7 +98,7 @@ export function Hoy() {
   if (!today)
     return (
       <section aria-label="Hoy" className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-8 py-6">
-        <h1 className="font-display text-3xl font-medium">Hoy</h1>
+        <h1 className="font-display text-4xl font-medium">Hoy</h1>
         {failure ? <Alert failure={failure} /> : <p className={EMPTY}>Cargando…</p>}
       </section>
     );
@@ -109,7 +109,7 @@ export function Hoy() {
     <section aria-label="Hoy" className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-8 py-6">
       <header>
         <p className="etiqueta">Hoy</p>
-        <h1 className="mt-1 font-display text-3xl font-medium">{fecha(today.date)}</h1>
+        <h1 className="mt-1 font-display text-4xl font-medium">{fecha(today.date)}</h1>
       </header>
       {failure && <Alert failure={failure} />}
       <div className="grid gap-4 lg:grid-cols-2">
@@ -118,7 +118,7 @@ export function Hoy() {
         {review.due_total ? (
           <>
             <p className="text-sm">
-              <span className="cifra font-display text-2xl text-ink">{review.due_total}</span>{" "}
+              <span className="cifra text-2xl text-ink">{review.due_total}</span>{" "}
               {review.due_total === 1 ? "tarjeta" : "tarjetas"} por repasar hoy.
             </p>
             <ul className="flex flex-col divide-y divide-line">
@@ -176,7 +176,7 @@ export function Hoy() {
           <>
             {pagesToday > 0 && (
               <p className="text-sm">
-                <span className="cifra font-display text-2xl text-ink">{pagesToday}</span>{" "}
+                <span className="cifra text-2xl text-ink">{pagesToday}</span>{" "}
                 {pagesToday === 1 ? "página leída" : "páginas leídas"} hoy.
               </p>
             )}

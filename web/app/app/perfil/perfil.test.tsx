@@ -192,18 +192,18 @@ describe("Apariencia", () => {
     delete document.documentElement.dataset.theme;
   });
 
-  it("Oscuro fija el tema y se recuerda; Sistema lo quita y vuelve a seguir al sistema", async () => {
+  it("sin elegir es oscuro; Claro y Sistema se recuerdan, y Sistema sigue al del equipo", async () => {
     render(<Perfil />);
     const temas = screen.getByRole("group", { name: "Apariencia" });
-    expect((within(temas).getByRole("radio", { name: "Sistema" }) as HTMLInputElement).checked).toBe(true);
+    expect((within(temas).getByRole("radio", { name: "Oscuro" }) as HTMLInputElement).checked).toBe(true);
 
-    fireEvent.click(within(temas).getByRole("radio", { name: "Oscuro" }));
-    expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(localStorage.getItem("estudio:tema:app")).toBe("dark");
+    fireEvent.click(within(temas).getByRole("radio", { name: "Claro" }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(localStorage.getItem("estudio:tema:app")).toBe("light");
 
     fireEvent.click(within(temas).getByRole("radio", { name: "Sistema" }));
-    expect(document.documentElement.dataset.theme).toBeUndefined();
-    expect(localStorage.getItem("estudio:tema:app")).toBeNull();
+    expect(document.documentElement.dataset.theme).toBe("dark"); // jsdom no dice el tema del equipo
+    expect(localStorage.getItem("estudio:tema:app")).toBe("sistema");
   });
 
   it("al abrir Perfil marca el tema guardado", async () => {

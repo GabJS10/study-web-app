@@ -10,7 +10,7 @@ import { detectLanguage } from "./page-text";
 import { iso } from "./subjects";
 
 export const COLORS: readonly HighlightColor[] = ["yellow", "green", "blue", "red", "purple"];
-export const DEFAULT_LABELS: HighlightLabels = { yellow: "Definición", green: "Fórmula", blue: "Ejemplo", red: "Duda", purple: "Importante" };
+export const DEFAULT_LABELS: HighlightLabels = { yellow: "Idea", green: "Vocabulario", blue: "Cita", red: "Duda", purple: "Importante" };
 const MAX_RECTS = 200;
 
 type Row = typeof highlights.$inferSelect;

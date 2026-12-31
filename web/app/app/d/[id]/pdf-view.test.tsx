@@ -178,11 +178,11 @@ describe("visor", () => {
   it("menú de un subrayado: el foco entra sin desplazar la vista y al cerrar con Escape vuelve al subrayado", async () => {
     const focus = vi.spyOn(HTMLElement.prototype, "focus");
     render(<PdfView {...props()} />);
-    const boton = await screen.findByRole("button", { name: "Subrayado Definición: Costo fijo" });
+    const boton = await screen.findByRole("button", { name: "Subrayado Idea: Costo fijo" });
     boton.focus();
     fireEvent.click(boton);
     const bar = await screen.findByRole("toolbar", { name: "Subrayado" });
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Definición" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Idea" }));
     expect(focus).toHaveBeenCalledWith({ preventScroll: true });
     fireEvent.keyUp(bar, { key: "Escape" });
     expect(screen.queryByRole("toolbar")).toBeNull();
@@ -210,8 +210,8 @@ describe("visor", () => {
     render(<PdfView {...props({ theme: "sepia" })} />);
     await screen.findByTestId("pagina-1");
     expect(seen.doc.suspense).toBe(false);
-    expect(seen.pages.at(-1)).toMatchObject({ suspense: false, pageColors: { background: "#f4ecd8", foreground: "#5b4636" } });
-    expect(screen.getByRole("region", { name: "Página 1" }).className).toContain("bg-[#f4ecd8]");
+    expect(seen.pages.at(-1)).toMatchObject({ suspense: false, pageColors: { background: "#f1e6cf", foreground: "#3a2e22" } });
+    expect(screen.getByRole("region", { name: "Página 1" }).className).toContain("bg-[#f1e6cf]");
     // Un objeto de colores nuevo en cada render redibujaría todas las páginas: siempre el mismo.
     const antes = seen.pages.at(-1)!.pageColors;
     cleanup();
@@ -406,7 +406,7 @@ describe("notas al margen", () => {
     expect(tops()[1]).toBeCloseTo(y + 0.2 * 322.4 + 40 + 8); // se pisaban: baja
     rerender(<PdfView {...p} selected="b" />);
     expect(tops()[1]).toBeCloseTo(y + 0.21 * 322.4); // elegida: junto a su línea
-    fireEvent.click(await screen.findAllByRole("button", { name: "Subrayado Definición: Costo fijo" }).then((x) => x[0]));
+    fireEvent.click(await screen.findAllByRole("button", { name: "Subrayado Idea: Costo fijo" }).then((x) => x[0]));
     boton.focus();
     fireEvent.keyUp(boton, { key: "Escape" });
     expect(document.activeElement).toBe(boton);

@@ -216,7 +216,7 @@ export function Sidebar() {
     <nav id="barra-lateral" hidden={!!plegada} data-anima={anima || undefined} aria-label="Materias y páginas" className="relative box-border flex w-64 shrink-0 flex-col gap-3 overflow-y-auto border-r border-line bg-sheet px-2.5 py-3.5 max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:border-r max-md:border-line max-md:shadow-lg">
       <div className="flex items-center gap-2.5 px-1.5">
         <Link href="/app">
-          <Logo className="h-5 text-accent" />
+          <Logo className="h-6" />
         </Link>
         <button
           ref={ocultar}

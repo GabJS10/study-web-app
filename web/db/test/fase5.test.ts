@@ -176,7 +176,7 @@ describe("subrayados", () => {
 
   it("significados de los colores: por defecto, editables, validados y de cada usuario", async () => {
     const u = await usuario();
-    expect(await highlights.getLabels(u)).toEqual({ yellow: "Definición", green: "Fórmula", blue: "Ejemplo", red: "Duda", purple: "Importante" });
+    expect(await highlights.getLabels(u)).toEqual({ yellow: "Idea", green: "Vocabulario", blue: "Cita", red: "Duda", purple: "Importante" });
     const mios = { yellow: "Idea", green: "Fórmula", blue: "Ejemplo", red: "Pregunta", purple: "Examen" };
     expect(await highlights.putLabels(u, mios)).toEqual(mios);
     expect(await highlights.getLabels(u)).toEqual(mios);

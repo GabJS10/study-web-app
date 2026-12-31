@@ -3,24 +3,11 @@
 import { useSyncExternalStore } from "react";
 
 function suscribirEfectivo(cb: () => void) {
-  const mq = window.matchMedia?.("(prefers-color-scheme: dark)"); // jsdom no lo tiene
-  mq?.addEventListener("change", cb);
   const obs = new MutationObserver(cb);
   obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  return () => {
-    mq?.removeEventListener("change", cb);
-    obs.disconnect();
-  };
+  return () => obs.disconnect();
 }
 
-/** Tema efectivo de la app: el que fija <html data-theme>, o el del sistema. */
-export function useTemaEfectivo(): "light" | "dark" {
-  return useSyncExternalStore(
-    suscribirEfectivo,
-    () => {
-      const t = document.documentElement.dataset.theme;
-      return t === "dark" || t === "light" ? t : window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-    },
-    () => "light",
-  );
-}
+/** El que está puesto en <html data-theme> (lib/tema.ts); sin él, oscuro como en globals.css. */
+export const useTemaEfectivo = (): "light" | "dark" =>
+  useSyncExternalStore(suscribirEfectivo, () => (document.documentElement.dataset.theme === "light" ? "light" : "dark"), () => "dark");

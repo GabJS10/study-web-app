@@ -49,10 +49,10 @@ export function References({ targets, empty = "Todavía nada enlaza aquí." }: {
             className="block rounded-control p-1.5 text-sm hover:bg-app focus-visible:outline-2 focus-visible:outline-accent"
           >
             <span className="flex items-center gap-2">
-              <span className="font-mono text-[11px] text-muted">{KIND[b.source_type]}</span>
+              <span className="text-[11px] text-muted">{KIND[b.source_type]}</span>
               <span className="truncate font-medium text-ink">{b.source_title}</span>
               {/* broken: el destino estuvo en la papelera; el enlace se conserva pero ya no apunta a algo vivo */}
-              {b.broken && <span className="font-mono text-[11px] text-focus-ink">enlace roto</span>}
+              {b.broken && <span className="text-[11px] text-focus-ink">enlace roto</span>}
             </span>
             {b.snippet && <span className="line-clamp-2 text-ink-2">{b.snippet}</span>}
           </Link>

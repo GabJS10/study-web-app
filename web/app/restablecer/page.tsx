@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { Portada } from "../auth-form";
 import { Restablecer } from "./restablecer";
 
-export const metadata: Metadata = { title: "Elige tu contraseña · Estudio" };
+export const metadata: Metadata = { title: "Elige tu contraseña · Atril" };
 
 // Better Auth llega aquí desde el enlace del correo con ?token=…, o con ?error=INVALID_TOKEN si venció o ya se usó.
 // cacheComponents: leer searchParams va dentro de <Suspense>.

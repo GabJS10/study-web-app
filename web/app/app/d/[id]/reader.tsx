@@ -307,7 +307,7 @@ export function Reader({ id }: { id: Id }) {
   return (
     <section aria-label={`Lector: ${doc.title}`} className="flex min-h-0 flex-1 flex-col">
       <header className="flex flex-wrap items-center gap-2 border-b border-line bg-sheet px-4 py-2">
-        <h1 className="mr-auto min-w-0 font-display text-lg font-medium break-words">{doc.title}</h1>
+        <h1 className="mr-auto min-w-0 font-display text-2xl font-medium break-words">{doc.title}</h1>
         <div className={grupo}>
           <button type="button" className={btn} aria-label="Alejar" onClick={() => zoom(1 / ZOOM_STEP)}>
             −

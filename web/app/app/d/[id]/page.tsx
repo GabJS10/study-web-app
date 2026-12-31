@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Reader } from "./reader";
 
-export const metadata: Metadata = { title: "Lector · Estudio" };
+export const metadata: Metadata = { title: "Lector · Atril" };
 
 // cacheComponents: leer params (y useSearchParams en el lector) va dentro de <Suspense>.
 export default function ReaderRoute({ params }: PageProps<"/app/d/[id]">) {

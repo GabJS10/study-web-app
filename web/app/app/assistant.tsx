@@ -217,7 +217,7 @@ export function Assistant() {
           className="entra-derecha fixed inset-y-0 right-0 z-30 flex w-full max-w-sm flex-col gap-3 border-l border-line bg-sheet p-4 shadow-sheet"
         >
           <div className="-mx-4 -mt-4 flex items-center gap-2 border-b border-line px-4 py-3">
-            <h2 className="font-display text-lg font-medium">Asistente</h2>
+            <h2 className="font-display text-2xl font-medium">Asistente</h2>
             <button
               onClick={borrar}
               disabled={busy || !scope || !turns.length || cargado !== scopeKey}

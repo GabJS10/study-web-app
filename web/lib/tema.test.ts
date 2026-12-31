@@ -11,15 +11,23 @@ afterEach(() => {
 });
 
 describe("script del tema", () => {
-  it("pone data-theme con «dark» o «light» e ignora cualquier otro valor", () => {
-    localStorage.setItem(TEMA_KEY, "dark");
-    new Function(temaScript)();
+  it("sin elegir (o con un valor raro) es oscuro; «sistema» sigue al del equipo, también si cambia", () => {
+    const equipo = { matches: true, addEventListener: (_: string, cb: () => void) => (cambio = cb) };
+    let cambio = () => {};
+    vi.stubGlobal("matchMedia", () => equipo); // equipo en claro
+    const tema = (guardado?: string) => {
+      if (guardado) localStorage.setItem(TEMA_KEY, guardado);
+      new Function(temaScript)();
+      return document.documentElement.dataset.theme;
+    };
+    expect(tema()).toBe("dark");
+    expect(tema("<img onerror=x>")).toBe("dark");
+    expect(tema("light")).toBe("light");
+    expect(tema("sistema")).toBe("light");
+    equipo.matches = false;
+    cambio();
     expect(document.documentElement.dataset.theme).toBe("dark");
-
-    delete document.documentElement.dataset.theme;
-    localStorage.setItem(TEMA_KEY, "<img onerror=x>");
-    new Function(temaScript)();
-    expect(document.documentElement.dataset.theme).toBeUndefined();
+    vi.unstubAllGlobals();
   });
 
   it("globals.css apaga los desplazamientos con «reducir movimiento»", () => {

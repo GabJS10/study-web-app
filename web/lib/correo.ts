@@ -44,14 +44,14 @@ const escapar = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(
 function plantilla(nombre: string, parrafo: string, boton: string, url: string, nota: string) {
   const hola = nombre ? `Hola, ${nombre}:` : "Hola:";
   return {
-    texto: `${hola}\n\n${parrafo}\n\n${boton}: ${url}\n\n${nota}\n\nEstudio`,
-    html: `<!doctype html><html lang="es"><body style="margin:0;background:#f4f1ea;font-family:Inter,Arial,sans-serif;color:#1c1b18">
+    texto: `${hola}\n\n${parrafo}\n\n${boton}: ${url}\n\n${nota}\n\nAtril`,
+    html: `<!doctype html><html lang="es"><body style="margin:0;background:#f5f4f0;font-family:Inter,Arial,sans-serif;color:#1a1714">
 <div style="max-width:480px;margin:0 auto;padding:32px 24px">
-<p style="font-family:Georgia,serif;font-size:22px;margin:0 0 24px">Estudio</p>
+<p style="font-family:Georgia,serif;font-size:22px;margin:0 0 24px">Atril</p>
 <p style="margin:0 0 12px">${escapar(hola)}</p>
 <p style="margin:0 0 24px;line-height:1.5">${escapar(parrafo)}</p>
-<p style="margin:0 0 24px"><a href="${escapar(url)}" style="display:inline-block;background:#1d3f94;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:6px;font-weight:600">${escapar(boton)}</a></p>
-<p style="margin:0;font-size:13px;color:#6e685c;line-height:1.5">${escapar(nota)}</p>
+<p style="margin:0 0 24px"><a href="${escapar(url)}" style="display:inline-block;background:#7a5718;color:#fffbf2;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600">${escapar(boton)}</a></p>
+<p style="margin:0;font-size:13px;color:#5f5a52;line-height:1.5">${escapar(nota)}</p>
 </div></body></html>`,
   };
 }
@@ -64,7 +64,7 @@ export function correoBienvenida(nombre: string, url: string) {
       "Para terminar de crear tu cuenta, elige tu contraseña. El enlace vale durante una hora y sirve una sola vez.",
       "Elegir mi contraseña",
       url,
-      "Si no pediste una cuenta en Estudio, puedes ignorar este correo: sin contraseña nadie puede entrar.",
+      "Si no pediste una cuenta en Atril, puedes ignorar este correo: sin contraseña nadie puede entrar.",
     ),
   };
 }

@@ -174,7 +174,7 @@ describe("lector", () => {
     await h.view!.onCreate(POS, "Costo fijo: no cambia con la producción", "green");
     expect(h.api.createHighlight).toHaveBeenCalledWith(expect.objectContaining({ document_id: DOC.id, page_number: 2, color: "green", position: POS }));
     const panel = screen.getByRole("complementary", { name: "Notas al margen" });
-    await within(panel).findByRole("button", { name: /Fórmula:\s*Costo fijo/ });
+    await within(panel).findByRole("button", { name: /Vocabulario:\s*Costo fijo/ });
     unmount();
 
     render(<Reader id={DOC.id} />);
@@ -285,9 +285,9 @@ describe("mejoras del uso diario", () => {
     render(<Reader id={DOC.id} />);
     await screen.findByTestId("visor");
     await waitFor(() => expect((screen.getByRole("combobox", { name: "Tema del lector" }) as HTMLSelectElement).value).toBe("auto"));
-    expect(h.view!.theme).toBe("light"); // la app está en claro (jsdom no tiene tema oscuro)
-    act(() => document.documentElement.setAttribute("data-theme", "dark"));
-    await waitFor(() => expect(h.view!.theme).toBe("dark"));
+    expect(h.view!.theme).toBe("dark"); // sin elegir, la app es oscura
+    act(() => document.documentElement.setAttribute("data-theme", "light"));
+    await waitFor(() => expect(h.view!.theme).toBe("light"));
     document.documentElement.removeAttribute("data-theme");
     localStorage.clear();
   });
@@ -323,7 +323,7 @@ describe("menú de colores", () => {
     const nota = vi.fn();
     render(<ColorMenu label="Subrayar la selección" labels={{ ...DEFAULT_LABELS, red: "No entiendo" }} onPick={pick} extras={[{ label: "Nota", onClick: nota }]} />);
     const bar = screen.getByRole("toolbar", { name: "Subrayar la selección" });
-    expect(document.activeElement).toBe(within(bar).getByRole("button", { name: "Definición" }));
+    expect(document.activeElement).toBe(within(bar).getByRole("button", { name: "Idea" }));
     const user = userEvent.setup();
     await user.tab();
     await user.tab();
@@ -339,8 +339,8 @@ describe("menú de colores", () => {
 
   it("en un subrayado marca su color actual", () => {
     render(<ColorMenu label="Subrayado" labels={DEFAULT_LABELS} current="blue" onPick={() => {}} extras={[]} />);
-    expect(screen.getByRole("button", { name: "Ejemplo" }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByRole("button", { name: "Definición" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "Cita" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Idea" }).getAttribute("aria-pressed")).toBe("false");
   });
 });
 

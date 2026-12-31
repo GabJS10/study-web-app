@@ -391,7 +391,7 @@ export function Repaso() {
   return (
     <section aria-label="Repaso" className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-8 py-6">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="flex-1 font-display text-3xl font-medium">Repaso</h1>
+        <h1 className="flex-1 font-display text-4xl font-medium">Repaso</h1>
         <label className="flex items-center gap-2 text-sm text-ink-2">
           Materia
           {subjectId && <CuadroMateria id={subjectId} />}
