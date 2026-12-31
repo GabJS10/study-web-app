@@ -3,8 +3,8 @@
 export type Tema = "sistema" | "light" | "dark";
 export const TEMA_KEY = "estudio:tema:app";
 
-/** Script en línea del <head> (app/layout.tsx): aplica el tema guardado antes de pintar, sin destello, y sigue al sistema si se eligió. */
-export const temaScript = `(function(){var m=window.matchMedia&&matchMedia("(prefers-color-scheme: light)");function a(){var t;try{t=localStorage.getItem("${TEMA_KEY}")}catch(e){}document.documentElement.setAttribute("data-theme",t==="light"||(t==="sistema"&&m&&m.matches)?"light":"dark")}a();if(m)m.addEventListener("change",a)})()`;
+/** Script en línea del <head> (app/layout.tsx): aplica el tema guardado antes de pintar, sin destello, y sigue al sistema solo si se guardó «sistema». */
+export const temaScript = `(function(){var m=window.matchMedia&&matchMedia("(prefers-color-scheme: light)");function a(e){var t;try{t=localStorage.getItem("${TEMA_KEY}")}catch(x){}if(e&&t!=="sistema")return;document.documentElement.setAttribute("data-theme",t==="light"||(t==="sistema"&&m&&m.matches)?"light":"dark")}a();if(m)m.addEventListener("change",a)})()`;
 
 export function leerTema(): Tema {
   try {

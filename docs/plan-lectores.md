@@ -89,7 +89,7 @@ Internamente siguen los nombres `subjects`, `readings` y `pages`; solo cambia el
 - API: las Salas de un libro van en `subject_ids` (`POST` y `PATCH /readings`), y la posición en `PUT /readings/{id}/position`; `POST /documents/upload-url` ya no exige Sala. El título del libro se copia a `documents.title`, que es el que usan las citas.
 - Las pantallas actuales reciben solo lo necesario para seguir funcionando.
 
-### 2. Aspecto y nombre
+### 2. Aspecto y nombre — ✅ completada (PR #73)
 - `web/app/globals.css`: tokens de `../atril/src/index.css` sobre las variables que ya existen (`--app`, `--sheet`, `--ink`, `--accent`…), así los componentes cambian sin reescribirse. Radios, sombras y los dos temas.
 - Cormorant Garamond e Inter con `next/font`. Logotipo y nombre en `logo.tsx`, metadatos, iconos, acceso y correos.
 - Oscuro por defecto: en `lib/tema.ts`, «sistema» pasa a guardarse de forma explícita.

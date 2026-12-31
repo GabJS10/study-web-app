@@ -188,7 +188,7 @@ describe("lector", () => {
     render(<Reader id={DOC.id} />);
     fireEvent.click(await screen.findByRole("button", { name: "Colores" }));
     fireEvent.click(screen.getByRole("button", { name: "Editar colores" }));
-    const input = screen.getByLabelText("Significado del color Duda");
+    const input = screen.getByLabelText("Significado del color siena");
     fireEvent.change(input, { target: { value: "No entiendo" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(h.api.putHighlightLabels).toHaveBeenCalledWith({ ...DEFAULT_LABELS, red: "No entiendo" }));
@@ -200,14 +200,14 @@ describe("lector", () => {
     render(<Reader id={DOC.id} />);
     fireEvent.click(await screen.findByRole("button", { name: "Colores" }));
     fireEvent.click(screen.getByRole("button", { name: "Editar colores" }));
-    fireEvent.change(screen.getByLabelText("Significado del color Duda"), { target: { value: "No entiendo" } });
+    fireEvent.change(screen.getByLabelText("Significado del color siena"), { target: { value: "No entiendo" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await screen.findByText("Sin conexión.");
-    expect((screen.getByLabelText("Significado del color Duda") as HTMLInputElement).value).toBe("No entiendo");
+    expect((screen.getByLabelText("Significado del color siena") as HTMLInputElement).value).toBe("No entiendo");
     fireEvent.click(screen.getByRole("button", { name: "Referencias" })); // mirar otro panel no lo borra (CodeRabbit, PR #54)
     expect(screen.queryByRole("form", { name: "Editar colores" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Colores" }));
-    expect((screen.getByLabelText("Significado del color Duda") as HTMLInputElement).value).toBe("No entiendo");
+    expect((screen.getByLabelText("Significado del color siena") as HTMLInputElement).value).toBe("No entiendo");
   });
 
   it("si el lector no puede cargar, ofrece abrir el PDF en el navegador (CodeRabbit, PR #5)", async () => {
