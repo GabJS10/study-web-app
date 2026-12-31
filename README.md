@@ -110,7 +110,7 @@ Necesitas Docker, Node.js con [pnpm](https://pnpm.io/), [uv](https://docs.astral
    make db-reset
    ```
 
-   > ⚠️ `make db-reset` **borra la base de desarrollo** y la crea de nuevo. No lo repitas si ya tienes datos.
+   > ⚠️ `make db-reset` **borra la base de desarrollo** y la crea de nuevo. No lo repitas si ya tienes datos. Para aplicar una migración nueva sin perderlos: `make migrate F=web/db/migrations/<archivo>.sql` (guarda antes una copia en `web/.data/backups/`).
 
 4. Arranca la app y, en otra terminal, el worker que procesa los PDF:
 
