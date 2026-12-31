@@ -79,11 +79,11 @@ Internamente siguen los nombres `subjects`, `readings` y `pages`; solo cambia el
 
 ## Fases (un PR cada una; la app funciona entre una y otra)
 
-### 0. Preparación
+### 0. Preparación — ✅ completada (PR #70)
 - Llevar este plan a `docs/plan-lectores.md`.
 - `Makefile`: `make migrate F=…`, que hace `pg_dump` de `study` en `web/.data/backups/` (comprobar que git lo ignora) y aplica **solo ese archivo** en una transacción. Hoy solo existe `db-reset`, que borra la base.
 
-### 1. Modelo de libros
+### 1. Modelo de libros — ✅ completada (PR #71)
 - Migración, `make test`, `make db-pull`.
 - Servicios en `web/lib/`: `readings.ts` (ficha completa, Salas, favorito), `documents.ts`, `subjects.ts` (`remove`), `pages.ts`, `flashcards.ts` (`resolveSubject`, `visible`), `quizzes.ts`, `notes.ts`, `highlights.ts`, `search.ts`, `mastery.ts`, `today.ts`, `focus.ts`, `images.ts`, `rag.ts` (`scopeFilter`), `assistant.ts`; también `web/mcp/server.ts`, los scripts de evals y `api-types.ts`.
 - API: las Salas de un libro van en `subject_ids` (`POST` y `PATCH /readings`), y la posición en `PUT /readings/{id}/position`; `POST /documents/upload-url` ya no exige Sala. El título del libro se copia a `documents.title`, que es el que usan las citas.
