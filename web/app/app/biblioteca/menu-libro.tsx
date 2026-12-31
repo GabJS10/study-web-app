@@ -1,11 +1,21 @@
 "use client";
 
 // Opciones de un libro: en qué Salas está, su estado, la página actual si es en papel, y la papelera.
+import Link from "next/link";
 import { useId, useState } from "react";
 import { api, notifyLibraryChanged } from "@/lib/api-client";
 import type { Reading, Subject } from "@/lib/api-types";
 import { confirmar } from "../confirmar";
 import { cambiarLibro, cambiarSala, porPosicion } from "./datos";
+
+/** Pregunta y lo manda; false si se cancela. */
+export async function aLaPapelera(libro: Reading) {
+  const que = libro.document_id ? "Van con él su PDF, sus subrayados y sus notas. Sus cuadernos se conservan." : "Sus cuadernos se conservan.";
+  if (!(await confirmar(`¿Mandar «${libro.title}» a la papelera? ${que}`, "Mandar a la papelera"))) return false;
+  await api.deleteReading(libro.id);
+  notifyLibraryChanged();
+  return true;
+}
 
 const FILA = "flex min-h-[30px] w-full items-center gap-2 rounded-control px-2.5 text-left hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent";
 
@@ -67,17 +77,16 @@ export function MenuLibro({ libro, className, onError }: { libro: Reading; class
                 ))}
               </fieldset>
             )}
+            <Link href={`/app/l/${libro.id}`} className={FILA} onClick={cerrar}>
+              Ver ficha
+            </Link>
             <button type="button" className={FILA} onClick={() => (cerrar(), hacer(cambiarLibro(libro.id, { status: libro.status === "done" ? "reading" : "done" })))}>
               {libro.status === "done" ? "Marcar como leyendo" : "Marcar como terminado"}
             </button>
             <button
               type="button"
               className={FILA}
-              onClick={async () => {
-                cerrar();
-                const que = libro.document_id ? "Van con él su PDF, sus subrayados y sus notas. Sus cuadernos se conservan." : "Sus cuadernos se conservan.";
-                if (await confirmar(`¿Mandar «${libro.title}» a la papelera? ${que}`, "Mandar a la papelera")) hacer(api.deleteReading(libro.id).then(notifyLibraryChanged));
-              }}
+              onClick={() => (cerrar(), hacer(aLaPapelera(libro)))}
             >
               Mandar a la papelera
             </button>

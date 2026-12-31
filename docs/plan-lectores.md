@@ -95,7 +95,7 @@ Internamente siguen los nombres `subjects`, `readings` y `pages`; solo cambia el
 - Oscuro por defecto: en `lib/tema.ts`, «sistema» pasa a guardarse de forma explícita.
 - Subrayados: los cuatro pigmentos de Atril más un quinto para el morado. Significados por defecto: Idea, Cita, Vocabulario, Duda, Importante. Los que el usuario haya editado no cambian.
 
-### 3. Biblioteca
+### 3. Biblioteca — ✅ completada (PR #75 y #76)
 En dos PR. **Primero, leer y ordenar:** posición de lectura (adelantada de la fase 4), Inicio, Todos los libros, Favoritos, Salas, Cuadernos, barra lateral y portada tipográfica. **Después, añadir libros:** ficha del libro, añadir soltando un PDF o en papel, y portada, color y autor del PDF.
 - Portar de Atril a `web/app/app/biblioteca/`: `Cover.tsx`, `identity.ts`, `sections.tsx`, `BookFilters.tsx`, `BookGrid.tsx`, `BookMenu.tsx`, `CollectionScreen.tsx`, `format.ts`. Se cambia el acceso a datos (Tauri y TanStack → `api-client.ts` y `next/link`) y los textos quedan en español.
 - Rutas: `/app` (Inicio), `/app/libros`, `/app/favoritos`, `/app/s/[id]` (Sala), `/app/l/[id]` (ficha: datos, Salas, meta, página actual en papel, cuadernos).

@@ -71,4 +71,16 @@ describe("uploadDocument", () => {
     await expect(uploadDocument(PDF, "s1", () => {})).rejects.toMatchObject({ code: "offline" });
     expect(corte()).toBe(false);
   });
+
+  it("reintentar una subida que sí se confirmó termina bien, sin subir otra vez", async () => {
+    const doc = { id: "d1", status: "processing", bytes: PDF.size };
+    const api = vi.fn(async (url: string) =>
+      url.endsWith("/upload-url") ? Response.json({ error: { code: "id_conflict", message: "Ese ID ya existe con otros datos." } }, { status: 409 }) : Response.json(doc),
+    );
+    vi.stubGlobal("fetch", api);
+    await expect(uploadDocument(PDF, null, () => {}, "d1")).resolves.toBe("d1");
+    expect(api).toHaveBeenCalledTimes(2);
+    doc.status = "uploading"; // el conflicto es otro
+    await expect(uploadDocument(PDF, null, () => {}, "d1")).rejects.toMatchObject({ code: "id_conflict" });
+  });
 });

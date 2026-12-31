@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { Toaster } from "sonner";
 import { auth } from "@/lib/auth";
 import { Assistant } from "./assistant";
+import { Anadir } from "./biblioteca/anadir";
 import { Buscar } from "./buscar/buscar";
 import { Confirmacion } from "./confirmar";
 import { Pomodoro } from "./pomodoro";
@@ -38,6 +39,7 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
             <TransicionRuta>{children}</TransicionRuta>
           </main>
           <Buscar />
+          <Anadir />
           <Confirmacion />
         </div>
       </RequireSession>

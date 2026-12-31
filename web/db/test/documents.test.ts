@@ -4,6 +4,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { auth } from "../../lib/auth";
 import { db } from "../../lib/db";
 import * as documents from "../../lib/documents";
+import * as readings from "../../lib/readings";
 import * as subjects from "../../lib/subjects";
 
 const id = () => randomUUID();
@@ -37,7 +38,7 @@ const subir = (url: string, body: Buffer, type = "application/pdf") =>
   fetch(directa(url), { method: "PUT", headers: { "Content-Type": type }, body: new Uint8Array(body) });
 
 describe("subida", () => {
-  it("POST idempotente: mismo id y datos → mismo enlace; otros datos → id_conflict", async () => {
+  it("POST idempotente: mismo id y archivo → mismo enlace, aunque cambie el título; otro archivo → id_conflict", async () => {
     const u = await usuario();
     const s = await materia(u);
     const body = cuerpo(s.id);
@@ -45,9 +46,11 @@ describe("subida", () => {
     const b = await documents.createUpload(u, body);
     expect(new URL(directa(b.upload_url)).pathname).toBe(new URL(directa(a.upload_url)).pathname);
     expect(a.headers).toEqual({ "Content-Type": "application/pdf" });
-    expect(await settle(documents.createUpload(u, { ...body, title: "Otro" }))).toEqual(apiErr(409, "id_conflict"));
+    await readings.update(u, body.id, { title: "Renombrado" });
+    expect((await settle(documents.createUpload(u, body))).ok).toBe(true);
+    expect(await settle(documents.createUpload(u, { ...body, sha256: "0".repeat(64) }))).toEqual(apiErr(409, "id_conflict"));
     const [doc] = await documents.list(u, s.id);
-    expect(doc).toMatchObject({ id: body.id, status: "uploading", page_count: null, processed_at: null });
+    expect(doc).toMatchObject({ id: body.id, title: "Renombrado", status: "uploading", page_count: null, processed_at: null });
   });
 
   it("más de 100 MB → 413; sha256 o campos inválidos → 400; materia ajena → 404", async () => {

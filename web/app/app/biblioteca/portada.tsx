@@ -35,7 +35,8 @@ export function Avance({ valor, className = "" }: { valor: number | null; classN
   );
 }
 
-export const rutaDe = (l: Reading) => (l.document_id ? `/app/d/${l.document_id}` : null);
+/** Un PDF se abre en el lector; un libro en papel, en su ficha. */
+export const rutaDe = (l: Reading) => (l.document_id ? `/app/d/${l.document_id}` : `/app/l/${l.id}`);
 
 /** Lo que hace falta para arrastrar un libro a una Sala; con el teclado se hace desde su menú. */
 export const arrastrable = (l: Reading) => ({
@@ -49,24 +50,14 @@ export const arrastrable = (l: Reading) => ({
 const FLOTANTE = "flex size-8 items-center justify-center rounded-full bg-sheet/90 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:opacity-100";
 
 export function TarjetaLibro({ libro, onError }: { libro: Reading; onError: (m: string) => void }) {
-  const ruta = rutaDe(libro);
   const valor = avance(libro);
-  const cuerpo = (
-    <>
-      <Portada libro={libro} className="w-full transition-transform duration-(--dur-3) ease-out group-hover:-translate-y-1" />
-      <span className="mt-3 line-clamp-2 font-display text-xl leading-[1.15] font-semibold break-words">{libro.title}</span>
-      {libro.author && <span className="block truncate text-ink-2">{libro.author}</span>}
-    </>
-  );
   return (
     <article className="group relative min-w-0" {...arrastrable(libro)}>
-      {ruta ? (
-        <Link href={ruta} draggable={false} className="block rounded-control focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
-          {cuerpo}
-        </Link>
-      ) : (
-        cuerpo
-      )}
+      <Link href={rutaDe(libro)} draggable={false} className="block rounded-control focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
+        <Portada libro={libro} className="w-full transition-transform duration-(--dur-3) ease-out group-hover:-translate-y-1" />
+        <span className="mt-3 line-clamp-2 font-display text-xl leading-[1.15] font-semibold break-words">{libro.title}</span>
+        {libro.author && <span className="block truncate text-ink-2">{libro.author}</span>}
+      </Link>
       {libro.status === "done" ? (
         <p className="mt-1.5 text-muted">Terminado</p>
       ) : (

@@ -37,6 +37,13 @@ const leidas = async (u: string, r: string) => (await withUser(u, (tx) => tx.sel
 const status = (n: number) => expect.objectContaining({ status: n });
 
 describe("libros y Salas", () => {
+  it("author_if_empty no pisa el autor que ya hay", async () => {
+    const u = await usuario();
+    const { id: r } = await papel(u);
+    expect(await readings.update(u, r, { author_if_empty: "Del PDF", cover_color: "#c81e1e" })).toMatchObject({ author: "Del PDF", cover_color: "#c81e1e" });
+    expect(await readings.update(u, r, { author_if_empty: "Otro", cover_color: "#143cdc" })).toMatchObject({ author: "Del PDF", cover_color: "#143cdc" });
+  });
+
   it("un libro puede estar en dos Salas o en ninguna, y repetir el POST no duplica", async () => {
     const u = await usuario();
     const [a, b] = [await sala(u, "A", "a0"), await sala(u, "B", "a1")];

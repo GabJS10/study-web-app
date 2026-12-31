@@ -59,10 +59,13 @@ describe("Inicio", () => {
     expect(await screen.findByText("20 páginas leídas hoy")).toBeTruthy();
   });
 
-  it("sin libros ofrece subir el primero", async () => {
+  it("sin libros ofrece añadir el primero", async () => {
     con();
     render(<Inicio />);
-    expect((await screen.findByRole("link", { name: "Subir un PDF" })).getAttribute("href")).toBe("/app/documentos");
+    const abrir = vi.fn();
+    window.addEventListener("estudio:anadir", abrir, { once: true });
+    fireEvent.click(await screen.findByRole("button", { name: "Añadir un libro" }));
+    expect(abrir).toHaveBeenCalledOnce();
   });
 
   it("si la biblioteca no carga, avisa y deja reintentar", async () => {
@@ -163,6 +166,11 @@ describe("Sala", () => {
     expect(await screen.findByRole("heading", { name: "Esta Sala no existe" })).toBeTruthy();
   });
 
+  const selector = async () => {
+    const el = await screen.findByLabelText<HTMLInputElement>("Color de Novela");
+    await act(() => new Promise((r) => setTimeout(r))); // aparece un instante antes de que React conecte su `change`
+    return el;
+  };
   // El `input` llega con cada movimiento dentro del selector; el `change`, al terminar.
   const elegir = (el: HTMLInputElement, color: string) => {
     fireEvent.input(el, { target: { value: color } });
@@ -172,7 +180,7 @@ describe("Sala", () => {
   it("el color se guarda una vez, al terminar; si falla, avisa y vuelve al de antes", async () => {
     con();
     render(<Sala id="s1" />);
-    const el = await screen.findByLabelText<HTMLInputElement>("Color de Novela");
+    const el = await selector();
     fireEvent.input(el, { target: { value: "#ff8800" } });
     expect(h.api.updateSubject).not.toHaveBeenCalled();
     h.api.updateSubject.mockRejectedValueOnce(new Error("Sin conexión"));
@@ -185,7 +193,7 @@ describe("Sala", () => {
   it("si el primer cambio de color falla después de guardar el segundo, se queda el segundo", async () => {
     con();
     render(<Sala id="s1" />);
-    const el = await screen.findByLabelText<HTMLInputElement>("Color de Novela");
+    const el = await selector();
     let fallar!: (e: Error) => void;
     h.api.updateSubject.mockReturnValueOnce(new Promise((_, no) => (fallar = no)));
     elegir(el, "#445566");

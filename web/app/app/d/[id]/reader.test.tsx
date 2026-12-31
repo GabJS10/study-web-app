@@ -32,7 +32,9 @@ const h = vi.hoisted(() => ({
   search: new URLSearchParams("page=3"),
   notifyPageOpen: vi.fn(),
   previews: { mounts: 0 },
+  completar: vi.fn(),
 }));
+vi.mock("../../biblioteca/portada-pdf", () => ({ completarLibro: h.completar }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => h.search }));
 vi.mock("../../pomodoro", () => ({ notifyPageOpen: h.notifyPageOpen }));
 vi.mock("next/dynamic", () => ({
@@ -118,6 +120,16 @@ beforeEach(() => {
 });
 
 const HL: Highlight = { id: "0193f0aa-0000-7000-8000-0000000000e1", document_id: DOC.id, page_number: 2, color: "red", text: "Costo fijo", position: POS, created_at: "", updated_at: "" };
+
+it("la portada que falló se vuelve a intentar al cargar otra vez el PDF; lograda, ya no", async () => {
+  h.completar.mockReset().mockRejectedValueOnce(new Error("Sin conexión")).mockResolvedValue(undefined);
+  render(<Reader id={DOC.id} />);
+  await screen.findByTestId("visor");
+  for (const veces of [1, 2, 2]) {
+    await act(async () => h.view!.onPdf!({} as never));
+    expect(h.completar).toHaveBeenCalledTimes(veces);
+  }
+});
 
 describe("notas y enlaces desde un subrayado", () => {
   it("ocultar y mostrar el panel no vuelve a correr el comando con IA; la nota usa el id que da la vista previa", async () => {

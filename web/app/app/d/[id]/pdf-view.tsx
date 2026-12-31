@@ -4,25 +4,16 @@
 // las demás son un hueco del mismo tamaño. La capa de subrayado es nuestra: rectángulos en 0..1 de la página
 // (no dependen del zoom), un botón accesible por subrayado y los menús de color. Se carga solo en el cliente.
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { Document, Page, pdfjs } from "react-pdf";
+import type { PDFDocumentProxy } from "pdfjs-dist";
+import { Document, Page } from "react-pdf";
 import "react-pdf/dist/Page/TextLayer.css";
 import type { Highlight, HighlightColor, HighlightLabels, HighlightPosition, Id } from "@/lib/api-types";
 import { clipToPage, toPosition } from "@/lib/highlight-geometry";
 import { COLOR_BG } from "@/lib/highlight-colors";
+import { PDF_OPTIONS } from "@/lib/pdfjs";
 import { colocar, MARGEN_ANCHO } from "./colocar";
 import { ColorMenu } from "./menus";
 import type { Lugar } from "./posicion";
-
-// El worker sale del bundle (misma versión que fija react-pdf), sin CDN.
-pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
-// Recursos que pdf.js pide aparte (los copia el postinstall a public/pdfjs). Sin wasm no decodifica JPX ni JBIG2 y los
-// PDF escaneados salen en blanco. Constante de módulo: un objeto nuevo en cada render haría que react-pdf recargue el PDF.
-const PDF_OPTIONS = {
-  wasmUrl: "/pdfjs/wasm/",
-  cMapUrl: "/pdfjs/cmaps/",
-  standardFontDataUrl: "/pdfjs/standard_fonts/",
-  iccUrl: "/pdfjs/iccs/",
-};
 
 /** `offset`: punto dentro de la página. `desvio`: ir a mirar algo (una cita, un enlace…), que no es seguir leyendo. */
 export type Jump = { page?: number; offset?: number; highlightId?: string; desvio?: boolean; n: number };
@@ -45,6 +36,8 @@ export type PdfViewProps = {
   theme?: Theme;
   jump: Jump;
   onReady: (pages: number) => void;
+  /** El PDF ya abierto, para sacar de él la portada. */
+  onPdf?: (pdf: PDFDocumentProxy) => void;
   onPage: (page: number) => void;
   /** Dónde está la lectura; `desvio`: se llegó con un salto que no es leer. */
   onLugar?: (l: Lugar, desvio: boolean) => void;
@@ -387,6 +380,7 @@ export default function PdfView(p: PdfViewProps) {
           setPages(doc.numPages);
           setLoads((n) => n + 1);
           p.onReady(doc.numPages);
+          p.onPdf?.(doc);
         }}
         // pb-20: la última franja de la página sube por encima de la barra flotante de página (reader.tsx).
         className="relative flex flex-col items-center-safe pb-20"

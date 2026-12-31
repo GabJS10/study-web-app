@@ -10,6 +10,7 @@ import { api, notifyLibraryChanged } from "@/lib/api-client";
 import type { Document, Highlight, HighlightColor, HighlightLabels, HighlightPosition, Id, Note } from "@/lib/api-types";
 import { COLOR_BG, COLOR_NAMES, COLORS, DEFAULT_LABELS } from "@/lib/highlight-colors";
 import { AiPreview } from "../../ai-preview";
+import { completarLibro } from "../../biblioteca/portada-pdf";
 import { askAbout } from "../../assistant";
 import { RESULTADO } from "../../buscar/abrir";
 import { notifyPageOpen } from "../../pomodoro";
@@ -79,6 +80,7 @@ export function Reader({ id }: { id: Id }) {
     desvio: true,
     n: 0,
   }));
+  const sinPortada = useRef(false); // se saca del PDF al abrirlo
   const posicion = useRef<ReturnType<typeof seguimiento> | null>(null);
   const [vuelta, setVuelta] = useState<Lugar | null>(null); // tras un salto: dónde se estaba leyendo
 
@@ -104,6 +106,7 @@ export function Reader({ id }: { id: Id }) {
       ([[d, libro], hs]) => {
         const lugar = libro.pages_read ? { page: libro.pages_read, offset: libro.page_offset } : null;
         posicion.current = seguimiento(lugar, (l, urgente) => api.savePosition(d.reading_id, l).then(() => urgente && notifyLibraryChanged()), setVuelta);
+        sinPortada.current = !libro.cover_url;
         setDoc(d);
         setHighlights(hs.items);
         setError("");
@@ -323,7 +326,11 @@ export function Reader({ id }: { id: Id }) {
   return (
     <section aria-label={`Lector: ${doc.title}`} className="flex min-h-0 flex-1 flex-col">
       <header className="flex flex-wrap items-center gap-2 border-b border-line bg-sheet px-4 py-2">
-        <h1 className="mr-auto min-w-0 font-display text-2xl font-medium break-words">{doc.title}</h1>
+        <h1 className="mr-auto min-w-0 font-display text-2xl font-medium break-words">
+          <Link href={`/app/l/${doc.reading_id}`} title="Ver la ficha del libro" className="rounded-control hover:underline hover:decoration-line hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-accent">
+            {doc.title}
+          </Link>
+        </h1>
         <div className={grupo}>
           <button type="button" className={btn} aria-label="Alejar" onClick={() => zoom(1 / ZOOM_STEP)}>
             −
@@ -432,6 +439,11 @@ export function Reader({ id }: { id: Id }) {
               theme={sheet}
               jump={jump}
               onReady={setPages}
+              onPdf={(pdf) => {
+                if (!sinPortada.current) return;
+                // Si falla, se repite la próxima vez que se cargue el PDF.
+                completarLibro(pdf, doc.reading_id).then(() => (sinPortada.current = false), () => {});
+              }}
               onPage={setPage}
               onLugar={(l, desvio) => (desvio ? posicion.current?.salta(l) : posicion.current?.mueve(l))}
               onCreate={onCreate}
@@ -447,7 +459,12 @@ export function Reader({ id }: { id: Id }) {
               fallback={fallback}
             />
           ) : (
-            <p className="p-6 text-muted">Este PDF todavía no está listo para leer.</p>
+            <p className="p-6 text-muted">
+              Este PDF todavía no está listo para leer.{" "}
+              <Link href={`/app/l/${doc.reading_id}`} className="text-accent-ink underline">
+                Ver su ficha
+              </Link>
+            </p>
           )}
         </div>
         {panel === "margen" && orden.length > 0 && <Mapa orden={orden} page={page} sel={sel} onIr={(h) => go({ highlightId: h.id, desvio: true })} />}
