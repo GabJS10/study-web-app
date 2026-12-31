@@ -1,7 +1,7 @@
 // Servicio del pomodoro (fase 1b, 00.2): ajustes, sonidos, sesiones terminadas y estadísticas.
 import { isDeepStrictEqual } from "node:util";
 import { and, asc, eq, sql } from "drizzle-orm";
-import { focusSessions, focusSettings, pages, sounds, subjects } from "../db/schema";
+import { focusSessions, focusSettings, pages, readings, sounds, subjects } from "../db/schema";
 import type { CreateFocusSession, FocusPhase, FocusSettings, FocusStats, Sound, SoundMixEntry } from "./api-types";
 import { withUser } from "./db";
 import { ApiErr, assertTimeZone, check, day, invalid, notFound, realDate } from "./http";
@@ -105,6 +105,7 @@ export async function createSession(userId: string, body: unknown): Promise<{ cr
     completed: v.bool("completed"),
     subject_id: v.uuidOrNull("subject_id") ?? null,
     page_id: v.uuidOrNull("page_id") ?? null,
+    reading_id: v.uuidOrNull("reading_id") ?? null,
   };
   // El cliente manda su hora (client_now): si su reloj va adelantado o atrasado, se corrige la sesión.
   const rawNow = (body as Record<string, unknown> | null)?.client_now;
@@ -142,6 +143,11 @@ export async function createSession(userId: string, body: unknown): Promise<{ cr
       if (!s) throw notFound();
       if (s.deletedAt) input.subject_id = null;
     }
+    if (input.reading_id) {
+      const [r] = await tx.select({ deletedAt: readings.deletedAt }).from(readings).where(eq(readings.id, input.reading_id));
+      if (!r) throw notFound();
+      if (r.deletedAt) input.reading_id = null;
+    }
     const values = {
       id: input.id,
       userId,
@@ -151,6 +157,7 @@ export async function createSession(userId: string, body: unknown): Promise<{ cr
       completed: input.completed,
       subjectId: input.subject_id ?? null,
       pageId: input.page_id ?? null,
+      readingId: input.reading_id ?? null,
     };
     const [row] = await tx.insert(focusSessions).values(values).onConflictDoNothing({ target: focusSessions.id }).returning({ id: focusSessions.id });
     if (row) return { created: true };
@@ -162,7 +169,7 @@ export async function createSession(userId: string, body: unknown): Promise<{ cr
       prev &&
       near(prev.startedAt, start!) &&
       near(prev.endedAt, end!) &&
-      isDeepStrictEqual([prev.phase, prev.completed, prev.subjectId, prev.pageId], [values.phase, values.completed, values.subjectId, values.pageId]);
+      isDeepStrictEqual([prev.phase, prev.completed, prev.subjectId, prev.pageId, prev.readingId], [values.phase, values.completed, values.subjectId, values.pageId, values.readingId]);
     if (!same) throw new ApiErr(409, "id_conflict", "Ese ID ya existe con otros datos.");
     return { created: false };
   });

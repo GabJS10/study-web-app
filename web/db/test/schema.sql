@@ -37,9 +37,14 @@ BEGIN
      'Punto de equilibrio', 'a0', 'Los subrayados del capítulo cuatro', 'spanish'),
     ('00000000-0000-7000-8000-00000000a102', 'ua', '00000000-0000-7000-8000-00000000a001',
      'Exam notes', 'a1', 'Studying fixed costs for the exam', 'english');
-  INSERT INTO documents (id, user_id, subject_id, title, file_name, s3_key, bytes) VALUES
-    ('00000000-0000-7000-8000-00000000a201', 'ua', '00000000-0000-7000-8000-00000000a001',
+  INSERT INTO documents (id, user_id, title, file_name, s3_key, bytes) VALUES
+    ('00000000-0000-7000-8000-00000000a201', 'ua',
      'Capítulo 4', 'cap4.pdf', 'pdfs/ua/cap4.pdf', 1000);
+  -- Su libro (0014), en la Sala de Ana.
+  INSERT INTO readings (id, user_id, document_id, title, position) VALUES
+    ('00000000-0000-7000-8000-00000000a201', 'ua', '00000000-0000-7000-8000-00000000a201', 'Capítulo 4', 'a0');
+  INSERT INTO subject_readings (user_id, subject_id, reading_id) VALUES
+    ('ua', '00000000-0000-7000-8000-00000000a001', '00000000-0000-7000-8000-00000000a201');
 END $$;
 
 DO $$
@@ -176,13 +181,13 @@ BEGIN
 
   FOR r IN EXECUTE $q$
     EXPLAIN SELECT c.id FROM chunks c JOIN documents d ON d.id = c.document_id
-    WHERE d.subject_id = '00000000-0000-7000-8000-00000000a001' AND d.deleted_at IS NULL
+    WHERE EXISTS (SELECT 1 FROM subject_readings sr WHERE sr.subject_id = '00000000-0000-7000-8000-00000000a001' AND sr.reading_id = (SELECT b.id FROM readings b WHERE b.document_id = d.id AND b.deleted_at IS NULL)) AND d.deleted_at IS NULL
     ORDER BY c.embedding <=> (SELECT embedding FROM chunks WHERE chunk_index = 42) LIMIT 30 $q$
   LOOP plan := plan || r."QUERY PLAN" || E'\n'; END LOOP;
   ASSERT plan LIKE '%chunks_embedding_idx%', E'la consulta RAG debe usar el índice HNSW:\n' || plan;
 
   SELECT c.page_number INTO first_page FROM chunks c JOIN documents d ON d.id = c.document_id
-  WHERE d.subject_id = '00000000-0000-7000-8000-00000000a001' AND d.deleted_at IS NULL
+  WHERE EXISTS (SELECT 1 FROM subject_readings sr WHERE sr.subject_id = '00000000-0000-7000-8000-00000000a001' AND sr.reading_id = (SELECT b.id FROM readings b WHERE b.document_id = d.id AND b.deleted_at IS NULL)) AND d.deleted_at IS NULL
   ORDER BY c.embedding <=> (SELECT embedding FROM chunks WHERE chunk_index = 42) LIMIT 1;
   ASSERT first_page = 5, 'el fragmento más parecido debe ser el mismo (página 5), dio ' || first_page;
 
@@ -200,8 +205,8 @@ BEGIN
   PERFORM set_config('app.user_id', 'ua', true);
   INSERT INTO tasks (id, user_id, subject_id, kind, title, due_date, position) VALUES
     ('00000000-0000-7000-8000-00000000a301', 'ua', '00000000-0000-7000-8000-00000000a001', 'exam', 'Parcial 2', '2026-12-03', 'a0');
-  INSERT INTO readings (id, user_id, document_id, title, total_pages, pages_read, position) VALUES
-    ('00000000-0000-7000-8000-00000000a401', 'ua', '00000000-0000-7000-8000-00000000a201', 'Cap. 4', 38, 12, 'a0');
+  INSERT INTO readings (id, user_id, title, total_pages, pages_read, position) VALUES
+    ('00000000-0000-7000-8000-00000000a401', 'ua', 'Cap. 4', 38, 12, 'a0');
   BEGIN
     INSERT INTO tasks (user_id, kind, title, due_time, position) VALUES ('ua', 'task', 'Sin día', '10:00', 'a1');
     ASSERT false, 'due_time sin due_date debe fallar';
@@ -237,6 +242,44 @@ BEGIN
   EXCEPTION WHEN foreign_key_violation THEN NULL;
   END;
   RAISE NOTICE 'ok: agenda (RLS, FK entre usuarios, due_time y pages_read)';
+END $$;
+
+-- Libros (0014): Salas de un libro solo del dueño, un libro por PDF y un solo lugar por página.
+DO $$
+DECLARE n int;
+BEGIN
+  PERFORM set_config('app.user_id', 'ua', true);
+  BEGIN
+    INSERT INTO readings (user_id, document_id, title, position) VALUES ('ua', '00000000-0000-7000-8000-00000000a201', 'Otro', 'a1');
+    ASSERT false, 'un PDF no debe tener dos libros vivos';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO pages (user_id, subject_id, reading_id, position) VALUES
+      ('ua', '00000000-0000-7000-8000-00000000a001', '00000000-0000-7000-8000-00000000a401', 'a9');
+    ASSERT false, 'una página no puede ser de una Sala y de un libro a la vez';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  PERFORM set_config('app.user_id', 'ub', true);
+  SELECT count(*) INTO n FROM subject_readings;
+  ASSERT n = 0, 'Bruno no debe ver los libros de las Salas de Ana';
+  DELETE FROM subject_readings;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  ASSERT n = 0, 'Bruno no debe poder sacar libros de las Salas de Ana';
+  BEGIN
+    INSERT INTO subject_readings (user_id, subject_id, reading_id) VALUES
+      ('ua', '00000000-0000-7000-8000-00000000a001', '00000000-0000-7000-8000-00000000a401');
+    ASSERT false, 'Bruno no debe poder escribir a nombre de Ana';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO subject_readings (user_id, subject_id, reading_id) VALUES
+      ('ub', '00000000-0000-7000-8000-00000000b001', '00000000-0000-7000-8000-00000000a401');
+    ASSERT false, 'Bruno no debe poder meter un libro de Ana en su Sala';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  RAISE NOTICE 'ok: libros y Salas (RLS, FK entre usuarios, un libro por PDF)';
 END $$;
 
 -- Fase 5: significados de los colores, solo del dueño.

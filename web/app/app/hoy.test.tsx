@@ -37,12 +37,17 @@ const task = (id: string, title: string, extra: Partial<Task>): Task => ({
 });
 const lectura = (id: string, title: string, extra: Partial<Reading>): Reading => ({
   id,
-  subject_id: null,
+  subject_ids: [],
   document_id: null,
   title,
   author: null,
   total_pages: null,
   pages_read: 0,
+  page_offset: 0,
+  favorite: false,
+  last_read_at: null,
+  cover_url: null,
+  cover_color: null,
   status: "to_read",
   target_date: null,
   position: "a0",

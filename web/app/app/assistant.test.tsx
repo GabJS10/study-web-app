@@ -27,7 +27,7 @@ let askResponse: () => Response;
 beforeEach(() => {
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
-    if (url.startsWith("/api/v1/subjects/") && url.endsWith("/documents")) return json({ items: [DOC] });
+    if (url === "/api/v1/documents") return json({ items: [DOC] });
     if (url.startsWith("/api/v1/subjects")) return json({ items: [SUBJECT] });
     if (url.startsWith("/api/v1/assistant/messages")) return json({ items: [], next_cursor: null });
     if (url.startsWith("/api/v1/assistant/quota")) return json({ weekly_limit: 500, weekly_used: 36, resets_at: "2026-12-07T05:00:00.000Z" });

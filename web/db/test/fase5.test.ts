@@ -14,6 +14,7 @@ import * as pages from "../../lib/pages";
 import * as subjects from "../../lib/subjects";
 import { documents as documentsT, links as linksT, notes as notesT, pages as pagesT, subjects as subjectsT } from "../schema";
 import type { Tx } from "../../lib/db";
+import { insertarPdf } from "./libro";
 
 const id = () => randomUUID();
 afterAll(() => db.$client.end());
@@ -24,7 +25,7 @@ const materia = async (u: string) => (await subjects.create(u, { id: id(), name:
 async function documento(u: string, subjectId: string, extra: Partial<typeof documentsT.$inferInsert> = {}) {
   const docId = id();
   await withUser(u, (tx) =>
-    tx.insert(documentsT).values({
+    insertarPdf(tx, {
       id: docId,
       userId: u,
       subjectId,
@@ -186,11 +187,11 @@ describe("subrayados", () => {
 });
 
 describe("notas", () => {
-  it("desde un subrayado hereda la materia del documento; se listan por subrayado y por materia", async () => {
+  it("desde un subrayado es de su libro y no guarda materia; se listan por subrayado y por materia", async () => {
     const u = await usuario();
     const { s, h } = await conSubrayado(u);
     const { note } = await notes.create(u, { id: id(), body: "Repasar esto", highlight_id: h });
-    expect(note).toMatchObject({ highlight_id: h, subject_id: s, body: "Repasar esto", origin: "user" });
+    expect(note).toMatchObject({ highlight_id: h, subject_id: null, body: "Repasar esto", origin: "user" });
     const suelta = (await notes.create(u, { id: id(), body: "Nota suelta", subject_id: s })).note;
     expect((await notes.list(u, { highlight_id: h })).items.map((n) => n.id)).toEqual([note.id]);
     expect((await notes.list(u, { subject_id: s })).items.map((n) => n.id).sort()).toEqual([note.id, suelta.id].sort());
@@ -379,7 +380,7 @@ describe("enlaces", () => {
     expect(await settle(links.backlinks(u, { target_type: "otra", target_id: note.id }))).toEqual(apiErr(400));
   });
 
-  it("al mandar a la papelera un documento o una materia, los enlaces a lo suyo quedan rotos", async () => {
+  it("al mandar a la papelera un documento, los enlaces a lo suyo quedan rotos; una materia no se lleva nada", async () => {
     const u = await usuario();
     const { s, d, h } = await conSubrayado(u);
     const p = await pagina(u, s);
@@ -394,8 +395,8 @@ describe("enlaces", () => {
     const rotos = async () => Object.fromEntries((await enlacesDe(u, desde.id)).map((l) => [l.targetType, l.broken]));
     expect(await rotos()).toEqual({ highlight: true, document: true, page: false, note: false });
     await subjects.remove(u, s);
-    expect(await rotos()).toEqual({ highlight: true, document: true, page: true, note: true });
-    expect(await settle(notes.update(u, note.id, { body: "x" }))).toEqual(apiErr(404));
+    expect(await rotos()).toEqual({ highlight: true, document: true, page: false, note: false });
+    expect(await notes.update(u, note.id, { body: "x" })).toMatchObject({ body: "x", subject_id: null });
   });
 
   it("dos PATCH simultáneos de la misma página no duplican enlaces", async () => {

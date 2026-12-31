@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm/relations";
-import { user, session, account, subjects, pages, images, documents, chunks, highlights, notes, links, focusSettings, focusSessions, assistantMessages, aiCalls, tasks, readings, highlightLabels, flashcards, flashcardReviews, quizzes, quizAttempts, memories, aiSettings, aiKeys, readingLog, evalRuns, evalResults, evalQuestions } from "./schema";
+import { user, session, account, documents, chunks, links, focusSettings, tasks, subjects, aiCalls, highlightLabels, flashcardReviews, flashcards, quizAttempts, quizzes, memories, aiSettings, aiKeys, readingLog, readings, pages, focusSessions, images, assistantMessages, highlights, notes, subjectReadings, evalRuns, evalResults, evalQuestions } from "./schema";
 
 export const sessionRelations = relations(session, ({one}) => ({
 	user: one(user, {
@@ -11,83 +11,35 @@ export const sessionRelations = relations(session, ({one}) => ({
 export const userRelations = relations(user, ({many}) => ({
 	sessions: many(session),
 	accounts: many(account),
-	subjects: many(subjects),
-	pages: many(pages),
-	images: many(images),
-	highlights: many(highlights),
-	notes: many(notes),
 	links: many(links),
 	focusSettings: many(focusSettings),
-	focusSessions: many(focusSessions),
-	assistantMessages: many(assistantMessages),
 	tasks: many(tasks),
-	readings: many(readings),
 	aiCalls: many(aiCalls),
 	highlightLabels: many(highlightLabels),
-	flashcards: many(flashcards),
 	flashcardReviews: many(flashcardReviews),
-	quizzes: many(quizzes),
 	quizAttempts: many(quizAttempts),
 	memories: many(memories),
 	aiSettings: many(aiSettings),
 	aiKeys: many(aiKeys),
-	documents: many(documents),
 	readingLogs: many(readingLog),
+	pages: many(pages),
+	focusSessions: many(focusSessions),
+	images: many(images),
+	assistantMessages: many(assistantMessages),
+	subjects: many(subjects),
+	documents: many(documents),
+	readings: many(readings),
+	highlights: many(highlights),
+	flashcards: many(flashcards),
+	quizzes: many(quizzes),
+	notes: many(notes),
+	subjectReadings: many(subjectReadings),
 }));
 
 export const accountRelations = relations(account, ({one}) => ({
 	user: one(user, {
 		fields: [account.userId],
 		references: [user.id]
-	}),
-}));
-
-export const subjectsRelations = relations(subjects, ({one, many}) => ({
-	user: one(user, {
-		fields: [subjects.userId],
-		references: [user.id]
-	}),
-	pages: many(pages),
-	notes: many(notes),
-	focusSessions: many(focusSessions),
-	tasks: many(tasks),
-	readings: many(readings),
-	flashcards: many(flashcards),
-	quizzes: many(quizzes),
-	documents: many(documents),
-}));
-
-export const pagesRelations = relations(pages, ({one, many}) => ({
-	user: one(user, {
-		fields: [pages.userId],
-		references: [user.id]
-	}),
-	subject: one(subjects, {
-		fields: [pages.userId],
-		references: [subjects.id]
-	}),
-	page: one(pages, {
-		fields: [pages.userId],
-		references: [pages.id],
-		relationName: "pages_userId_pages_id"
-	}),
-	pages: many(pages, {
-		relationName: "pages_userId_pages_id"
-	}),
-	images: many(images),
-	focusSessions: many(focusSessions),
-	flashcards: many(flashcards),
-	quizzes: many(quizzes),
-}));
-
-export const imagesRelations = relations(images, ({one}) => ({
-	user: one(user, {
-		fields: [images.userId],
-		references: [user.id]
-	}),
-	page: one(pages, {
-		fields: [images.userId],
-		references: [pages.id]
 	}),
 }));
 
@@ -100,45 +52,12 @@ export const chunksRelations = relations(chunks, ({one}) => ({
 
 export const documentsRelations = relations(documents, ({one, many}) => ({
 	chunks: many(chunks),
-	highlights: many(highlights),
+	user: one(user, {
+		fields: [documents.userId],
+		references: [user.id]
+	}),
 	readings: many(readings),
-	user: one(user, {
-		fields: [documents.userId],
-		references: [user.id]
-	}),
-	subject: one(subjects, {
-		fields: [documents.userId],
-		references: [subjects.id]
-	}),
-}));
-
-export const highlightsRelations = relations(highlights, ({one, many}) => ({
-	user: one(user, {
-		fields: [highlights.userId],
-		references: [user.id]
-	}),
-	document: one(documents, {
-		fields: [highlights.userId],
-		references: [documents.id]
-	}),
-	notes: many(notes),
-	flashcards: many(flashcards),
-	quizzes: many(quizzes),
-}));
-
-export const notesRelations = relations(notes, ({one}) => ({
-	highlight: one(highlights, {
-		fields: [notes.userId],
-		references: [highlights.id]
-	}),
-	user: one(user, {
-		fields: [notes.userId],
-		references: [user.id]
-	}),
-	subject: one(subjects, {
-		fields: [notes.userId],
-		references: [subjects.id]
-	}),
+	highlights: many(highlights),
 }));
 
 export const linksRelations = relations(links, ({one}) => ({
@@ -155,41 +74,6 @@ export const focusSettingsRelations = relations(focusSettings, ({one}) => ({
 	}),
 }));
 
-export const focusSessionsRelations = relations(focusSessions, ({one}) => ({
-	user: one(user, {
-		fields: [focusSessions.userId],
-		references: [user.id]
-	}),
-	subject: one(subjects, {
-		fields: [focusSessions.userId],
-		references: [subjects.id]
-	}),
-	page: one(pages, {
-		fields: [focusSessions.userId],
-		references: [pages.id]
-	}),
-}));
-
-export const assistantMessagesRelations = relations(assistantMessages, ({one}) => ({
-	user: one(user, {
-		fields: [assistantMessages.userId],
-		references: [user.id]
-	}),
-	aiCall: one(aiCalls, {
-		fields: [assistantMessages.aiCallId],
-		references: [aiCalls.id]
-	}),
-}));
-
-export const aiCallsRelations = relations(aiCalls, ({one, many}) => ({
-	assistantMessages: many(assistantMessages),
-	user: one(user, {
-		fields: [aiCalls.userId],
-		references: [user.id]
-	}),
-	evalResults: many(evalResults),
-}));
-
 export const tasksRelations = relations(tasks, ({one}) => ({
 	user: one(user, {
 		fields: [tasks.userId],
@@ -201,20 +85,27 @@ export const tasksRelations = relations(tasks, ({one}) => ({
 	}),
 }));
 
-export const readingsRelations = relations(readings, ({one, many}) => ({
+export const subjectsRelations = relations(subjects, ({one, many}) => ({
+	tasks: many(tasks),
+	pages: many(pages),
+	focusSessions: many(focusSessions),
 	user: one(user, {
-		fields: [readings.userId],
+		fields: [subjects.userId],
 		references: [user.id]
 	}),
-	subject: one(subjects, {
-		fields: [readings.userId],
-		references: [subjects.id]
+	flashcards: many(flashcards),
+	quizzes: many(quizzes),
+	notes: many(notes),
+	subjectReadings: many(subjectReadings),
+}));
+
+export const aiCallsRelations = relations(aiCalls, ({one, many}) => ({
+	user: one(user, {
+		fields: [aiCalls.userId],
+		references: [user.id]
 	}),
-	document: one(documents, {
-		fields: [readings.userId],
-		references: [documents.id]
-	}),
-	readingLogs: many(readingLog),
+	assistantMessages: many(assistantMessages),
+	evalResults: many(evalResults),
 }));
 
 export const highlightLabelsRelations = relations(highlightLabels, ({one}) => ({
@@ -222,26 +113,6 @@ export const highlightLabelsRelations = relations(highlightLabels, ({one}) => ({
 		fields: [highlightLabels.userId],
 		references: [user.id]
 	}),
-}));
-
-export const flashcardsRelations = relations(flashcards, ({one, many}) => ({
-	user: one(user, {
-		fields: [flashcards.userId],
-		references: [user.id]
-	}),
-	subject: one(subjects, {
-		fields: [flashcards.userId],
-		references: [subjects.id]
-	}),
-	highlight: one(highlights, {
-		fields: [flashcards.userId],
-		references: [highlights.id]
-	}),
-	page: one(pages, {
-		fields: [flashcards.userId],
-		references: [pages.id]
-	}),
-	flashcardReviews: many(flashcardReviews),
 }));
 
 export const flashcardReviewsRelations = relations(flashcardReviews, ({one}) => ({
@@ -255,7 +126,39 @@ export const flashcardReviewsRelations = relations(flashcardReviews, ({one}) => 
 	}),
 }));
 
+export const flashcardsRelations = relations(flashcards, ({one, many}) => ({
+	flashcardReviews: many(flashcardReviews),
+	user: one(user, {
+		fields: [flashcards.userId],
+		references: [user.id]
+	}),
+	subject: one(subjects, {
+		fields: [flashcards.userId],
+		references: [subjects.id]
+	}),
+	highlight: one(highlights, {
+		fields: [flashcards.userId],
+		references: [highlights.id]
+	}),
+	page: one(pages, {
+		fields: [flashcards.userId],
+		references: [pages.id]
+	}),
+}));
+
+export const quizAttemptsRelations = relations(quizAttempts, ({one}) => ({
+	user: one(user, {
+		fields: [quizAttempts.userId],
+		references: [user.id]
+	}),
+	quiz: one(quizzes, {
+		fields: [quizAttempts.userId],
+		references: [quizzes.id]
+	}),
+}));
+
 export const quizzesRelations = relations(quizzes, ({one, many}) => ({
+	quizAttempts: many(quizAttempts),
 	user: one(user, {
 		fields: [quizzes.userId],
 		references: [user.id]
@@ -271,18 +174,6 @@ export const quizzesRelations = relations(quizzes, ({one, many}) => ({
 	page: one(pages, {
 		fields: [quizzes.userId],
 		references: [pages.id]
-	}),
-	quizAttempts: many(quizAttempts),
-}));
-
-export const quizAttemptsRelations = relations(quizAttempts, ({one}) => ({
-	user: one(user, {
-		fields: [quizAttempts.userId],
-		references: [user.id]
-	}),
-	quiz: one(quizzes, {
-		fields: [quizAttempts.userId],
-		references: [quizzes.id]
 	}),
 }));
 
@@ -314,6 +205,138 @@ export const readingLogRelations = relations(readingLog, ({one}) => ({
 	}),
 	reading: one(readings, {
 		fields: [readingLog.userId],
+		references: [readings.id]
+	}),
+}));
+
+export const readingsRelations = relations(readings, ({one, many}) => ({
+	readingLogs: many(readingLog),
+	pages: many(pages),
+	focusSessions: many(focusSessions),
+	images: many(images),
+	user: one(user, {
+		fields: [readings.userId],
+		references: [user.id]
+	}),
+	document: one(documents, {
+		fields: [readings.userId],
+		references: [documents.id]
+	}),
+	subjectReadings: many(subjectReadings),
+}));
+
+export const pagesRelations = relations(pages, ({one, many}) => ({
+	user: one(user, {
+		fields: [pages.userId],
+		references: [user.id]
+	}),
+	subject: one(subjects, {
+		fields: [pages.userId],
+		references: [subjects.id]
+	}),
+	page: one(pages, {
+		fields: [pages.userId],
+		references: [pages.id],
+		relationName: "pages_userId_pages_id"
+	}),
+	pages: many(pages, {
+		relationName: "pages_userId_pages_id"
+	}),
+	reading: one(readings, {
+		fields: [pages.userId],
+		references: [readings.id]
+	}),
+	focusSessions: many(focusSessions),
+	images: many(images),
+	flashcards: many(flashcards),
+	quizzes: many(quizzes),
+}));
+
+export const focusSessionsRelations = relations(focusSessions, ({one}) => ({
+	user: one(user, {
+		fields: [focusSessions.userId],
+		references: [user.id]
+	}),
+	subject: one(subjects, {
+		fields: [focusSessions.userId],
+		references: [subjects.id]
+	}),
+	page: one(pages, {
+		fields: [focusSessions.userId],
+		references: [pages.id]
+	}),
+	reading: one(readings, {
+		fields: [focusSessions.userId],
+		references: [readings.id]
+	}),
+}));
+
+export const imagesRelations = relations(images, ({one}) => ({
+	user: one(user, {
+		fields: [images.userId],
+		references: [user.id]
+	}),
+	page: one(pages, {
+		fields: [images.userId],
+		references: [pages.id]
+	}),
+	reading: one(readings, {
+		fields: [images.userId],
+		references: [readings.id]
+	}),
+}));
+
+export const assistantMessagesRelations = relations(assistantMessages, ({one}) => ({
+	user: one(user, {
+		fields: [assistantMessages.userId],
+		references: [user.id]
+	}),
+	aiCall: one(aiCalls, {
+		fields: [assistantMessages.aiCallId],
+		references: [aiCalls.id]
+	}),
+}));
+
+export const highlightsRelations = relations(highlights, ({one, many}) => ({
+	user: one(user, {
+		fields: [highlights.userId],
+		references: [user.id]
+	}),
+	document: one(documents, {
+		fields: [highlights.userId],
+		references: [documents.id]
+	}),
+	flashcards: many(flashcards),
+	quizzes: many(quizzes),
+	notes: many(notes),
+}));
+
+export const notesRelations = relations(notes, ({one}) => ({
+	highlight: one(highlights, {
+		fields: [notes.userId],
+		references: [highlights.id]
+	}),
+	user: one(user, {
+		fields: [notes.userId],
+		references: [user.id]
+	}),
+	subject: one(subjects, {
+		fields: [notes.userId],
+		references: [subjects.id]
+	}),
+}));
+
+export const subjectReadingsRelations = relations(subjectReadings, ({one}) => ({
+	user: one(user, {
+		fields: [subjectReadings.userId],
+		references: [user.id]
+	}),
+	subject: one(subjects, {
+		fields: [subjectReadings.subjectId],
+		references: [subjects.id]
+	}),
+	reading: one(readings, {
+		fields: [subjectReadings.readingId],
 		references: [readings.id]
 	}),
 }));

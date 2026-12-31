@@ -5,6 +5,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { AskScope } from "./api-types";
 import type { Tx } from "./db";
 import { notFound } from "./http";
+import { inSubject, readingOfDocument } from "./salas";
 
 /** Cuántos fragmentos llegan al modelo y desde qué similitud (coseno) se considera que hay algo. Las evals los ajustan. */
 export const TOP_K = Number(process.env.RAG_TOP_K ?? 8);
@@ -24,24 +25,28 @@ export type Fragment = {
   score: number; // RRF
 };
 
-/** `all` es interno (servidor MCP, sin materia): todas las materias vivas del estudiante. No está en la API. */
-export type SearchScope = AskScope | { type: "all" };
-
-/** Filtro SQL sobre `d` (documents) para el alcance pedido; 404 si la materia, la página o el documento no son del estudiante. */
-export async function scopeFilter(tx: Tx, scope: SearchScope): Promise<SQL> {
-  if (scope.type === "all") return sql`exists (select 1 from subjects s where s.id = d.subject_id and s.deleted_at is null)`;
+/** Filtro SQL sobre `d` (documents) para el alcance pedido; 404 si la Sala, la página o el documento no son del usuario. */
+export async function scopeFilter(tx: Tx, scope: AskScope): Promise<SQL> {
+  if (scope.type === "library") return sql`true`; // RLS ya deja solo lo suyo
+  const inRoom = (id: string) => inSubject(readingOfDocument(sql`d.id`), id);
   if (scope.type === "document") {
     const { rows } = await tx.execute(sql`select 1 from documents where id = ${scope.id} and deleted_at is null`);
     if (!rows.length) throw notFound();
     return sql`d.id = ${scope.id}`;
   }
-  // Desde una página se busca en su materia; lo enlazado a la página suma en `search` (refuerzo).
-  const { rows } =
-    scope.type === "page"
-      ? await tx.execute(sql`select subject_id from pages where id = ${scope.id} and deleted_at is null`)
-      : await tx.execute(sql`select id as subject_id from subjects where id = ${scope.id} and deleted_at is null`);
+  if (scope.type === "subject") {
+    const { rows } = await tx.execute(sql`select 1 from subjects where id = ${scope.id} and deleted_at is null`);
+    if (!rows.length) throw notFound();
+    return inRoom(scope.id);
+  }
+  // Desde una página se busca en el PDF de su libro o en su Sala; si no tiene (suelta, o de un libro en papel), en toda la
+  // biblioteca. Lo enlazado a la página suma en `search` (refuerzo).
+  const { rows } = await tx.execute<{ subject_id: string | null; document_id: string | null }>(sql`
+    select p.subject_id, r.document_id from pages p left join readings r on r.id = p.reading_id and r.deleted_at is null
+    where p.id = ${scope.id} and p.deleted_at is null`);
   if (!rows.length) throw notFound();
-  return sql`d.subject_id = ${(rows[0] as { subject_id: string }).subject_id}`;
+  const { subject_id, document_id } = rows[0];
+  return document_id ? sql`d.id = ${document_id}` : subject_id ? inRoom(subject_id) : sql`true`;
 }
 
 // Mismo texto con los espacios normalizados: el subrayado viene de la capa de texto del PDF y el fragmento de pypdf.
@@ -76,7 +81,7 @@ async function boost(tx: Tx, merged: Map<string, Fragment>, pageId: string | nul
 
 type Row = { chunk_id: string; document_id: string; document_title: string; page_number: number; content: string; similarity?: number; all_words?: boolean };
 
-export async function search(tx: Tx, scope: SearchScope, question: string, vector: number[]) {
+export async function search(tx: Tx, scope: AskScope, question: string, vector: number[]) {
   const filter = await scopeFilter(tx, scope);
   const usable = sql`d.status = 'ready' and d.deleted_at is null and ${filter}`;
   const cols = sql`c.id as chunk_id, c.document_id, d.title as document_title, c.page_number, c.content`;

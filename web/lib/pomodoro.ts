@@ -16,7 +16,7 @@ export type PomoState = {
   page_id: Id | null;
 };
 
-export type Context = { subject_id: Id | null; page_id: Id | null };
+export type Context = { subject_id: Id | null; page_id: Id | null; document_id?: Id };
 
 const MIN = 60_000;
 // Espacio fijo para derivar el id de la fase siguiente: dos pestañas con el mismo estado llegan al mismo id.

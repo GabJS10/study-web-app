@@ -53,7 +53,7 @@ async function aliveDocument(tx: Tx, id: string) {
 /** Subrayado vivo de un documento vivo. */
 export async function aliveHighlight(tx: Tx, id: string, lock = false) {
   const q = tx
-    .select({ h: highlights, subjectId: documents.subjectId })
+    .select({ h: highlights })
     .from(highlights)
     .innerJoin(documents, eq(documents.id, highlights.documentId))
     .where(and(eq(highlights.id, id), alive, isNull(documents.deletedAt)));

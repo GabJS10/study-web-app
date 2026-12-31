@@ -3,6 +3,8 @@ import * as readings from "@/lib/readings";
 
 type Ctx = RouteContext<"/api/v1/readings/[id]">;
 
+export const GET = (req: Request, ctx: Ctx) => handle(req, async (u) => json(await readings.get(u, pathId((await ctx.params).id))));
+
 export const PATCH = (req: Request, ctx: Ctx) =>
   handle(req, async (u) => json(await readings.update(u, pathId((await ctx.params).id), await readJson(req))));
 

@@ -1,13 +1,14 @@
 // Página Hoy (fase 7, docs/plan-fase7.md; lecturas en docs/plan-mejoras-3.md): qué repasar, agenda, lecturas, temas débiles, dudas y racha. Se calcula en cada visita,
 // sin caché, con withUser() (RLS): solo ve datos del usuario.
 import { and, asc, eq, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
-import { readings, tasks } from "../db/schema";
+import { documents, readings, tasks } from "../db/schema";
 import type { Today } from "./api-types";
 import { type Tx, withUser } from "./db";
 import { labelsIn } from "./highlights";
 import { assertTimeZone } from "./http";
 import { isWeak, topics } from "./mastery";
-import { toReading } from "./readings";
+import { columns, toReading } from "./readings";
+import { firstSubject, readingOfSource } from "./salas";
 import { toTask } from "./tasks";
 
 const TASK_DAYS = 7;
@@ -18,7 +19,7 @@ const STREAK_MAX_DAYS = 400; // shortcut: la racha cuenta como mucho 400 días; 
 /** Día "YYYY-MM-DD" más `n` días. */
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
-type SubjectRow = { subject_id: string; name: string; due: number; next_exam: Today["review"]["by_subject"][number]["next_exam"] };
+type SubjectRow = { subject_id: string | null; name: string; due: number; next_exam: Today["review"]["by_subject"][number]["next_exam"] };
 
 /** Fecha "YYYY-MM-DD" y hora "HH:MM" locales de `now` en `tz`. */
 export async function localNow(tx: Tx, now: Date, tz: string) {
@@ -51,14 +52,18 @@ export async function get(userId: string, q: Record<string, string | undefined>,
     // Repaso: tarjetas que vencen hasta el fin del día local, por materia, con el examen más cercano de los próximos 14 días.
     const bySubject = (
       await tx.execute<SubjectRow>(sql`
-        select f.subject_id, s.name, count(*)::int as due,
+        with f as (
+          select coalesce(c.subject_id, ${firstSubject(readingOfSource({ highlightId: sql`c.highlight_id`, pageId: sql`c.page_id` }))}) as subject_id
+          from flashcards c left join subjects cs on cs.id = c.subject_id
+          where c.deleted_at is null and cs.deleted_at is null and c.due < ((${date}::date + 1)::timestamp at time zone ${tz})
+        )
+        select f.subject_id, coalesce(s.name, 'Sin materia') as name, count(*)::int as due,
           (select json_build_object('id', t.id, 'title', t.title, 'due_date', t.due_date, 'days_left', t.due_date - ${date}::date)
              from tasks t
             where t.subject_id = f.subject_id and t.kind = 'exam' and t.status <> 'done' and t.deleted_at is null
               and t.due_date between ${date}::date and ${addDays(date, EXAM_DAYS)}::date
             order by t.due_date, t.due_time nulls last limit 1) as next_exam
-        from flashcards f join subjects s on s.id = f.subject_id and s.deleted_at is null
-        where f.deleted_at is null and f.due < ((${date}::date + 1)::timestamp at time zone ${tz})
+        from f left join subjects s on s.id = f.subject_id
         group by f.subject_id, s.name`)
     ).rows.sort(
       (a, b) =>
@@ -77,13 +82,12 @@ export async function get(userId: string, q: Record<string, string | undefined>,
     const [from, to] = [sql`${date}::date::timestamp at time zone ${tz}`, sql`(${date}::date + 1)::timestamp at time zone ${tz}`];
     const readingRows = await tx
       .select({
-        r: readings,
+        ...columns,
         today: sql<number>`(select greatest(coalesce(sum(l.pages), 0), 0)::int from reading_log l
           where l.reading_id = readings.id and l.created_at >= ${from} and l.created_at < ${to})`,
-        // Un documento en la papelera no se enlaza (el lector daría «no encontrado»).
-        docAlive: sql<boolean>`exists (select 1 from documents d where d.id = readings.document_id and d.deleted_at is null)`,
       })
       .from(readings)
+      .leftJoin(documents, eq(documents.id, readings.documentId))
       .where(
         and(
           isNull(readings.deletedAt),
@@ -103,7 +107,6 @@ export async function get(userId: string, q: Record<string, string | undefined>,
             select d.id as document_id, d.title, count(*)::int as count
             from highlights h
             join documents d on d.id = h.document_id and d.deleted_at is null
-            join subjects s on s.id = d.subject_id and s.deleted_at is null
             where h.deleted_at is null and h.color::text in ${colors}
               and not exists (select 1 from notes n where n.highlight_id = h.id and n.deleted_at is null)
             group by d.id, d.title
@@ -138,7 +141,7 @@ export async function get(userId: string, q: Record<string, string | undefined>,
       date,
       review: { due_total: bySubject.reduce((n, r) => n + r.due, 0), by_subject: bySubject },
       agenda,
-      readings: readingRows.map((x) => ({ ...toReading(x.r), pages_today: x.today, document_available: x.docAlive })),
+      readings: readingRows.map((x) => ({ ...toReading(x), pages_today: x.today, document_available: x.r.documentId !== null })),
       weak_topics,
       doubts,
       streak: { days: streak, studied_today, focus_minutes_today: minutes },

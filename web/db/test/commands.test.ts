@@ -14,6 +14,7 @@ import { consume, PER_MINUTE } from "../../lib/quota";
 import * as subjects from "../../lib/subjects";
 import { chunks, documents } from "../schema";
 import { conClave } from "./sesion";
+import { insertarPdf } from "./libro";
 
 process.env.REDIS_URL = "redis://127.0.0.1:6379/14"; // base aparte, como en assistant.test.ts
 process.env.OPENROUTER_API_KEY ??= "clave-de-prueba";
@@ -36,7 +37,7 @@ async function pagina(u: string, content: unknown[] = [parrafo("b1", TEXTO), par
 async function documento(u: string, s: string) {
   const d = id();
   await withUser(u, (tx) =>
-    tx.insert(documents).values({ id: d, userId: u, subjectId: s, title: "Libro", fileName: "l.pdf", s3Key: `pdfs/${u}/${d}.pdf`, bytes: 1, pageCount: 10, status: "ready" }),
+    insertarPdf(tx, { id: d, userId: u, subjectId: s, title: "Libro", fileName: "l.pdf", s3Key: `pdfs/${u}/${d}.pdf`, bytes: 1, pageCount: 10, status: "ready" }),
   );
   return d;
 }

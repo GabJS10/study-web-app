@@ -1,8 +1,8 @@
-// Servicio de imágenes de las páginas (00.2): subida directa a S3 con enlace firmado (PUT) y lectura con 302.
+// Servicio de imágenes de las páginas y portadas de los libros (00.2): subida directa a S3 con enlace firmado (PUT) y lectura con 302.
 import { isDeepStrictEqual } from "node:util";
 import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { and, eq, isNull } from "drizzle-orm";
-import { images, pages } from "../db/schema";
+import { images, pages, readings } from "../db/schema";
 import type { ImageComplete, ImageMime, ImageUpload } from "./api-types";
 import { withUser } from "./db";
 import { ApiErr, check, invalid, notFound } from "./http";
@@ -14,21 +14,25 @@ const MAX_BYTES = 10 * 1024 * 1024;
 export async function createUpload(userId: string, body: unknown): Promise<ImageUpload> {
   const v = check(body);
   const id = v.uuid("id");
-  const pageId = v.uuid("page_id");
+  const pageId = v.uuidOrNull("page_id") ?? null;
+  const readingId = v.uuidOrNull("reading_id") ?? null; // portada de un libro
   const mimeType = v.oneOf("mime_type", MIMES);
   const bytes = v.int("bytes", 1, Number.MAX_SAFE_INTEGER);
   v.done();
+  if (!pageId === !readingId) throw invalid({ page_id: "pasa page_id o reading_id (uno de los dos)" });
   if (bytes > MAX_BYTES) throw new ApiErr(413, "too_large", "La imagen supera los 10 MB.");
   const s3Key = `images/${id.toLowerCase()}`; // el mismo id en mayúsculas o minúsculas es la misma clave
   await withUser(userId, async (tx) => {
-    const [page] = await tx.select({ id: pages.id }).from(pages).where(and(eq(pages.id, pageId), isNull(pages.deletedAt)));
-    if (!page) throw notFound();
-    const values = { id, userId, pageId, s3Key, mimeType, bytes };
+    const [owner] = pageId
+      ? await tx.select({ id: pages.id }).from(pages).where(and(eq(pages.id, pageId), isNull(pages.deletedAt)))
+      : await tx.select({ id: readings.id }).from(readings).where(and(eq(readings.id, readingId!), isNull(readings.deletedAt)));
+    if (!owner) throw notFound();
+    const values = { id, userId, pageId, readingId, s3Key, mimeType, bytes };
     const [row] = await tx.insert(images).values(values).onConflictDoNothing({ target: images.id }).returning();
     if (row) return;
     // Reintento: mismo id con los mismos datos, todavía sin confirmar.
     const [prev] = await tx.select().from(images).where(eq(images.id, id));
-    const same = prev && !prev.uploaded && isDeepStrictEqual({ pageId: prev.pageId, mimeType: prev.mimeType, bytes: prev.bytes }, { pageId, mimeType, bytes });
+    const same = prev && !prev.uploaded && isDeepStrictEqual({ pageId: prev.pageId, readingId: prev.readingId, mimeType: prev.mimeType, bytes: prev.bytes }, { pageId, readingId, mimeType, bytes });
     if (!same) throw new ApiErr(409, "id_conflict", "Ese ID ya existe con otros datos.");
   });
   return {

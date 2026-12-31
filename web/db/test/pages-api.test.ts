@@ -94,7 +94,7 @@ describe("páginas", () => {
     expect((await pages.tree(u, otra.id)).map((x) => x.id).sort()).toEqual([ajena.id, hijo.id, nieto.id].sort());
   });
 
-  it("DELETE manda a la papelera la página y sus subpáginas; borrar la materia, sus páginas", async () => {
+  it("DELETE manda a la papelera la página y sus subpáginas; borrar la materia deja sueltas las suyas", async () => {
     const u = await nuevoUsuario();
     const { subject } = await materia(u);
     const p = (await pages.create(u, { id: id(), subject_id: subject.id, position: "a0" })).page;
@@ -104,7 +104,7 @@ describe("páginas", () => {
     await expect(pages.get(u, hijo.id)).rejects.toMatchObject({ status: 404 });
     expect((await pages.tree(u, subject.id)).map((x) => x.id)).toEqual([otra.id]);
     await subjects.remove(u, subject.id);
-    await expect(pages.get(u, otra.id)).rejects.toMatchObject({ status: 404 });
+    expect(await pages.get(u, otra.id)).toMatchObject({ subject_id: null, reading_id: null });
     expect(await subjects.list(u)).toEqual([]);
   });
 

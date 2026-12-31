@@ -4,7 +4,7 @@ import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { quizAttempts, quizzes, subjects } from "../db/schema";
 import type { AttemptResult, Quiz, QuizQuestion, QuizSummary } from "./api-types";
 import { withUser, type Tx } from "./db";
-import { resolveSubject } from "./flashcards";
+import { ofSubject, resolveSubject, shownSubject } from "./flashcards";
 import { ApiErr, check, invalid, notFound } from "./http";
 import { iso } from "./subjects";
 import { assertSubject } from "./tasks";
@@ -34,9 +34,9 @@ type Row = typeof quizzes.$inferSelect;
 const lastAttempt = sql<{ score: number; total: number; created_at: string } | null>`(
   select json_build_object('score', a.score, 'total', a.total, 'created_at', a.created_at)
   from ${quizAttempts} a where a.quiz_id = ${quizzes.id} order by a.created_at desc, a.id desc limit 1)`;
-const summary = (r: Row, last: { score: number; total: number; created_at: string } | null): QuizSummary => ({
+const summary = (r: Row, subject: string | null, last: { score: number; total: number; created_at: string } | null): QuizSummary => ({
   id: r.id,
-  subject_id: r.subjectId,
+  subject_id: subject,
   title: r.title,
   page_id: r.pageId,
   highlight_id: r.highlightId,
@@ -44,15 +44,15 @@ const summary = (r: Row, last: { score: number; total: number; created_at: strin
   last_attempt: last && { ...last, created_at: iso(last.created_at) },
   created_at: iso(r.createdAt),
 });
-const toQuiz = (r: Row, last: Parameters<typeof summary>[1]): Quiz => {
-  const s: Partial<QuizSummary> = summary(r, last);
+const toQuiz = (r: Row, subject: string | null, last: Parameters<typeof summary>[2]): Quiz => {
+  const s: Partial<QuizSummary> = summary(r, subject, last);
   delete s.question_count;
   return { ...(s as Omit<QuizSummary, "question_count">), questions: r.questions as QuizQuestion[] };
 };
 
 const visible = and(isNull(quizzes.deletedAt), isNull(subjects.deletedAt));
 const select = (tx: Tx) =>
-  tx.select({ q: quizzes, last: lastAttempt }).from(quizzes).innerJoin(subjects, eq(subjects.id, quizzes.subjectId));
+  tx.select({ q: quizzes, subject: shownSubject(quizzes), last: lastAttempt }).from(quizzes).leftJoin(subjects, eq(subjects.id, quizzes.subjectId));
 
 async function getRow(tx: Tx, id: string) {
   const [r] = await select(tx).where(and(eq(quizzes.id, id), visible));
@@ -68,17 +68,17 @@ export async function list(userId: string, q: Record<string, string | undefined>
     if (subjectId) await assertSubject(tx, subjectId, false);
     // shortcut: sin paginación (pocos quizzes por usuario); agregar cursor si pasan de cientos.
     const rows = await select(tx)
-      .where(and(visible, subjectId ? eq(quizzes.subjectId, subjectId) : undefined))
+      .where(and(visible, subjectId ? ofSubject(quizzes, subjectId) : undefined))
       .orderBy(desc(quizzes.createdAt), desc(quizzes.id))
       .limit(200);
-    return { items: rows.map((r) => summary(r.q, r.last)), next_cursor: null };
+    return { items: rows.map((r) => summary(r.q, r.subject, r.last)), next_cursor: null };
   });
 }
 
 export function get(userId: string, id: string) {
   return withUser(userId, async (tx) => {
     const r = await getRow(tx, id);
-    return toQuiz(r.q, r.last);
+    return toQuiz(r.q, r.subject, r.last);
   });
 }
 
@@ -99,14 +99,14 @@ export async function create(userId: string, body: unknown): Promise<{ quiz: Qui
         prev &&
         !prev.deletedAt &&
         prev.title === title &&
-        prev.subjectId === subjectId.toLowerCase() &&
+        prev.subjectId === subjectId &&
         prev.highlightId === (src.highlightId?.toLowerCase() ?? null) &&
         prev.pageId === (src.pageId?.toLowerCase() ?? null) &&
         isDeepStrictEqual(prev.questions, questions);
       if (!same) throw idConflict();
     }
     const r = await getRow(tx, id);
-    return { quiz: toQuiz(r.q, r.last), created: !!row };
+    return { quiz: toQuiz(r.q, r.subject, r.last), created: !!row };
   });
 }
 

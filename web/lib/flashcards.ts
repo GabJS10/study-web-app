@@ -7,6 +7,7 @@ import { withUser, type Tx } from "./db";
 import { CLOCK_SKEW_MS, timestamp } from "./focus";
 import { aliveHighlight } from "./highlights";
 import { ApiErr, assertTimeZone, check, invalid, notFound } from "./http";
+import { firstSubject, inSubject, readingOfSource } from "./salas";
 import { iso } from "./subjects";
 import { assertSubject } from "./tasks";
 
@@ -15,22 +16,37 @@ const scheduler = fsrs(); // parámetros por defecto
 const lower = (s: string | null | undefined) => s?.toLowerCase() ?? null;
 const idConflict = () => new ApiErr(409, "id_conflict", "Ese ID ya existe con otros datos.");
 
-/** Materia de una tarjeta o un quiz: la de su origen (subrayado → documento, o página). El origen debe estar vivo. */
+/** Sala que se guarda en una tarjeta o un quiz: la del cuaderno de origen, o la elegida si no tiene origen. Lo que sale de un
+ * subrayado o del cuaderno de un libro es de su libro y no guarda ninguna. El origen debe estar vivo. */
 export async function resolveSubject(tx: Tx, src: { subjectId?: string | null; highlightId: string | null; pageId: string | null }) {
   if (src.highlightId && src.pageId) throw invalid({ page_id: "pasa highlight_id o page_id, no los dos" });
-  let from: string | null = null;
-  if (src.highlightId) from = (await aliveHighlight(tx, src.highlightId)).subjectId;
-  else if (src.pageId) {
-    const [p] = await tx.select({ subjectId: pages.subjectId }).from(pages).where(and(eq(pages.id, src.pageId), isNull(pages.deletedAt)));
-    if (!p) throw notFound();
-    from = p.subjectId;
+  const chosen = src.subjectId?.toLowerCase() ?? null;
+  if (!src.highlightId && !src.pageId) {
+    if (!chosen) throw invalid({ subject_id: "pasa subject_id, highlight_id o page_id" });
+    await assertSubject(tx, chosen);
+    return chosen;
   }
-  if (from && src.subjectId && src.subjectId.toLowerCase() !== from) throw invalid({ subject_id: "no es la materia del origen" });
-  const subjectId = from ?? src.subjectId;
-  if (!subjectId) throw invalid({ subject_id: "pasa subject_id, highlight_id o page_id" });
-  await assertSubject(tx, subjectId);
-  return subjectId;
+  let own: string | null = null;
+  if (src.highlightId) await aliveHighlight(tx, src.highlightId);
+  else {
+    const [p] = await tx.select({ subjectId: pages.subjectId }).from(pages).where(and(eq(pages.id, src.pageId!), isNull(pages.deletedAt)));
+    if (!p) throw notFound();
+    own = p.subjectId;
+  }
+  if (chosen && chosen !== own) {
+    const reading = readingOfSource({ highlightId: sql`${src.highlightId}::uuid`, pageId: sql`${src.pageId}::uuid` });
+    const { rows } = await tx.execute<{ ok: boolean }>(sql`select ${inSubject(reading, chosen)} as ok`);
+    if (!rows[0].ok) throw invalid({ subject_id: "no es la materia del origen" });
+  }
+  return own;
 }
+
+/** Sala con la que se muestra: la suya o la primera de su libro. */
+export const shownSubject = (t: { subjectId: SQLWrapper; highlightId: SQLWrapper; pageId: SQLWrapper }) =>
+  sql<string | null>`coalesce(${t.subjectId}, ${firstSubject(readingOfSource(t))})`;
+/** ¿Es de esa Sala, directamente o por alguna de las de su libro? */
+export const ofSubject = (t: { subjectId: SQLWrapper; highlightId: SQLWrapper; pageId: SQLWrapper }, id: string) =>
+  sql`(${t.subjectId} = ${id} or ${inSubject(readingOfSource(t), id)})`;
 
 /** ¿El origen (subrayado, su documento o la página) está en la papelera? */
 export const sourceTrashed = (t: { highlightId: SQLWrapper; pageId: SQLWrapper }) => sql<boolean>`coalesce(
@@ -39,9 +55,9 @@ export const sourceTrashed = (t: { highlightId: SQLWrapper; pageId: SQLWrapper }
   false)`;
 
 type Row = typeof flashcards.$inferSelect;
-const toFlashcard = (r: Row, trashed: boolean): Flashcard => ({
+const toFlashcard = ({ f: r, subject, trashed }: { f: Row; subject: string | null; trashed: boolean }): Flashcard => ({
   id: r.id,
-  subject_id: r.subjectId,
+  subject_id: subject,
   front: r.front,
   back: r.back,
   highlight_id: r.highlightId,
@@ -56,13 +72,13 @@ const toFlashcard = (r: Row, trashed: boolean): Flashcard => ({
   updated_at: iso(r.updatedAt),
 });
 
-/** Tarjetas vivas de materias vivas. */
+/** Tarjetas vivas, salvo las que se fueron a la papelera con su materia (así funcionaba antes de las Salas). */
 const visible = and(isNull(flashcards.deletedAt), isNull(subjects.deletedAt));
 const select = (tx: Tx, where: SQL | undefined) =>
   tx
-    .select({ f: flashcards, trashed: sourceTrashed(flashcards) })
+    .select({ f: flashcards, subject: shownSubject(flashcards), trashed: sourceTrashed(flashcards) })
     .from(flashcards)
-    .innerJoin(subjects, eq(subjects.id, flashcards.subjectId))
+    .leftJoin(subjects, eq(subjects.id, flashcards.subjectId))
     .where(and(visible, where));
 
 /** Fin del día local de `now` en `tz`: las tarjetas que vencen antes «tocan hoy». */
@@ -91,11 +107,11 @@ export async function list(userId: string, q: Record<string, string | undefined>
     const after = cursor ? sql`(${flashcards.due}, ${flashcards.id}) > (${cursor.due}::timestamptz, ${cursor.id}::uuid)` : undefined;
     const rows = await select(
       tx,
-      and(subjectId ? eq(flashcards.subjectId, subjectId) : undefined, tz ? sql`${flashcards.due} < ${endOfToday(tz, now)}` : undefined, after),
+      and(subjectId ? ofSubject(flashcards, subjectId) : undefined, tz ? sql`${flashcards.due} < ${endOfToday(tz, now)}` : undefined, after),
     )
       .orderBy(asc(flashcards.due), asc(flashcards.id))
       .limit(51);
-    const items = rows.slice(0, 50).map((r) => toFlashcard(r.f, r.trashed));
+    const items = rows.slice(0, 50).map(toFlashcard);
     const last = rows[49]?.f; // `due` tal cual viene de Postgres (microsegundos): el ISO de la respuesta los recorta
     return { items, next_cursor: rows.length > 50 && last ? Buffer.from(`${last.due}|${last.id}`).toString("base64url") : null };
   });
@@ -105,12 +121,12 @@ export async function dueCount(userId: string, q: Record<string, string | undefi
   const tz = await assertTimeZone(q.tz ?? "UTC");
   return withUser(userId, async (tx) => {
     const rows = await tx
-      .select({ subject_id: flashcards.subjectId, count: sql<number>`count(*)::int` })
+      .select({ subject_id: shownSubject(flashcards), count: sql<number>`count(*)::int` })
       .from(flashcards)
-      .innerJoin(subjects, eq(subjects.id, flashcards.subjectId))
+      .leftJoin(subjects, eq(subjects.id, flashcards.subjectId))
       .where(and(visible, sql`${flashcards.due} < ${endOfToday(tz, now)}`))
-      .groupBy(flashcards.subjectId)
-      .orderBy(flashcards.subjectId);
+      .groupBy(sql`1`)
+      .orderBy(sql`1`);
     return { count: rows.reduce((n, r) => n + r.count, 0), by_subject: rows };
   });
 }
@@ -153,13 +169,13 @@ export async function create(userId: string, body: unknown): Promise<{ items: Fl
           prev.front === it.front &&
           prev.back === it.back &&
           prev.origin === it.origin &&
-          prev.subjectId === subjectId.toLowerCase() &&
+          prev.subjectId === subjectId &&
           prev.highlightId === lower(it.highlightId) &&
           prev.pageId === lower(it.pageId);
         if (!same) throw idConflict();
       }
       const [r] = await select(tx, eq(flashcards.id, it.id));
-      out.push(toFlashcard(r.f, r.trashed));
+      out.push(toFlashcard(r));
     }
     return { items: out, created };
   });
@@ -175,11 +191,11 @@ export async function update(userId: string, id: string, body: unknown) {
     const [row] = await tx
       .update(flashcards)
       .set({ ...(front !== undefined && { front }), ...(back !== undefined && { back }) })
-      .where(and(eq(flashcards.id, id), isNull(flashcards.deletedAt), sql`exists (select 1 from ${subjects} s where s.id = ${flashcards.subjectId} and s.deleted_at is null)`))
+      .where(and(eq(flashcards.id, id), isNull(flashcards.deletedAt), sql`not exists (select 1 from ${subjects} s where s.id = ${flashcards.subjectId} and s.deleted_at is not null)`))
       .returning({ id: flashcards.id });
     if (!row) throw notFound();
     const [r] = await select(tx, eq(flashcards.id, id));
-    return toFlashcard(r.f, r.trashed);
+    return toFlashcard(r);
   });
 }
 
@@ -226,7 +242,7 @@ export async function review(userId: string, cardId: string, body: unknown, now 
     const [card] = await tx
       .select({ f: flashcards })
       .from(flashcards)
-      .innerJoin(subjects, eq(subjects.id, flashcards.subjectId))
+      .leftJoin(subjects, eq(subjects.id, flashcards.subjectId))
       .where(and(eq(flashcards.id, cardId), visible))
       .for("update", { of: flashcards });
     if (!card) throw notFound();
@@ -234,7 +250,7 @@ export async function review(userId: string, cardId: string, body: unknown, now 
     if (prev) {
       if (prev.flashcardId !== cardId.toLowerCase() || prev.rating !== rating || Date.parse(prev.reviewedAt) !== at) throw idConflict();
       const [r] = await select(tx, eq(flashcards.id, cardId));
-      return { flashcard: toFlashcard(r.f, r.trashed), review: toReview(prev), created: false };
+      return { flashcard: toFlashcard(r), review: toReview(prev), created: false };
     }
     if (card.f.lastReview && at < Date.parse(card.f.lastReview)) throw invalid({ reviewed_at: "anterior al último repaso" });
     if (at < Date.parse(card.f.createdAt) - CLOCK_SKEW_MS) throw invalid({ reviewed_at: "anterior a la creación de la tarjeta" });
@@ -263,6 +279,6 @@ export async function review(userId: string, cardId: string, body: unknown, now 
       })
       .where(eq(flashcards.id, cardId));
     const [r] = await select(tx, eq(flashcards.id, cardId));
-    return { flashcard: toFlashcard(r.f, r.trashed), review: toReview(rev), created: true };
+    return { flashcard: toFlashcard(r), review: toReview(rev), created: true };
   });
 }

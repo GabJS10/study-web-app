@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import type { TopicMastery } from "./api-types";
 import { type Tx, withUser } from "./db";
 import { check } from "./http";
+import { firstSubject, inSubject, readingOfDocument } from "./salas";
 import { assertSubject } from "./tasks";
 
 const WINDOW_DAYS = 30;
@@ -11,11 +12,12 @@ const WEAK_MIN_ATTEMPTS = 4;
 const WEAK_ACCURACY = 0.7;
 export const isWeak = (t: TopicMastery) => t.attempts >= WEAK_MIN_ATTEMPTS && t.accuracy < WEAK_ACCURACY;
 
-type Row = { type: "page" | "document"; id: string; title: string; subject_id: string; correct: number; attempts: number; last_at: string };
+type Row = { type: "page" | "document"; id: string; title: string; subject_id: string | null; correct: number; attempts: number; last_at: string };
 
-/** Temas con intentos en los últimos 30 días, del peor al mejor. Sin los que están en la papelera (o en una materia en la
- * papelera); sus intentos se conservan y vuelven a contar si se restauran. Las tarjetas y quizzes borrados no cuentan. */
+/** Temas con intentos en los últimos 30 días, del peor al mejor. Sin los que están en la papelera; sus
+ * intentos se conservan y vuelven a contar si se restauran. Las tarjetas y quizzes borrados no cuentan. */
 export async function topics(tx: Tx, now: Date, subjectId?: string): Promise<TopicMastery[]> {
+  const reading = sql`coalesce(p.reading_id, ${readingOfDocument(sql`d.id`)})`;
   const since = new Date(now.getTime() - WINDOW_DAYS * 86_400_000).toISOString();
   const { rows } = await tx.execute<Row>(sql`
     with ev as (
@@ -37,13 +39,12 @@ export async function topics(tx: Tx, now: Date, subjectId?: string): Promise<Top
     )
     select case when agg.page_id is not null then 'page' else 'document' end as type,
            coalesce(p.id, d.id) as id, coalesce(nullif(p.title, ''), d.title, 'Sin título') as title,
-           s.id as subject_id, agg.correct, agg.attempts, agg.last_at
+           coalesce(p.subject_id, ${firstSubject(reading)}) as subject_id, agg.correct, agg.attempts, agg.last_at
     from agg
     left join pages p on p.id = agg.page_id
     left join documents d on d.id = agg.document_id and agg.page_id is null
-    join subjects s on s.id = coalesce(p.subject_id, d.subject_id) and s.deleted_at is null
     where coalesce(p.deleted_at, d.deleted_at) is null
-      ${subjectId ? sql`and s.id = ${subjectId}` : sql``}
+      ${subjectId ? sql`and (p.subject_id = ${subjectId} or ${inSubject(reading, subjectId)})` : sql``}
     order by agg.correct::float / agg.attempts, agg.attempts desc, 2`);
   return rows.map((r) => ({
     source: { type: r.type, id: r.id, title: r.title },

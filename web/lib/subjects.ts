@@ -1,10 +1,10 @@
-// Servicio de materias (00.2). Todo pasa por withUser(): RLS limita cada consulta al usuario.
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { documents, highlights, notes, pages, readings, subjects, tasks } from "../db/schema";
+// Servicio de materias, las Salas de Atril (00.2, docs/plan-lectores.md). Todo pasa por withUser(): RLS limita cada consulta al usuario.
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { flashcards, notes, pages, quizzes, subjectReadings, subjects, tasks } from "../db/schema";
 import type { CreateSubject, Subject, UpdateSubject } from "./api-types";
 import { lockUser, withUser } from "./db";
 import { ApiErr, check, notFound } from "./http";
-import { breakLinksTo } from "./links";
+import { loosen } from "./pages";
 
 type Row = typeof subjects.$inferSelect;
 // Postgres devuelve "2026-11-30 23:22:13.84+00"; el contrato pide ISO 8601 UTC.
@@ -75,28 +75,16 @@ export async function update(userId: string, id: string, body: unknown) {
   });
 }
 
-/** Papelera: la materia, sus páginas y sus documentos. */
+/** Papelera: solo la Sala. Sus libros siguen en la biblioteca, y lo que era suyo (cuadernos, tareas, tarjetas, quizzes y
+ * notas sueltas) se queda sin Sala. */
 export function remove(userId: string, id: string) {
   return withUser(userId, async (tx) => {
     // En fila con crear páginas, guardar su contenido, enlazar y las otras papeleras del usuario (lockUser).
     await lockUser(tx, userId);
-    const now = sql`now()`;
-    const [row] = await tx
-      .update(subjects)
-      .set({ deletedAt: now })
-      .where(and(eq(subjects.id, id), alive))
-      .returning({ id: subjects.id });
+    const [row] = await tx.update(subjects).set({ deletedAt: sql`now()` }).where(and(eq(subjects.id, id), alive)).returning({ id: subjects.id });
     if (!row) throw notFound();
-    await tx.update(pages).set({ deletedAt: now }).where(and(eq(pages.subjectId, id), isNull(pages.deletedAt)));
-    await tx.update(documents).set({ deletedAt: now }).where(and(eq(documents.subjectId, id), isNull(documents.deletedAt)));
-    await tx.update(tasks).set({ deletedAt: now }).where(and(eq(tasks.subjectId, id), isNull(tasks.deletedAt)));
-    await tx.update(readings).set({ deletedAt: now }).where(and(eq(readings.subjectId, id), isNull(readings.deletedAt)));
-    await tx.update(notes).set({ deletedAt: now }).where(and(eq(notes.subjectId, id), isNull(notes.deletedAt)));
-    // Todo lo de la materia queda en la papelera: los enlaces que llegan a eso quedan rotos.
-    const docs = tx.select({ id: documents.id }).from(documents).where(eq(documents.subjectId, id));
-    await breakLinksTo(tx, "page", tx.select({ id: pages.id }).from(pages).where(eq(pages.subjectId, id)).getSQL());
-    await breakLinksTo(tx, "document", docs.getSQL());
-    await breakLinksTo(tx, "highlight", tx.select({ id: highlights.id }).from(highlights).where(inArray(highlights.documentId, docs)).getSQL());
-    await breakLinksTo(tx, "note", tx.select({ id: notes.id }).from(notes).where(eq(notes.subjectId, id)).getSQL());
+    await tx.delete(subjectReadings).where(eq(subjectReadings.subjectId, id));
+    await loosen(tx, eq(pages.subjectId, id));
+    for (const t of [tasks, flashcards, quizzes, notes]) await tx.update(t).set({ subjectId: null }).where(and(eq(t.subjectId, id), isNull(t.deletedAt)));
   });
 }

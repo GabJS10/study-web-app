@@ -72,9 +72,11 @@ const { Reader } = await import("./reader");
 const { ColorMenu } = await import("./menus");
 const { DEFAULT_LABELS } = await import("@/lib/highlight-colors");
 
+const MATERIA = "0193f0aa-0000-7000-8000-0000000000a1";
 const DOC: Document = {
   id: "0193f0aa-0000-7000-8000-0000000000d1",
-  subject_id: "0193f0aa-0000-7000-8000-0000000000a1",
+  reading_id: "0193f0aa-0000-7000-8000-0000000000d1",
+  subject_ids: [MATERIA],
   title: "Libro de costos",
   file_name: "costos.pdf",
   bytes: 1000,
@@ -107,7 +109,7 @@ beforeEach(() => {
   h.api.putHighlightLabels.mockImplementation(async (l: HighlightLabels) => l);
   h.api.listNotes.mockResolvedValue({ items: [], next_cursor: null });
   h.api.listBacklinks.mockResolvedValue({ items: [] });
-  h.api.createNote.mockImplementation(async (b: Note) => ({ ...b, subject_id: DOC.subject_id, origin: "user", created_at: "", updated_at: "" }));
+  h.api.createNote.mockImplementation(async (b: Note) => ({ ...b, subject_id: MATERIA, origin: "user", created_at: "", updated_at: "" }));
   h.api.createLink.mockImplementation(async (b: object) => ({ ...b, source_block_id: "", broken: false, created_at: "" }));
 });
 
@@ -343,7 +345,7 @@ describe("menú de colores", () => {
 });
 
 // Arreglos de la revisión de la fase 5 (revisores, CodeRabbit en el PR #6 y la prueba en el navegador).
-const NOTE: Note = { id: "0193f0aa-0000-7000-8000-0000000000c1", subject_id: DOC.subject_id, highlight_id: HL.id, body: "Preguntar en clase", origin: "user", created_at: "", updated_at: "" };
+const NOTE: Note = { id: "0193f0aa-0000-7000-8000-0000000000c1", subject_id: MATERIA, highlight_id: HL.id, body: "Preguntar en clase", origin: "user", created_at: "", updated_at: "" };
 const deferred = <T,>() => {
   let resolve!: (v: T) => void;
   let reject!: (e: unknown) => void;
@@ -430,7 +432,7 @@ describe("arreglos de la revisión", () => {
 
   it("avisa la materia del PDF abierto (el asistente la usa como alcance) y la quita al salir", async () => {
     const { unmount } = render(<Reader id={DOC.id} />);
-    await waitFor(() => expect(h.notifyPageOpen).toHaveBeenCalledWith({ subject_id: DOC.subject_id, page_id: null }));
+    await waitFor(() => expect(h.notifyPageOpen).toHaveBeenCalledWith({ subject_id: MATERIA, page_id: null, document_id: DOC.id }));
     unmount();
     expect(h.notifyPageOpen).toHaveBeenLastCalledWith(null);
   });

@@ -51,12 +51,17 @@ const task = (id: string, due_date: string | null, extra: Partial<Task> = {}): T
 });
 const reading = (extra: Partial<Reading> = {}): Reading => ({
   id: "L1",
-  subject_id: null,
+  subject_ids: [],
   document_id: null,
   title: "Libro de costos",
   author: null,
   total_pages: 300,
   pages_read: 0,
+  page_offset: 0,
+  favorite: false,
+  last_read_at: null,
+  cover_url: null,
+  cover_color: null,
   status: "reading",
   target_date: "2026-12-15",
   position: "a0",

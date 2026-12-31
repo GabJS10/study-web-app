@@ -31,7 +31,7 @@ function Barra({ valor, etiqueta, tono }: { valor: number; etiqueta: string; ton
 
 export function Documentos() {
   const [subjects, setSubjects] = useState<Subject[] | null>(null);
-  const [subjectId, setSubjectId] = useState<Id | "">("");
+  const [subjectId, setSubjectId] = useState<Id | "" | null>(null); // null: cargando; "": todos los PDF
   const [docs, setDocs] = useState<Document[] | null>(null);
   const [error, setError] = useState("");
   // `percent` null: todavía se calcula la huella.
@@ -41,16 +41,16 @@ export function Documentos() {
     api.listSubjects().then(
       (r) => {
         setSubjects(r.items);
-        setSubjectId((cur) => cur || r.items[0]?.id || "");
+        setSubjectId((cur) => cur ?? r.items[0]?.id ?? "");
       },
       (e: Error) => setError(e.message),
     );
   }, []);
 
   const load = useCallback(async () => {
-    if (!subjectId) return;
+    if (subjectId === null) return;
     try {
-      setDocs((await api.listDocuments(subjectId)).items);
+      setDocs((await api.listDocuments(subjectId || undefined)).items);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -70,11 +70,11 @@ export function Documentos() {
   }, [pending, load]);
 
   async function upload(file: File) {
-    if (!subjectId) return;
+    if (subjectId === null) return;
     setUploading({ name: file.name, percent: null });
     setError("");
     try {
-      await uploadDocument(file, subjectId, (percent) => setUploading({ name: file.name, percent }));
+      await uploadDocument(file, subjectId || null, (percent) => setUploading({ name: file.name, percent }));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -105,10 +105,11 @@ export function Documentos() {
           Materia
           {subjectId && <CuadroMateria id={subjectId} />}
           <select
-            value={subjectId}
+            value={subjectId ?? ""}
             onChange={(e) => setSubjectId(e.target.value)}
             className="h-[30px] rounded-control border border-line bg-sheet px-2 text-ink"
           >
+            <option value="">Todos los PDF</option>
             {subjects?.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -118,9 +119,7 @@ export function Documentos() {
         </label>
       </header>
 
-      {subjects?.length === 0 && <p className="text-muted">Crea una materia para subir sus PDF.</p>}
-
-      {subjectId && (
+      {subjectId !== null && (
         <div
           onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
           onDrop={(e) => {
@@ -176,7 +175,7 @@ export function Documentos() {
 
       {docs && docs.length > 0 && (
         <div className="overflow-x-auto rounded-sheet border border-line bg-sheet">
-          <table aria-label="PDF de la materia" className="w-full min-w-[640px] border-separate border-spacing-0 text-sm">
+          <table aria-label="PDF" className="w-full min-w-[640px] border-separate border-spacing-0 text-sm">
             <thead>
               <tr>
                 <th scope="col" className="etiqueta w-[46%] border-b border-line px-4 py-2 text-left">Nombre</th>
@@ -258,8 +257,8 @@ export function Documentos() {
           </table>
         </div>
       )}
-      {!error && (!subjects || (subjectId && !docs)) && <p className="text-muted">Cargando…</p>}
-      {docs?.length === 0 && <p className="text-muted">Esta materia todavía no tiene PDF.</p>}
+      {!error && (!subjects || !docs) && <p className="text-muted">Cargando…</p>}
+      {docs?.length === 0 && <p className="text-muted">Todavía no hay PDF aquí.</p>}
     </section>
   );
 }

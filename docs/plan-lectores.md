@@ -82,7 +82,7 @@ Internamente siguen los nombres `subjects`, `readings` y `pages`; solo cambia el
 ### 1. Modelo de libros
 - Migración, `make test`, `make db-pull`.
 - Servicios en `web/lib/`: `readings.ts` (ficha completa, Salas, favorito), `documents.ts`, `subjects.ts` (`remove`), `pages.ts`, `flashcards.ts` (`resolveSubject`, `visible`), `quizzes.ts`, `notes.ts`, `highlights.ts`, `search.ts`, `mastery.ts`, `today.ts`, `focus.ts`, `images.ts`, `rag.ts` (`scopeFilter`), `assistant.ts`; también `web/mcp/server.ts`, los scripts de evals y `api-types.ts`.
-- API: `PUT /readings/{id}/subjects` y `PUT /readings/{id}/position`; `POST /documents/upload-url` ya no exige Sala. El título del libro se copia a `documents.title`, que es el que usan las citas.
+- API: las Salas de un libro van en `subject_ids` (`POST` y `PATCH /readings`), y la posición en `PUT /readings/{id}/position`; `POST /documents/upload-url` ya no exige Sala. El título del libro se copia a `documents.title`, que es el que usan las citas.
 - Las pantallas actuales reciben solo lo necesario para seguir funcionando.
 
 ### 2. Aspecto y nombre

@@ -6,6 +6,7 @@ import { dropTarget } from "./tree";
 const p = (id: string, position: string): PageSummary => ({
   id,
   subject_id: "s",
+  reading_id: null,
   parent_page_id: null,
   title: id,
   icon: null,

@@ -9,12 +9,13 @@ import { eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { subjects, user } from "../db/schema";
 import { llamarIA } from "../lib/ai";
+import type { AskScope } from "../lib/api-types";
 import { fragmentBlocks, newNonce, NOT_FOUND } from "../lib/assistant";
 import { db, withUser } from "../lib/db";
 import { assertTimeZone } from "../lib/http";
 import { isWeak, topics } from "../lib/mastery";
 import * as memories from "../lib/memories";
-import { search, withNeighbors, type SearchScope } from "../lib/rag";
+import { search, withNeighbors, } from "../lib/rag";
 import { localNow, pending } from "../lib/today";
 
 const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -56,7 +57,7 @@ export function createServer(userId: string, opts: { tz?: string; now?: () => Da
       annotations: readOnly,
     },
     async ({ consulta, materia }) => {
-      let scope: SearchScope = { type: "all" };
+      let scope: AskScope = { type: "library" };
       if (materia) {
         const live = await withUser(userId, (tx) =>
           tx.select({ id: subjects.id, name: subjects.name }).from(subjects).where(isNull(subjects.deletedAt)).orderBy(subjects.name),

@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
-  api: { listSubjects: vi.fn(), listPages: vi.fn(), dueCount: vi.fn(), updateSubject: vi.fn() },
+  api: { listSubjects: vi.fn(), listAllPages: vi.fn(), dueCount: vi.fn(), updateSubject: vi.fn() },
 }));
 vi.mock("@/lib/api-client", () => ({
   api: h.api,
@@ -95,7 +95,7 @@ describe("color de la materia", () => {
   };
   beforeEach(() => {
     h.api.updateSubject.mockReset();
-    h.api.listPages.mockReset().mockResolvedValue({ items: [] });
+    h.api.listAllPages.mockReset().mockResolvedValue({ items: [] });
     h.api.listSubjects.mockResolvedValue(materia(null));
   });
 
@@ -150,9 +150,9 @@ describe("color de la materia", () => {
     const el = await selector();
     let vieja!: (x: { items: [] }) => void;
     h.api.listSubjects.mockResolvedValue(materia("#445566"));
-    h.api.listPages.mockReturnValueOnce(new Promise((r) => (vieja = r)));
+    h.api.listAllPages.mockReturnValueOnce(new Promise((r) => (vieja = r)));
     window.dispatchEvent(new Event("estudio:pages-changed"));
-    await waitFor(() => expect(h.api.listPages).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(h.api.listAllPages).toHaveBeenCalledTimes(2));
     h.api.listSubjects.mockResolvedValue(materia("#778899"));
     window.dispatchEvent(new Event("estudio:pages-changed"));
     await waitFor(() => expect(el.value).toBe("#778899"));
@@ -164,7 +164,7 @@ describe("color de la materia", () => {
     render(<Sidebar />);
     const el = await selector();
     h.api.listSubjects.mockResolvedValue(materia("#445566"));
-    h.api.listPages.mockRejectedValue(new Error("Sin conexión"));
+    h.api.listAllPages.mockRejectedValue(new Error("Sin conexión"));
     window.dispatchEvent(new Event("estudio:pages-changed"));
     expect((await screen.findByRole("alert")).textContent).toBe("Sin conexión");
     expect(el.value).toBe("#445566");
@@ -174,9 +174,9 @@ describe("color de la materia", () => {
   it("una materia no se ve hasta tener sus páginas", async () => {
     let llegan!: (x: { items: [] }) => void;
     h.api.listSubjects.mockResolvedValue(materia("#123456"));
-    h.api.listPages.mockReturnValue(new Promise((r) => (llegan = r)));
+    h.api.listAllPages.mockReturnValue(new Promise((r) => (llegan = r)));
     render(<Sidebar />);
-    await waitFor(() => expect(h.api.listPages).toHaveBeenCalled());
+    await waitFor(() => expect(h.api.listAllPages).toHaveBeenCalled());
     expect(screen.queryByLabelText("Color de Cálculo")).toBeNull();
     // Su color sí: Hoy y Agenda lo usan aunque las páginas fallen.
     expect(document.documentElement.style.getPropertyValue("--materia-m1")).toBe("#123456");
@@ -195,7 +195,7 @@ describe("páginas agrupadas", () => {
   it("una página con subpáginas se contrae y se expande; una sin subpáginas no tiene botón", async () => {
     const pg = (id: string, title: string, parent: string | null, position: string) => ({ id, subject_id: "m1", parent_page_id: parent, title, icon: null, position, updated_at: "" });
     h.api.listSubjects.mockResolvedValue({ items: [{ id: "m1", name: "Retórica", color: null, icon: null, position: "a0" }] });
-    h.api.listPages.mockReset().mockResolvedValue({ items: [pg("p1", "Libro 1", null, "a0"), pg("p2", "Capitulo 1", "p1", "a0")] });
+    h.api.listAllPages.mockReset().mockResolvedValue({ items: [pg("p1", "Libro 1", null, "a0"), pg("p2", "Capitulo 1", "p1", "a0")] });
     render(<Sidebar />);
     const boton = await screen.findByRole("button", { name: "Contraer Libro 1" });
     expect(screen.getByText("Capitulo 1")).toBeTruthy();

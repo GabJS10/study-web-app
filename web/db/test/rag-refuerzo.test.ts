@@ -6,7 +6,8 @@ import { auth } from "../../lib/auth";
 import { db, withUser } from "../../lib/db";
 import { search, withNeighbors } from "../../lib/rag";
 import * as subjects from "../../lib/subjects";
-import { chunks, documents, highlights, links, pages } from "../schema";
+import { chunks, highlights, links, pages } from "../schema";
+import { insertarPdf } from "./libro";
 
 const id = () => randomUUID();
 afterAll(() => db.$client.end());
@@ -31,7 +32,7 @@ async function escenario(u: string) {
       [a, "A"],
       [b, "B"],
     ])
-      await tx.insert(documents).values({ id: d, userId: u, subjectId: s, title: t, fileName: `${t}.pdf`, s3Key: `pdfs/${u}/${d}.pdf`, bytes: 1, pageCount: 1, status: "ready" });
+      await insertarPdf(tx, { id: d, userId: u, subjectId: s, title: t, fileName: `${t}.pdf`, s3Key: `pdfs/${u}/${d}.pdf`, bytes: 1, pageCount: 1, status: "ready" });
     await tx.insert(chunks).values([
       { id: id(), documentId: a, userId: u, pageNumber: 1, chunkIndex: 0, content: "La toma de Granada fue en 1492.", language: "spanish", embedding: vec(0) },
       { id: id(), documentId: b, userId: u, pageNumber: 1, chunkIndex: 0, content: "El  concilio de\nClermont fue en 1095.", language: "spanish", embedding: vec(0, 1, 0.3) },

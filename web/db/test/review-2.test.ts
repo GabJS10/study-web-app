@@ -85,6 +85,6 @@ describe("papelera", () => {
     await lectura(u, { subject_id: subject.id });
     await subjects.remove(u, subject.id);
     expect((await tasks.list(u, {})).items.some((t) => t.subject_id === subject.id)).toBe(false);
-    expect((await readings.list(u, {})).items.some((r) => r.subject_id === subject.id)).toBe(false);
+    expect((await readings.list(u, {})).items.some((r) => r.subject_ids.includes(subject.id))).toBe(false);
   });
 });

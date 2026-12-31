@@ -58,19 +58,18 @@ def poner_clave(owner, user, clave=CLAVE):
 
 
 def documento(owner, status="processing", clave=True) -> dict:
-    """Usuario (con su clave), materia y documento recién creados (como dueño de la base, sin RLS)."""
-    user, subject, doc = f"u-{uuid.uuid4()}", uuid.uuid4(), uuid.uuid4()
+    """Usuario (con su clave) y documento recién creados (como dueño de la base, sin RLS)."""
+    user, doc = f"u-{uuid.uuid4()}", uuid.uuid4()
     owner.execute(
         'insert into "user" (id, name, email, "emailVerified", "createdAt", "updatedAt") values (%s, %s, %s, false, now(), now())',
         (user, "Prueba", f"{user}@test.local"),
     )
     if clave:
         poner_clave(owner, user)
-    owner.execute("insert into subjects (id, user_id, name, position) values (%s, %s, 'Costos', 'a0')", (subject, user))
     key = f"pdfs/{user}/{doc}.pdf"
     owner.execute(
-        "insert into documents (id, user_id, subject_id, title, file_name, s3_key, bytes, status) values (%s, %s, %s, 'Cap', 'c.pdf', %s, 10, %s)",
-        (doc, user, subject, key, status),
+        "insert into documents (id, user_id, title, file_name, s3_key, bytes, status) values (%s, %s, 'Cap', 'c.pdf', %s, 10, %s)",
+        (doc, user, key, status),
     )
     return {"document_id": str(doc), "user_id": user, "s3_key": key}
 

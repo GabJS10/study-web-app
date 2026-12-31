@@ -104,10 +104,12 @@ export async function call<T>(path: string, method = "GET", body?: unknown): Pro
   return data as T;
 }
 
+const scopeParams = (s: AskScope) => new URLSearchParams({ scope_type: s.type, ...(s.type !== "library" && { scope_id: s.id }) });
+
 export const api = {
   listAssistantMessages: (s: AskScope) =>
-    call<List<AssistantMessage>>(`/assistant/messages?${new URLSearchParams({ scope_type: s.type, scope_id: s.id })}`),
-  clearAssistantMessages: (s: AskScope) => call<void>(`/assistant/messages?${new URLSearchParams({ scope_type: s.type, scope_id: s.id })}`, "DELETE"),
+    call<List<AssistantMessage>>(`/assistant/messages?${scopeParams(s)}`),
+  clearAssistantMessages: (s: AskScope) => call<void>(`/assistant/messages?${scopeParams(s)}`, "DELETE"),
   getQuota: (tz: string) => call<Quota>(`/assistant/quota?${new URLSearchParams({ tz })}`),
 
   listSubjects: () => call<List<Subject>>("/subjects"),
@@ -116,6 +118,8 @@ export const api = {
   deleteSubject: (id: Id) => call<void>(`/subjects/${id}`, "DELETE"),
 
   listPages: (subjectId: Id) => call<List<PageSummary>>(`/subjects/${subjectId}/pages`),
+  /** Todas las páginas del usuario: de Salas, de libros y sueltas. */
+  listAllPages: () => call<List<PageSummary>>("/pages"),
   createPage: (b: CreatePage) => call<Page>("/pages", "POST", b),
   getPage: (id: Id) => call<Page>(`/pages/${id}`),
   updatePage: (id: Id, b: UpdatePage) => call<UpdatePageResult>(`/pages/${id}`, "PATCH", b),
@@ -139,7 +143,8 @@ export const api = {
   updateReading: (id: Id, b: UpdateReading) => call<Reading>(`/readings/${id}`, "PATCH", b),
   deleteReading: (id: Id) => call<void>(`/readings/${id}`, "DELETE"),
 
-  listDocuments: (subjectId: Id) => call<List<Document>>(`/subjects/${subjectId}/documents`),
+  /** Los de una Sala, o todos. */
+  listDocuments: (subjectId?: Id) => call<List<Document>>(subjectId ? `/subjects/${subjectId}/documents` : "/documents"),
   getDocument: (id: Id) => call<Document>(`/documents/${id}`),
   retryDocument: (id: Id) => call<{ status: "processing" | "ready" }>(`/documents/${id}/retry`, "POST"),
   completeDocument: (id: Id) => call<{ status: "processing" }>(`/documents/${id}/complete`, "POST"),
@@ -244,7 +249,7 @@ function putWithProgress(up: DocumentUpload, file: File, onProgress: (percent: n
 
 /** Sube un PDF: huella SHA-256, enlace firmado, PUT directo a S3 y confirmación (queda «procesando»). Devuelve su id.
  * `onProgress`: % subido a S3 (100 = falta confirmar). */
-export async function uploadDocument(file: File, subjectId: Id, onProgress: (percent: number) => void): Promise<Id> {
+export async function uploadDocument(file: File, subjectId: Id | null, onProgress: (percent: number) => void): Promise<Id> {
   if (file.type !== "application/pdf") throw new Error("Solo se pueden subir archivos PDF.");
   if (file.size > MAX_PDF_BYTES) throw new Error("El PDF pesa más de 100 MB.");
   const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());

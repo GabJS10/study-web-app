@@ -1,5 +1,5 @@
-// Notas (fase 5, 00.2): texto plano, sueltas en una materia o creadas desde un subrayado. Todo pasa por withUser() (RLS).
-import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+// Notas (fase 5, 00.2): texto plano, sueltas en una materia o de un subrayado (y entonces, de su libro). Todo pasa por withUser() (RLS).
+import { and, asc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { documents, highlights, notes } from "../db/schema";
 import type { Note } from "./api-types";
 import { lockUser, withUser } from "./db";
@@ -7,6 +7,7 @@ import { ApiErr, check, invalid, notFound } from "./http";
 import { aliveHighlight } from "./highlights";
 import { breakLinksTo } from "./links";
 import { detectLanguage } from "./page-text";
+import { inSubject, readingOfDocument } from "./salas";
 import { iso } from "./subjects";
 import { assertSubject } from "./tasks";
 
@@ -44,7 +45,7 @@ export async function list(userId: string, q: Record<string, string | undefined>
     const of = highlightId
       ? eq(notes.highlightId, highlightId)
       : subjectId
-        ? eq(notes.subjectId, subjectId)
+        ? or(eq(notes.subjectId, subjectId), inSubject(sql`(select ${readingOfDocument(sql`h_.document_id`)} from highlights h_ where h_.id = ${notes.highlightId})`, subjectId))
         : inArray(
             notes.highlightId,
             tx
@@ -75,10 +76,12 @@ export async function create(userId: string, body: unknown): Promise<{ note: Not
     // En fila con las papeleras: la del subrayado o la de la materia también mandan sus notas.
     await lockUser(tx, userId);
     if (highlightId) {
-      // Con solo el subrayado, la nota va a la materia de su documento.
-      const h = await aliveHighlight(tx, highlightId);
-      if (subjectId && subjectId.toLowerCase() !== h.subjectId) throw invalid({ subject_id: "no es la materia del documento del subrayado" });
-      subjectId = h.subjectId;
+      const { h } = await aliveHighlight(tx, highlightId);
+      if (subjectId) {
+        const { rows } = await tx.execute<{ ok: boolean }>(sql`select ${inSubject(readingOfDocument(sql`${h.documentId}::uuid`), subjectId)} as ok`);
+        if (!rows[0].ok) throw invalid({ subject_id: "no es la materia del documento del subrayado" });
+      }
+      subjectId = null; // las Salas son las de su libro
     }
     await assertSubject(tx, subjectId);
     const values = { id, userId, body: text, highlightId, subjectId, language: detectLanguage(text) };
