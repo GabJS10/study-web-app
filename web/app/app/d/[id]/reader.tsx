@@ -103,7 +103,7 @@ export function Reader({ id }: { id: Id }) {
     Promise.all([conLibro, api.listHighlights(id)]).then(
       ([[d, libro], hs]) => {
         const lugar = libro.pages_read ? { page: libro.pages_read, offset: libro.page_offset } : null;
-        posicion.current = seguimiento(lugar, (l, urgente) => api.savePosition(d.reading_id, l, urgente).then(() => urgente && notifyLibraryChanged()), setVuelta);
+        posicion.current = seguimiento(lugar, (l, urgente) => api.savePosition(d.reading_id, l).then(() => urgente && notifyLibraryChanged()), setVuelta);
         setDoc(d);
         setHighlights(hs.items);
         setError("");

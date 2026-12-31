@@ -3,11 +3,11 @@
 // Inicio: seguir leyendo, lo demás en curso, favoritos, Salas y lo añadido hace poco (docs/plan-lectores.md, fase 3).
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api-client";
+import { api, LIBRARY_CHANGED } from "@/lib/api-client";
 import type { Highlight, Reading, Subject, Today } from "@/lib/api-types";
 import { COLOR_BG } from "@/lib/highlight-colors";
 import { colorDe } from "../color-materia";
-import { ARRASTRE_LIBRO, anadirASala, avance, cuantos, ORDENES, porcentaje, useBiblioteca } from "./datos";
+import { ARRASTRE_LIBRO, avance, cambiarSala, cuantos, ORDENES, porcentaje, useBiblioteca } from "./datos";
 import { Aviso, PAGINA, PRIMARIO } from "./estante";
 import { MenuLibro, PaginaActual } from "./menu-libro";
 import { arrastrable, Avance, Libros, Portada, rutaDe, TarjetaLibro } from "./portada";
@@ -99,10 +99,20 @@ function Seccion({ titulo, ver, children }: { titulo: string; ver?: [string, str
 function Racha() {
   const [hoy, setHoy] = useState<Today | null>(null);
   useEffect(() => {
-    api.today(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC").then(setHoy, () => {});
+    let turno = 0; // solo vale la respuesta más nueva
+    const pedir = () => {
+      const n = ++turno;
+      api.today(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC").then((h) => n === turno && setHoy(h), () => {});
+    };
+    pedir();
+    window.addEventListener(LIBRARY_CHANGED, pedir);
+    return () => {
+      turno = -1;
+      window.removeEventListener(LIBRARY_CHANGED, pedir);
+    };
   }, []);
   if (!hoy) return null;
-  const paginas = hoy.readings.reduce((n, r) => n + Math.max(0, r.pages_today), 0);
+  const paginas = hoy.pages_today;
   const partes = [
     paginas > 0 && (paginas === 1 ? "1 página leída hoy" : `${paginas} páginas leídas hoy`),
     hoy.streak.days > 1 && `${hoy.streak.days} días seguidos`,
@@ -215,7 +225,7 @@ function TarjetaSala({ sala, libros, onError }: { sala: Subject; libros: Reading
         setEncima(false);
         if (!id) return;
         e.preventDefault();
-        anadirASala(id, sala.id).catch((x: Error) => onError(x.message));
+        cambiarSala(id, sala.id, true).catch((x: Error) => onError(x.message));
       }}
       className={`flex min-h-44 items-center gap-4 overflow-hidden rounded-sheet bg-tinte p-6 focus-visible:outline-2 focus-visible:outline-accent ${encima ? "outline-2 outline-accent" : ""}`}
     >

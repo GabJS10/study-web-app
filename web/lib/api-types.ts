@@ -433,6 +433,8 @@ export type Today = {
   /** Leyendo, o por leer con meta en los próximos 14 días. pages_today: páginas leídas hoy (cambios de pages_read del día local).
    * document_available: tiene documento y no está en la papelera. */
   readings: (Reading & { pages_today: number; document_available: boolean })[];
+  /** Páginas leídas hoy en total, también las de libros ya terminados. */
+  pages_today: number;
   weak_topics: TopicMastery[]; // hasta 5, del peor al menos malo
   doubts: { document_id: Id; title: string; count: number }[];
   streak: { days: number; studied_today: boolean; focus_minutes_today: number };

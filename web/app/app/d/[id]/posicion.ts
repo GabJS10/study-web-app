@@ -10,16 +10,33 @@ export function seguimiento(inicial: Lugar | null, guardar: (l: Lugar, urgente: 
   let desde: number | null = null; // tras un salto: la página más baja vista desde entonces
   let pendiente: Lugar | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let cola: Promise<unknown> = Promise.resolve(); // de a una y en orden: una respuesta lenta no pisa a la siguiente
+  let ultimo: Lugar | null = null; // lo último enviado, haya llegado o no
+  let enCurso = false; // de a uno: una respuesta lenta no pisa a la siguiente
+  let toca = false; // hay que enviar otra vez cuando termine el que va
 
   const enviar = (urgente = false) => {
     clearTimeout(timer);
     const l = pendiente;
     if (!l) return;
+    if (enCurso && !urgente) return void (toca = true);
     pendiente = null;
-    const pedir = () => guardar(l, urgente).catch(() => (pendiente ??= l)); // si falla, va con el próximo movimiento
-    if (urgente) void pedir();
-    else cola = cola.then(pedir);
+    ultimo = l;
+    // Si falla, va con el próximo envío, salvo que ya haya salido uno más nuevo.
+    const p = guardar(l, urgente).catch(() => void (ultimo === l && (pendiente ??= l)));
+    if (urgente) return;
+    enCurso = true;
+    void p.then(() => {
+      enCurso = false;
+      // Al ocultar la página salió uno más nuevo sin esperar a este, que pudo llegar después: se repite el nuevo.
+      if (ultimo !== l) {
+        pendiente ??= ultimo;
+        toca = true;
+      }
+      if (toca) {
+        toca = false;
+        enviar();
+      }
+    });
   };
   const leer = (l: Lugar) => {
     if (desde !== null) volver(null);

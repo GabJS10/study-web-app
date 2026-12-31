@@ -37,9 +37,15 @@ export function useBiblioteca() {
 
 export const cambiarLibro = (id: Id, b: UpdateReading) => api.updateReading(id, b).then(notifyLibraryChanged);
 
-export async function anadirASala(libroId: Id, salaId: Id) {
-  const { subject_ids } = await api.getReading(libroId);
-  if (!subject_ids.includes(salaId)) await cambiarLibro(libroId, { subject_ids: [...subject_ids, salaId] });
+let fila: Promise<unknown> = Promise.resolve();
+/** Mete o saca un libro de una Sala. La API recibe la lista entera: de a uno y leyéndola antes, para no perder el cambio anterior. */
+export function cambiarSala(libroId: Id, salaId: Id, dentro: boolean) {
+  const cambio = fila.then(async () => {
+    const { subject_ids } = await api.getReading(libroId);
+    if (subject_ids.includes(salaId) !== dentro) await cambiarLibro(libroId, { subject_ids: dentro ? [...subject_ids, salaId] : subject_ids.filter((x) => x !== salaId) });
+  });
+  fila = cambio.catch(() => {});
+  return cambio;
 }
 
 /** Parte leída, de 0 a 1; null si no se sabe cuántas páginas tiene. */
@@ -47,12 +53,12 @@ export const avance = (l: Reading) => (l.status === "done" ? 1 : l.total_pages ?
 export const porcentaje = (n: number) => `${Math.round(n * 100)} %`;
 export const cuantos = (n: number) => (n === 1 ? "1 libro" : `${n} libros`);
 
-const fecha = (l: Reading) => l.last_read_at ?? l.created_at;
+const desc = (a: string, b: string) => (a > b ? -1 : a < b ? 1 : 0);
 export const ORDENES = {
-  reciente: ["Últimos leídos", (a: Reading, b: Reading) => (fecha(a) > fecha(b) ? -1 : 1)],
+  reciente: ["Últimos leídos", (a: Reading, b: Reading) => desc(a.last_read_at ?? "", b.last_read_at ?? "") || desc(a.created_at, b.created_at)],
   titulo: ["Título", (a: Reading, b: Reading) => a.title.localeCompare(b.title, "es", { numeric: true })],
   autor: ["Autor", (a: Reading, b: Reading) => (a.author ?? "\uffff").localeCompare(b.author ?? "\uffff", "es") || a.title.localeCompare(b.title, "es", { numeric: true })],
-  anadido: ["Añadidos hace poco", (a: Reading, b: Reading) => (a.created_at > b.created_at ? -1 : 1)],
+  anadido: ["Añadidos hace poco", (a: Reading, b: Reading) => desc(a.created_at, b.created_at)],
   avance: ["Avance", (a: Reading, b: Reading) => (avance(b) ?? 0) - (avance(a) ?? 0)],
 } as const;
 export type Orden = keyof typeof ORDENES;

@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import { api, notifyLibraryChanged } from "@/lib/api-client";
 import type { Reading, Subject } from "@/lib/api-types";
 import { confirmar } from "../confirmar";
-import { cambiarLibro, porPosicion } from "./datos";
+import { cambiarLibro, cambiarSala, porPosicion } from "./datos";
 
 const FILA = "flex min-h-[30px] w-full items-center gap-2 rounded-control px-2.5 text-left hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent";
 
@@ -52,8 +52,14 @@ export function MenuLibro({ libro, className, onError }: { libro: Reading; class
                   <label key={s.id} className={`${FILA} cursor-pointer`}>
                     <input
                       type="checkbox"
-                      checked={libro.subject_ids.includes(s.id)}
-                      onChange={(e) => hacer(cambiarLibro(libro.id, { subject_ids: e.target.checked ? [...libro.subject_ids, s.id] : libro.subject_ids.filter((x) => x !== s.id) }))}
+                      defaultChecked={libro.subject_ids.includes(s.id)}
+                      onChange={({ target }) => {
+                        const dentro = target.checked;
+                        cambiarSala(libro.id, s.id, dentro).catch((e: Error) => {
+                          target.checked = !dentro;
+                          onError(e.message);
+                        });
+                      }}
                       className="accent-(--accent)"
                     />
                     <span className="min-w-0 truncate">{s.name}</span>

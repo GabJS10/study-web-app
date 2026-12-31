@@ -141,8 +141,8 @@ export const api = {
 
   listReadings: (cursor?: string) => call<List<Reading>>(cursor ? `/readings?${new URLSearchParams({ cursor })}` : "/readings"),
   getReading: (id: Id) => call<Reading>(`/readings/${id}`),
-  /** Dónde va la lectura: página y punto dentro de ella. */
-  savePosition: (id: Id, b: { page: number; offset: number }, keepalive?: boolean) => call<Reading>(`/readings/${id}/position`, "PUT", b, keepalive),
+  /** Dónde va la lectura: página y punto dentro de ella. Con keepalive: cerrar la página no corta la que va en camino. */
+  savePosition: (id: Id, b: { page: number; offset: number }) => call<Reading>(`/readings/${id}/position`, "PUT", b, true),
   createReading: (b: CreateReading) => call<Reading>("/readings", "POST", b),
   updateReading: (id: Id, b: UpdateReading) => call<Reading>(`/readings/${id}`, "PATCH", b),
   deleteReading: (id: Id) => call<void>(`/readings/${id}`, "DELETE"),

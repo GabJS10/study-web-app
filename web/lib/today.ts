@@ -96,6 +96,15 @@ export async function get(userId: string, q: Record<string, string | undefined>,
       )
       .orderBy(sql`${readings.targetDate} nulls last`, asc(readings.position));
 
+    // El total del día es de todos los libros vivos, también los que se terminaron hoy.
+    const [{ pages_today }] = (
+      await tx.execute<{ pages_today: number }>(sql`
+        select coalesce(sum(greatest(n, 0)), 0)::int as pages_today from (
+          select sum(l.pages) as n from reading_log l join readings r on r.id = l.reading_id and r.deleted_at is null
+          where l.created_at >= ${from} and l.created_at < ${to} group by l.reading_id
+        ) x`)
+    ).rows;
+
     const weak_topics = (await topics(tx, now)).filter(isWeak).slice(0, 5);
 
     // Dudas: subrayados vivos de los colores cuyo significado es «Duda», sin nota viva.
@@ -142,6 +151,7 @@ export async function get(userId: string, q: Record<string, string | undefined>,
       review: { due_total: bySubject.reduce((n, r) => n + r.due, 0), by_subject: bySubject },
       agenda,
       readings: readingRows.map((x) => ({ ...toReading(x), pages_today: x.today, document_available: x.r.documentId !== null })),
+      pages_today,
       weak_topics,
       doubts,
       streak: { days: streak, studied_today, focus_minutes_today: minutes },

@@ -6,7 +6,7 @@ import type { Reading } from "@/lib/api-types";
 
 const h = vi.hoisted(() => ({
   q: "",
-  api: { listReadings: vi.fn(), listSubjects: vi.fn(), listHighlights: vi.fn(), today: vi.fn(), updateReading: vi.fn(), updateSubject: vi.fn() },
+  api: { listReadings: vi.fn(), listSubjects: vi.fn(), listHighlights: vi.fn(), today: vi.fn(), getReading: vi.fn(), updateReading: vi.fn(), updateSubject: vi.fn() },
 }));
 vi.mock("@/lib/api-client", () => ({
   api: h.api,
@@ -29,7 +29,7 @@ beforeEach(() => {
   h.q = "";
   h.api.listSubjects.mockResolvedValue({ items: [{ id: "s1", name: "Novela", color: "#112233", icon: null, position: "a0" }] });
   h.api.listHighlights.mockResolvedValue({ items: [] });
-  h.api.today.mockResolvedValue({ readings: [{ pages_today: 12 }], streak: { days: 3 } });
+  h.api.today.mockResolvedValue({ pages_today: 12, streak: { days: 3 } });
   h.api.updateReading.mockReset().mockResolvedValue({});
   h.api.updateSubject.mockReset().mockResolvedValue({});
 });
@@ -48,6 +48,15 @@ describe("Inicio", () => {
     expect(h.api.listHighlights).toHaveBeenCalledWith("d-Actual");
     expect(within(screen.getByRole("region", { name: "También en curso" })).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/app/d/d-Viejo"]);
     expect(await screen.findByText("12 páginas leídas hoy, 3 días seguidos")).toBeTruthy();
+  });
+
+  it("las páginas de hoy se actualizan cuando cambia un libro", async () => {
+    con(libro("Uno"));
+    render(<Inicio />);
+    await screen.findByText(/^12 páginas leídas hoy/);
+    h.api.today.mockResolvedValue({ pages_today: 20, streak: { days: 0 } });
+    act(() => void window.dispatchEvent(new Event("biblioteca")));
+    expect(await screen.findByText("20 páginas leídas hoy")).toBeTruthy();
   });
 
   it("sin libros ofrece subir el primero", async () => {
@@ -79,6 +88,13 @@ describe("listas de libros", () => {
     await waitFor(() => expect(titulos()).toHaveLength(3));
   });
 
+  it("«Últimos leídos» pone lo leído antes que lo recién añadido sin abrir", async () => {
+    con(libro("Nuevo", { created_at: "2026-05-01" }), libro("Leído", { last_read_at: "2026-02-01" }), libro("Viejo"));
+    render(<TodosLosLibros />);
+    await screen.findAllByRole("article");
+    expect(titulos()).toEqual(["Leído", "Nuevo", "Viejo"]);
+  });
+
   it("Favoritos muestra solo los marcados, y quitar la marca lo saca", async () => {
     con(libro("Sí", { favorite: true }), libro("No"));
     render(<TodosLosLibros favoritos />);
@@ -99,11 +115,27 @@ describe("menú de un libro", () => {
     return within(menu);
   };
 
-  it("lo mete en una Sala sin sacarlo de las otras", async () => {
+  it("marcar dos Salas seguidas guarda las dos, sin sacarlo de las otras", async () => {
+    h.api.listSubjects.mockResolvedValue({ items: ["s1", "s2"].map((id) => ({ id, name: id, color: null, icon: null, position: id })) });
+    let salas = ["s0"];
+    h.api.getReading.mockImplementation(async () => ({ subject_ids: salas }));
+    h.api.updateReading.mockImplementation(async (_: string, b: { subject_ids: string[] }) => void (salas = b.subject_ids));
     con(libro("L", { subject_ids: ["s0"] }));
     render(<TodosLosLibros />);
-    fireEvent.click((await abrir("L")).getByLabelText("Novela"));
-    expect(h.api.updateReading).toHaveBeenCalledWith("L", { subject_ids: ["s0", "s1"] });
+    const menu = await abrir("L");
+    fireEvent.click(menu.getByLabelText("s1"));
+    fireEvent.click(menu.getByLabelText("s2"));
+    await waitFor(() => expect(salas).toEqual(["s0", "s1", "s2"]));
+  });
+
+  it("si no se pudo guardar la Sala, avisa y la casilla vuelve a como estaba", async () => {
+    h.api.getReading.mockRejectedValue(new Error("Sin conexión"));
+    con(libro("L"));
+    render(<TodosLosLibros />);
+    const casilla = (await abrir("L")).getByLabelText<HTMLInputElement>("Novela");
+    fireEvent.click(casilla);
+    expect((await screen.findByRole("alert")).textContent).toContain("Sin conexión");
+    expect(casilla.checked).toBe(false);
   });
 
   it("en papel guarda la página actual y, si estaba sin empezar, pasa a leyendo; con PDF no se pregunta", async () => {

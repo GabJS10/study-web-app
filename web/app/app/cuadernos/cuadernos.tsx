@@ -224,10 +224,10 @@ function PageList(props: {
   );
 }
 
-/** Acciones de la fila: sin el ratón ni el foco no ocupan ancho, para no cortar el nombre. Siguen en el orden de Tab. */
+/** Acciones de la fila: se ven con el ratón o el foco, y siempre en pantallas táctiles. Su hueco es fijo, para no mover el nombre. */
 function RowButtons({ children }: { children: React.ReactNode }) {
   return (
-    <span className="flex w-0 shrink-0 overflow-hidden opacity-0 transition-opacity duration-(--dur-1) group-hover:w-auto group-hover:overflow-visible group-hover:opacity-100 focus-within:w-auto focus-within:overflow-visible focus-within:opacity-100">
+    <span className="flex shrink-0 opacity-0 transition-opacity duration-(--dur-1) group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
       {children}
     </span>
   );

@@ -56,7 +56,7 @@ export function Sala({ id }: { id: Id }) {
               }
             }}
           >
-            <input name="nombre" aria-label="Nombre de la Sala" autoFocus defaultValue={sala.name} maxLength={120} className="min-w-0 flex-1 basis-60 rounded-control border border-line bg-app px-3 font-display text-4xl font-semibold" />
+            <input name="nombre" aria-label="Nombre de la Sala" title="Escribe un nombre" required pattern=".*\S.*" autoFocus defaultValue={sala.name} maxLength={120} className="min-w-0 flex-1 basis-60 rounded-control border border-line bg-app px-3 font-display text-4xl font-semibold" />
             <button type="submit" className="h-8 rounded-control bg-accent px-3 font-medium text-on-accent">
               Guardar nombre
             </button>

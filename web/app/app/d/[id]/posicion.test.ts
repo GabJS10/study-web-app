@@ -63,3 +63,35 @@ it("al cerrar se envía en el momento, y lo que falla se reintenta con el próxi
   s.enviar(true);
   expect(guardar).toHaveBeenCalledTimes(2);
 });
+
+it("si falla con otro en espera, se guarda el nuevo y el viejo no vuelve", async () => {
+  const s = seguimiento(null, guardar, volver);
+  let falla!: (e: Error) => void;
+  guardar.mockReturnValueOnce(new Promise((_, no) => (falla = no)));
+  s.mueve(en(8));
+  await espera();
+  s.mueve(en(9));
+  await espera();
+  expect(guardar).toHaveBeenCalledOnce(); // de a uno
+  falla(new Error("sin red"));
+  await espera();
+  s.enviar(true);
+  expect(guardar.mock.calls.map(([l]) => l.page)).toEqual([8, 9]);
+});
+
+it("al cerrar sale ya el último, aunque haya otro en curso; si la página sigue viva, se repite para que gane", async () => {
+  const s = seguimiento(null, guardar, volver);
+  let termina!: () => void;
+  guardar.mockReturnValueOnce(new Promise<void>((si) => (termina = si)));
+  s.mueve(en(8));
+  await espera();
+  s.mueve(en(40));
+  await espera();
+  s.enviar(true);
+  expect(guardar).toHaveBeenLastCalledWith(en(40), true);
+  termina();
+  await espera();
+  expect(guardar.mock.calls.map(([l]) => l.page)).toEqual([8, 40, 40]);
+  await espera();
+  expect(guardar).toHaveBeenCalledTimes(3);
+});

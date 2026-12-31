@@ -9,7 +9,7 @@ import type { Id, Subject } from "@/lib/api-types";
 import { positionAtEnd } from "@/lib/tree";
 import { Logo } from "../logo";
 import { SignOutButton } from "../sign-out-button";
-import { ARRASTRE_LIBRO, anadirASala, porPosicion } from "./biblioteca/datos";
+import { ARRASTRE_LIBRO, cambiarSala, porPosicion } from "./biblioteca/datos";
 import { ESTRELLA } from "./biblioteca/portada";
 import { abrirBuscar } from "./buscar/abrir";
 import { CuadroMateria, publicarColores } from "./color-materia";
@@ -247,7 +247,7 @@ export function Sidebar() {
                 setEncima(null);
                 if (!libro) return;
                 e.preventDefault();
-                anadirASala(libro, s.id).catch((x: Error) => setError(x.message));
+                cambiarSala(libro, s.id, true).catch((x: Error) => setError(x.message));
               }}
               className={`rounded-control ${encima === s.id ? "outline-2 outline-accent" : ""}`}
             >

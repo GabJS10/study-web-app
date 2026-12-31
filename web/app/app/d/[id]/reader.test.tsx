@@ -546,7 +546,7 @@ describe("posición de lectura", () => {
     await waitFor(() => expect(h.view!.jump).toMatchObject({ page: 7, offset: 0.25 }));
     act(() => h.view!.onLugar!({ page: 8, offset: 0.1 }, false));
     unmount();
-    expect(h.api.savePosition).toHaveBeenCalledExactlyOnceWith(DOC.reading_id, { page: 8, offset: 0.1 }, true);
+    expect(h.api.savePosition).toHaveBeenCalledExactlyOnceWith(DOC.reading_id, { page: 8, offset: 0.1 });
   });
 
   it("abrir una cita no cambia el lugar y ofrece volver", async () => {
