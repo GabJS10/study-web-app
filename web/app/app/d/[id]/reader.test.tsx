@@ -11,6 +11,8 @@ const h = vi.hoisted(() => ({
   view: null as null | PdfViewProps,
   api: {
     getDocument: vi.fn(),
+    getReading: vi.fn(),
+    savePosition: vi.fn(),
     listHighlights: vi.fn(),
     createHighlight: vi.fn(),
     updateHighlight: vi.fn(),
@@ -99,6 +101,8 @@ beforeEach(() => {
   h.api.listLinks.mockResolvedValue({ items: [] });
   h.api.deleteLink.mockResolvedValue(undefined);
   h.api.getDocument.mockResolvedValue(DOC);
+  h.api.getReading.mockResolvedValue({ id: DOC.reading_id, pages_read: 7, page_offset: 0.25 });
+  h.api.savePosition.mockReset().mockResolvedValue({});
   h.api.listHighlights.mockImplementation(async () => ({ items: [...saved] }));
   h.api.getHighlightLabels.mockResolvedValue(DEFAULT_LABELS);
   h.api.createHighlight.mockImplementation(async (b: Highlight) => {
@@ -531,5 +535,28 @@ describe("arreglos de la revisión", () => {
     fireEvent.click(within(panel).getByRole("button", { name: "Quitar enlace a «Costos fijos»" }));
     await waitFor(() => expect(within(panel).queryByRole("link", { name: /Costos fijos/ })).toBeNull());
     expect(h.api.deleteLink).toHaveBeenCalledWith("0193f0aa-0000-7000-8000-00000000aa01");
+  });
+});
+
+describe("posición de lectura", () => {
+  it("sin un lugar en la URL abre donde se dejó; al salir guarda sin esperar", async () => {
+    h.search = new URLSearchParams();
+    const { unmount } = render(<Reader id={DOC.id} />);
+    await screen.findByTestId("visor");
+    await waitFor(() => expect(h.view!.jump).toMatchObject({ page: 7, offset: 0.25 }));
+    act(() => h.view!.onLugar!({ page: 8, offset: 0.1 }, false));
+    unmount();
+    expect(h.api.savePosition).toHaveBeenCalledExactlyOnceWith(DOC.reading_id, { page: 8, offset: 0.1 }, true);
+  });
+
+  it("abrir una cita no cambia el lugar y ofrece volver", async () => {
+    const { unmount } = render(<Reader id={DOC.id} />); // ?page=3
+    await screen.findByTestId("visor");
+    act(() => (h.view!.onReady(30), h.view!.onLugar!({ page: 3, offset: 0 }, h.view!.jump.desvio!)));
+    fireEvent.click(await screen.findByRole("button", { name: "Volver a la p. 7" }));
+    expect(h.view!.jump).toMatchObject({ page: 7, offset: 0.25 });
+    expect(screen.queryByRole("button", { name: /Volver a la p/ })).toBeNull();
+    unmount();
+    expect(h.api.savePosition).not.toHaveBeenCalled();
   });
 });

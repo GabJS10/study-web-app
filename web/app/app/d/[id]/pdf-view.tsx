@@ -11,6 +11,7 @@ import { clipToPage, toPosition } from "@/lib/highlight-geometry";
 import { COLOR_BG } from "@/lib/highlight-colors";
 import { colocar, MARGEN_ANCHO } from "./colocar";
 import { ColorMenu } from "./menus";
+import type { Lugar } from "./posicion";
 
 // El worker sale del bundle (misma versión que fija react-pdf), sin CDN.
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
@@ -23,7 +24,8 @@ const PDF_OPTIONS = {
   iccUrl: "/pdfjs/iccs/",
 };
 
-export type Jump = { page?: number; highlightId?: string; n: number };
+/** `offset`: punto dentro de la página. `desvio`: ir a mirar algo (una cita, un enlace…), que no es seguir leyendo. */
+export type Jump = { page?: number; offset?: number; highlightId?: string; desvio?: boolean; n: number };
 export type Theme = "light" | "sepia" | "dark";
 
 // Colores de pdf.js por tema (pageColors). Constantes: un objeto nuevo en cada render redibujaría todas las páginas.
@@ -44,6 +46,8 @@ export type PdfViewProps = {
   jump: Jump;
   onReady: (pages: number) => void;
   onPage: (page: number) => void;
+  /** Dónde está la lectura; `desvio`: se llegó con un salto que no es leer. */
+  onLugar?: (l: Lugar, desvio: boolean) => void;
   onCreate: (position: HighlightPosition, text: string, color: HighlightColor) => Promise<Highlight | null>;
   onColor: (h: Highlight, color: HighlightColor) => void;
   onDelete: (h: Highlight) => void;
@@ -202,31 +206,43 @@ export default function PdfView(p: PdfViewProps) {
 
   // Saltos: a una página (?page=) o a un subrayado (?h= o clic en el panel). Espera a conocer el ancho real.
   useEffect(() => {
-    if (!pages || !boxWidth || !box.current || applied.current === p.jump.n) return;
+    if (!pages || !boxWidth || !box.current) return;
+    if (applied.current === p.jump.n) {
+      // El PDF se cargó otra vez (al volver de la caché) y el scroll quedó arriba: se vuelve al mismo punto.
+      box.current.scrollTop = frac.current * (hojas.current?.offsetHeight ?? 0);
+      return;
+    }
     const h = p.jump.highlightId ? p.highlights.find((x) => x.id === p.jump.highlightId) : undefined;
     const n = h?.page_number ?? p.jump.page;
     const el = n ? pageEl(Math.min(Math.max(1, n), pages)) : null;
     if (!el) return;
-    box.current.scrollTop = el.offsetTop - GAP + (h ? h.position.boundingRect.y1 * el.offsetHeight - 40 : 0);
+    box.current.scrollTop = el.offsetTop - GAP + (h ? h.position.boundingRect.y1 * el.offsetHeight - 40 : (p.jump.offset ?? 0) * el.offsetHeight);
     pinned.current = { page: Number(el.dataset.page), top: box.current.scrollTop };
-    onScroll(); // ya, sin esperar al evento de scroll (a veces no llega): guarda la posición y la página del contador
+    onScroll(!!p.jump.desvio); // ya, sin esperar al evento de scroll (a veces no llega): guarda la posición y la página del contador
     applied.current = p.jump.n;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- el salto se aplica cuando cambia su contador o al cargar (también al recargar el PDF al volver de la caché: antes no hay páginas)
   }, [p.jump.n, pages, loads, boxWidth > 0]);
 
-  function onScroll() {
+  function onScroll(desvio = false) {
     const b = box.current;
     if (!b) return; // puede llegar un scroll con el visor ya desmontado u oculto
     setMenu(null);
+    const hojasEl = [...b.querySelectorAll<HTMLElement>("[data-page]")];
+    if (!hojasEl.length) return; // el PDF se está cargando otra vez: el scroll a cero no es del lector
     frac.current = b.scrollTop / (hojas.current?.offsetHeight || 1);
-    if (pinned.current && Math.abs(b.scrollTop - pinned.current.top) < 1) return p.onPage(pinned.current.page);
-    pinned.current = null;
-    const top = b.scrollTop + b.clientHeight / 3;
     let current = 1;
-    b.querySelectorAll<HTMLElement>("[data-page]").forEach((el) => {
-      if (el.offsetTop <= top) current = Number(el.dataset.page);
-    });
+    if (pinned.current && Math.abs(b.scrollTop - pinned.current.top) < 1) current = pinned.current.page;
+    else {
+      pinned.current = null;
+      const top = b.scrollTop + b.clientHeight / 3;
+      for (const el of hojasEl) if (el.offsetTop <= top) current = Number(el.dataset.page);
+      // Al fondo del todo es la última, aunque sea baja y no llegue a ese tercio: si no, el libro nunca se terminaría.
+      if (b.scrollTop > 0 && b.scrollTop + b.clientHeight >= b.scrollHeight - 2) current = hojasEl.length;
+    }
     p.onPage(current);
+    const el = hojasEl[current - 1];
+    const offset = (b.scrollTop - el.offsetTop + GAP) / (el.offsetHeight || 1);
+    p.onLugar?.({ page: current, offset: Math.min(1, Math.max(-1, Math.round(offset * 1e4) / 1e4)) }, desvio);
   }
 
   // Al soltar una selección: rectángulos normalizados de cada página que toca (un subrayado por página) y menú de colores.
@@ -339,7 +355,7 @@ export default function PdfView(p: PdfViewProps) {
   return (
     <div
       ref={box}
-      onScroll={onScroll}
+      onScroll={() => onScroll()}
       onMouseDown={() => ((pulsado.current = true), setFija(true))}
       onMouseUp={onSelectEnd}
       onClick={onClick}

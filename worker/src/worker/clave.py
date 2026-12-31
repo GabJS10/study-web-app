@@ -22,7 +22,7 @@ def descifrar(user_id: str, datos: bytes) -> str:
     try:
         return AESGCM(secreto()).decrypt(datos[:12], datos[12:], user_id.encode()).decode()
     except InvalidTag:
-        raise ClaveRechazada("Tu clave de OpenRouter guardada ya no se puede leer. Vuelve a ponerla en tu Perfil de estudio.") from None
+        raise ClaveRechazada("Tu clave de OpenRouter guardada ya no se puede leer. Vuelve a ponerla en Ajustes.") from None
 
 
 def clave_cifrada(conn: psycopg.Connection, user_id: str) -> bytes | None:

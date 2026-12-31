@@ -337,7 +337,7 @@ export function Pomodoro({ userId }: { userId: string }) {
                 {stats.data.by_subject.map((b) => (
                   <p key={b.subject_id ?? "ninguna"} className="flex items-center gap-1.5 text-xs text-ink-2">
                     {b.subject_id && <CuadroMateria id={b.subject_id} />}
-                    {stats.subjects.find((s) => s.id === b.subject_id)?.name ?? "Sin materia"}: {b.focus_minutes} min
+                    {stats.subjects.find((s) => s.id === b.subject_id)?.name ?? "Sin Sala"}: {b.focus_minutes} min
                   </p>
                 ))}
               </>

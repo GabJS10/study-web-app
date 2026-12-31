@@ -141,7 +141,7 @@ export async function createSession(userId: string, body: unknown): Promise<{ cr
     if (input.page_id) {
       const [p] = await tx.select({ subjectId: pages.subjectId, deletedAt: pages.deletedAt }).from(pages).where(eq(pages.id, input.page_id));
       if (!p) throw notFound();
-      if (input.subject_id && p.subjectId !== input.subject_id) throw invalid({ page_id: "la página no es de esa materia" });
+      if (input.subject_id && p.subjectId !== input.subject_id) throw invalid({ page_id: "la página no es de esa Sala" });
       if (p.deletedAt) input.page_id = null;
     }
     if (input.reading_id) {

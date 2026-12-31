@@ -232,10 +232,10 @@ export function Assistant() {
           {about || suelto ? (
             <p className="text-xs text-muted">Responde con este documento.</p>
           ) : page.page_id ? (
-            <p className="text-xs text-muted">{page.subject_id ? "Responde con esta página y su materia." : "Responde con esta página y su libro, o con toda tu biblioteca."}</p>
+            <p className="text-xs text-muted">{page.subject_id ? "Responde con esta página y su Sala." : "Responde con esta página y su libro, o con toda tu biblioteca."}</p>
           ) : (
             <label className="flex items-center gap-2 text-sm text-ink-2">
-              Materia
+              Sala
               {subjectId && <CuadroMateria id={subjectId} />}
               <select value={subjectId ?? ""} onChange={(e) => setChosen(e.target.value)} className="h-[30px] rounded-control border border-line bg-sheet px-2 text-ink">
                 {subjects?.map((s) => (

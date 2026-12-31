@@ -201,7 +201,7 @@ function Ventana({ onClose }: { onClose: () => void }) {
         />
         {subjectId && <CuadroMateria id={subjectId} />}
         <select
-          aria-label="Materia"
+          aria-label="Sala"
           value={subjectId}
           onChange={(e) => setSubjectId(e.target.value)}
           className="h-[30px] max-w-[35%] rounded-control border border-line bg-sheet px-2 text-sm text-ink-2"

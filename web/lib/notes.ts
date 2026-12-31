@@ -79,7 +79,7 @@ export async function create(userId: string, body: unknown): Promise<{ note: Not
       const { h } = await aliveHighlight(tx, highlightId);
       if (subjectId) {
         const { rows } = await tx.execute<{ ok: boolean }>(sql`select ${inSubject(readingOfDocument(sql`${h.documentId}::uuid`), subjectId)} as ok`);
-        if (!rows[0].ok) throw invalid({ subject_id: "no es la materia del documento del subrayado" });
+        if (!rows[0].ok) throw invalid({ subject_id: "no es la Sala del documento del subrayado" });
       }
       subjectId = null; // las Salas son las de su libro
     }

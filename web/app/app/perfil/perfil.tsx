@@ -126,8 +126,8 @@ export function Perfil() {
   }
 
   return (
-    <section aria-label="Perfil de estudio" className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-6">
-      <h1 className="font-display text-4xl font-medium">Perfil de estudio</h1>
+    <section aria-label="Ajustes" className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-6">
+      <h1 className="font-display text-4xl font-medium">Ajustes</h1>
       <p className="text-sm text-ink-2">Lo que la app recuerda de ti. El asistente y los comandos lo leen para responderte a tu manera; nunca cambia sus reglas.</p>
       {failure && <Alert failure={failure} />}
       {!items && !failure && <p className="text-sm text-muted">Cargando…</p>}

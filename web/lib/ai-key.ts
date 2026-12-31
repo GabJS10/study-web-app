@@ -31,26 +31,26 @@ export function descifrar(userId: string, datos: Buffer) {
 }
 
 const rechazada = (message: string) => new ApiErr(409, "ai_key_rejected", message);
-const INVALIDA = "OpenRouter no acepta tu clave. Cámbiala en tu Perfil de estudio.";
+const INVALIDA = "OpenRouter no acepta tu clave. Cámbiala en Ajustes.";
 
 /** El error de OpenRouter es de la clave (inválida, sin saldo o en su límite de gasto), no del servicio: qué decirle al
  *  estudiante. null si es otra cosa. El 403 también lo usa la moderación: solo cuenta si habla del límite. */
 export function errorDeClave(status: number, detalle = "") {
   if (status === 401) return rechazada(INVALIDA);
   if (status === 402 || (status === 403 && /limit/i.test(detalle)))
-    return rechazada("Tu clave de OpenRouter no tiene saldo o llegó a su límite de gasto. Agrégale saldo en OpenRouter o cámbiala en tu Perfil de estudio.");
+    return rechazada("Tu clave de OpenRouter no tiene saldo o llegó a su límite de gasto. Agrégale saldo en OpenRouter o cámbiala en Ajustes.");
   return null;
 }
 
 /** La clave del estudiante; 409 si no tiene o ya no se puede leer. Nunca se usa la del servidor en su lugar. */
 export async function claveDe(userId: string) {
   const [k] = await withUser(userId, (tx) => tx.select({ encrypted: aiKeys.encrypted }).from(aiKeys));
-  if (!k) throw new ApiErr(409, "ai_key_missing", "Para usar la IA, agrega tu clave de OpenRouter en tu Perfil de estudio.");
+  if (!k) throw new ApiErr(409, "ai_key_missing", "Para usar la IA, agrega tu clave de OpenRouter en Ajustes.");
   secreto(); // sin secreto el problema es del servidor, no de la clave
   try {
     return descifrar(userId, k.encrypted);
   } catch {
-    throw rechazada("Tu clave guardada ya no se puede leer. Vuelve a ponerla en tu Perfil de estudio.");
+    throw rechazada("Tu clave guardada ya no se puede leer. Vuelve a ponerla en Ajustes.");
   }
 }
 

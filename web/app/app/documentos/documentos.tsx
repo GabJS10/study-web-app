@@ -102,7 +102,7 @@ export function Documentos() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="font-display text-4xl font-medium">Documentos</h1>
         <label className="flex items-center gap-2 text-sm text-ink-2">
-          Materia
+          Sala
           {subjectId && <CuadroMateria id={subjectId} />}
           <select
             value={subjectId ?? ""}

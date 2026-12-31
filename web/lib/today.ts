@@ -57,7 +57,7 @@ export async function get(userId: string, q: Record<string, string | undefined>,
           from flashcards c left join subjects cs on cs.id = c.subject_id
           where c.deleted_at is null and cs.deleted_at is null and c.due < ((${date}::date + 1)::timestamp at time zone ${tz})
         )
-        select f.subject_id, coalesce(s.name, 'Sin materia') as name, count(*)::int as due,
+        select f.subject_id, coalesce(s.name, 'Sin Sala') as name, count(*)::int as due,
           (select json_build_object('id', t.id, 'title', t.title, 'due_date', t.due_date, 'days_left', t.due_date - ${date}::date)
              from tasks t
             where t.subject_id = f.subject_id and t.kind = 'exam' and t.status <> 'done' and t.deleted_at is null

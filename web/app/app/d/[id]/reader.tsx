@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { v7 } from "uuid";
-import { api } from "@/lib/api-client";
+import { api, notifyLibraryChanged } from "@/lib/api-client";
 import type { Document, Highlight, HighlightColor, HighlightLabels, HighlightPosition, Id, Note } from "@/lib/api-types";
 import { COLOR_BG, COLOR_NAMES, COLORS, DEFAULT_LABELS } from "@/lib/highlight-colors";
 import { AiPreview } from "../../ai-preview";
@@ -19,6 +19,7 @@ import { useTemaEfectivo } from "@/lib/use-tema";
 import { MARGEN_ANCHO } from "./colocar";
 import { Mapa, Tarjeta } from "./margen";
 import type { Jump, Theme } from "./pdf-view";
+import { type Lugar, seguimiento } from "./posicion";
 import { LinkPanel, type LinkSource, NotePanel } from "./side";
 
 const PdfView = dynamic(() => import("./pdf-view"), { ssr: false, loading: () => <p className="p-6 text-muted">Cargando PDF…</p> });
@@ -75,8 +76,11 @@ export function Reader({ id }: { id: Id }) {
   const [jump, setJump] = useState<Jump>(() => ({
     page: Number(search.get("page")) || undefined,
     highlightId: search.get("h") ?? undefined,
+    desvio: true,
     n: 0,
   }));
+  const posicion = useRef<ReturnType<typeof seguimiento> | null>(null);
+  const [vuelta, setVuelta] = useState<Lugar | null>(null); // tras un salto: dónde se estaba leyendo
 
   const go = useCallback((j: Omit<Jump, "n">) => {
     if (j.highlightId) setSel(j.highlightId);
@@ -95,13 +99,16 @@ export function Reader({ id }: { id: Id }) {
     if (loaded.current === id) return;
     loaded.current = id;
     reloadNotes();
-    Promise.all([api.getDocument(id), api.listHighlights(id)]).then(
-      ([d, hs]) => {
+    const conLibro = api.getDocument(id).then(async (d) => [d, await api.getReading(d.reading_id)] as const);
+    Promise.all([conLibro, api.listHighlights(id)]).then(
+      ([[d, libro], hs]) => {
+        const lugar = libro.pages_read ? { page: libro.pages_read, offset: libro.page_offset } : null;
+        posicion.current = seguimiento(lugar, (l, urgente) => api.savePosition(d.reading_id, l, urgente).then(() => urgente && notifyLibraryChanged()), setVuelta);
         setDoc(d);
         setHighlights(hs.items);
         setError("");
-        // ?h=: el salto espera a que los subrayados estén cargados.
-        setJump((j) => (j.highlightId ? { ...j, n: j.n + 1 } : j));
+        // Sin un lugar en la URL se sigue donde se dejó. ?h=: el salto espera a que los subrayados estén cargados.
+        setJump((j) => (j.page || j.highlightId ? { ...j, n: j.n + 1 } : { page: 1, ...lugar, n: j.n + 1 }));
       },
       (e: Error) => {
         loaded.current = null; // sin el documento no hay nada que pisar: al volver de la caché se reintenta
@@ -110,6 +117,15 @@ export function Reader({ id }: { id: Id }) {
     );
     api.getHighlightLabels().then(setLabels, () => {}); // sin significados guardados se ven los de por defecto
   }, [id, reloadNotes]);
+
+  // Al esconder o cerrar la pestaña, y al salir del lector, se guarda sin esperar.
+  useEffect(() => {
+    const yaMismo = () => posicion.current?.enviar(true);
+    const alEsconder = () => document.visibilityState === "hidden" && yaMismo();
+    document.addEventListener("visibilitychange", alEsconder);
+    window.addEventListener("pagehide", yaMismo);
+    return () => (document.removeEventListener("visibilitychange", alEsconder), window.removeEventListener("pagehide", yaMismo), yaMismo());
+  }, []);
 
   // ?page= y ?h= también con el lector ya abierto (una cita o un chip del mismo documento solo cambian la URL).
   // Solo si cambió el lugar: el salto inicial ya está en el estado, al volver de la caché no se repite, y Buscar guarda en
@@ -120,18 +136,18 @@ export function Reader({ id }: { id: Id }) {
     if (searchKey === lastKey.current) return;
     lastKey.current = searchKey;
     const q = new URLSearchParams(searchKey);
-    go({ page: Number(q.get("page")) || undefined, highlightId: q.get("h") ?? undefined });
+    go({ page: Number(q.get("page")) || undefined, highlightId: q.get("h") ?? undefined, desvio: true });
   }, [searchKey, go]);
 
   // Un resultado de Buscar con el mismo lugar de la URL: si se pasaron páginas desde entonces, igual vuelve a él.
   useEffect(() => {
     const onResult = (e: Event) => {
       const url = new URL((e as CustomEvent<string>).detail, location.origin);
-      if (url.pathname === `/app/d/${id}`) return go({ page: Number(url.searchParams.get("page")) || undefined });
+      if (url.pathname === `/app/d/${id}`) return go({ page: Number(url.searchParams.get("page")) || undefined, desvio: true });
       // Subrayados y notas pasan por /app/go, que vuelve al mismo ?h=.
       const [, tipo, destino] = /^\/app\/go\/(highlight|note)\/(.+)$/.exec(url.pathname) ?? [];
       const highlightId = tipo === "note" ? notes?.find((n) => n.id === destino)?.highlight_id : destino;
-      if (highlightId && highlights.some((h) => h.id === highlightId)) go({ highlightId });
+      if (highlightId && highlights.some((h) => h.id === highlightId)) go({ highlightId, desvio: true });
     };
     window.addEventListener(RESULTADO, onResult);
     return () => window.removeEventListener(RESULTADO, onResult);
@@ -231,7 +247,7 @@ export function Reader({ id }: { id: Id }) {
       setSide((s) => (s?.h.id === h.id ? null : s));
     });
   const zoom = (f: number) => setScale((s) => String(Math.min(4, Math.max(0.5, (Number(s) || 1) * f))));
-  const goPage = (n: number) => go({ page: Math.min(pages, Math.max(1, Math.round(n) || 1)) });
+  const goPage = (n: number, desvio = false) => go({ page: Math.min(pages, Math.max(1, Math.round(n) || 1)), desvio });
 
   // Si pdf.js no puede abrirlo, el PDF todavía se puede probar en el visor del navegador, o volver a subirlo.
   const fallback = (
@@ -239,8 +255,8 @@ export function Reader({ id }: { id: Id }) {
       <a href={`/api/v1/documents/${id}/file`} target="_blank" rel="noreferrer" className="text-accent-ink underline">
         Abrir el PDF en el navegador
       </a>
-      <Link href="/app/documentos" className="text-accent-ink underline">
-        Ir a Documentos
+      <Link href="/app/libros" className="text-accent-ink underline">
+        Ir a Todos los libros
       </Link>
     </>
   );
@@ -380,7 +396,7 @@ export function Reader({ id }: { id: Id }) {
                   onChange={(e) => setPageDraft(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && pageDraft !== null && pageDraft.trim()) {
-                      goPage(Number(pageDraft));
+                      goPage(Number(pageDraft), true);
                       setPageDraft(null);
                     } else if (e.key === "Escape") setPageDraft(null);
                   }}
@@ -393,6 +409,18 @@ export function Reader({ id }: { id: Id }) {
               <button type="button" className={btn} aria-label="Página siguiente" aria-keyshortcuts="ArrowRight" disabled={page >= pages} onClick={() => goPage(page + 1)}>
                 ›
               </button>
+              {vuelta && (
+                <button
+                  type="button"
+                  className={`${btn} text-accent-ink`}
+                  onClick={() => {
+                    const l = posicion.current?.vuelve();
+                    if (l) go(l);
+                  }}
+                >
+                  Volver a la p. {vuelta.page}
+                </button>
+              )}
             </div>
           )}
           {doc.status === "ready" ? (
@@ -405,6 +433,7 @@ export function Reader({ id }: { id: Id }) {
               jump={jump}
               onReady={setPages}
               onPage={setPage}
+              onLugar={(l, desvio) => (desvio ? posicion.current?.salta(l) : posicion.current?.mueve(l))}
               onCreate={onCreate}
               onColor={onColor}
               onDelete={onDelete}
@@ -421,7 +450,7 @@ export function Reader({ id }: { id: Id }) {
             <p className="p-6 text-muted">Este PDF todavía no está listo para leer.</p>
           )}
         </div>
-        {panel === "margen" && orden.length > 0 && <Mapa orden={orden} page={page} sel={sel} onIr={(h) => go({ highlightId: h.id })} />}
+        {panel === "margen" && orden.length > 0 && <Mapa orden={orden} page={page} sel={sel} onIr={(h) => go({ highlightId: h.id, desvio: true })} />}
         <aside
           id="lector-panel"
           hidden={panel !== "refs" && panel !== "colores"}
