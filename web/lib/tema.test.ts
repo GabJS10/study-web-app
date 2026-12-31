@@ -12,7 +12,7 @@ afterEach(() => {
 
 describe("script del tema", () => {
   it("sin elegir (o con un valor raro) es oscuro; «sistema» sigue al del equipo, también si cambia", () => {
-    const equipo = { matches: true, addEventListener: (_: string, cb: () => void) => (cambio = cb) };
+    const equipo = { matches: true, addEventListener: (_: string, cb: (e: Event) => void) => (cambio = () => cb(new Event("change"))) };
     let cambio = () => {};
     vi.stubGlobal("matchMedia", () => equipo); // equipo en claro
     const tema = (guardado?: string) => {
@@ -27,6 +27,11 @@ describe("script del tema", () => {
     equipo.matches = false;
     cambio();
     expect(document.documentElement.dataset.theme).toBe("dark");
+    // Sin nada guardado (localStorage falla), el cambio del equipo no pisa lo elegido en esta visita.
+    localStorage.clear();
+    document.documentElement.dataset.theme = "light";
+    cambio();
+    expect(document.documentElement.dataset.theme).toBe("light");
     vi.unstubAllGlobals();
   });
 

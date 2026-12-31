@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { v7 } from "uuid";
 import { api } from "@/lib/api-client";
 import type { Document, Highlight, HighlightColor, HighlightLabels, HighlightPosition, Id, Note } from "@/lib/api-types";
-import { COLOR_BG, COLORS, DEFAULT_LABELS } from "@/lib/highlight-colors";
+import { COLOR_BG, COLOR_NAMES, COLORS, DEFAULT_LABELS } from "@/lib/highlight-colors";
 import { AiPreview } from "../../ai-preview";
 import { askAbout } from "../../assistant";
 import { RESULTADO } from "../../buscar/abrir";
@@ -478,7 +478,7 @@ function Legend({ labels, onSave }: { labels: HighlightLabels; onSave: (l: Highl
       {COLORS.map((c) => (
         <label key={c} className="flex items-center gap-2 text-xs text-ink-2">
           <span aria-hidden className={`size-3 shrink-0 rounded-full ${COLOR_BG[c]}`} />
-          <span className="sr-only">Significado del color {DEFAULT_LABELS[c]}</span>
+          <span className="sr-only">Significado del color {COLOR_NAMES[c]}</span>
           <input
             value={draft[c]}
             maxLength={40}

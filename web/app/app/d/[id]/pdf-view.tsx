@@ -410,10 +410,20 @@ export default function PdfView(p: PdfViewProps) {
                       key={i}
                       aria-hidden
                       // Multiply sobre fondo oscuro no se ve: ahí el color va con transparencia.
-                      className={`pointer-events-none absolute opacity-45 ${theme === "dark" ? "mix-blend-screen" : "mix-blend-multiply"} ${COLOR_BG[h.color]} ${p.selected === h.id ? "outline-2 outline-accent" : ""}`}
+                      className={`pointer-events-none absolute opacity-45 ${theme === "dark" ? "mix-blend-screen" : "mix-blend-multiply"} ${COLOR_BG[h.color]}`}
                       style={{ left: `${q.x1 * 100}%`, top: `${q.y1 * 100}%`, width: `${(q.x2 - q.x1) * 100}%`, height: `${(q.y2 - q.y1) * 100}%` }}
                     />
                   ))}
+                  {/* El contorno va aparte: dentro de la marca heredaría su transparencia. */}
+                  {p.selected === h.id &&
+                    h.position.rects.map((q, i) => (
+                      <div
+                        key={i}
+                        aria-hidden
+                        className="pointer-events-none absolute outline-2 outline-accent"
+                        style={{ left: `${q.x1 * 100}%`, top: `${q.y1 * 100}%`, width: `${(q.x2 - q.x1) * 100}%`, height: `${(q.y2 - q.y1) * 100}%` }}
+                      />
+                    ))}
                   {/* Para el teclado: el ratón pasa por debajo (el texto sigue seleccionable) y el clic lo resuelve onClick. */}
                   <button
                     type="button"
