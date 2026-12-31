@@ -184,7 +184,7 @@ export type CreateReading = {
   status?: ReadingStatus; // por defecto "to_read"; al pasar a "done" sin páginas leídas, pages_read = total_pages
   target_date?: LocalDate | null;
 };
-export type UpdateReading = Partial<Omit<CreateReading, "id">> & { favorite?: boolean; cover_color?: string | null };
+export type UpdateReading = Partial<Omit<CreateReading, "id">> & { favorite?: boolean; cover_color?: string | null; author_if_empty?: string /* solo se guarda si el libro no tiene autor */ };
 /** offset: de -1 a 1, por defecto 0. */
 export type ReadingPosition = { page: number; offset?: number };
 

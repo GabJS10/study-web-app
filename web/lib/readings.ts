@@ -171,12 +171,14 @@ export async function update(userId: string, id: string, body: unknown) {
     targetDate: v.dateOrNull("target_date"),
     coverColor: v.hexOrNull("cover_color")?.toLowerCase() ?? ((body as Body)?.cover_color === null ? null : undefined),
   };
+  const autorSiFalta = v.strOpt("author_if_empty", 1, 300);
   v.done();
   const set = Object.fromEntries(Object.entries(patch).filter(([, x]) => x !== undefined)) as Partial<Row>;
   return withUser(userId, async (tx) => {
     await lockUser(tx, userId); // en fila con la papelera: ella bloquea el PDF y luego el libro, y aquí es al revés
     const { cur, pageCount } = await lockReading(tx, id);
     if (cur.documentId && set.totalPages !== undefined) throw invalid({ total_pages: "lo dice el PDF" });
+    if (autorSiFalta && !cur.author && set.author === undefined) set.author = autorSiFalta;
     if (subjectIds) await putInSubjects(tx, userId, id, subjectIds);
     if (Object.keys(set).length) {
       const next = { pagesRead: cur.pagesRead, status: cur.status, ...set };

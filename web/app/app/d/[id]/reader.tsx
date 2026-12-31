@@ -441,8 +441,8 @@ export function Reader({ id }: { id: Id }) {
               onReady={setPages}
               onPdf={(pdf) => {
                 if (!sinPortada.current) return;
-                sinPortada.current = false;
-                completarLibro(pdf, doc.reading_id).catch(() => {}); // si falla, la próxima vez que se abra
+                // Si falla, se repite la próxima vez que se cargue el PDF.
+                completarLibro(pdf, doc.reading_id).then(() => (sinPortada.current = false), () => {});
               }}
               onPage={setPage}
               onLugar={(l, desvio) => (desvio ? posicion.current?.salta(l) : posicion.current?.mueve(l))}

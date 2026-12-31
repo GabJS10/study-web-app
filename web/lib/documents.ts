@@ -82,15 +82,12 @@ export async function createUpload(userId: string, body: unknown): Promise<Docum
       if (subjectId) await tx.insert(subjectReadings).values({ userId, subjectId, readingId: id });
       return;
     }
-    // Reintento: mismo id con los mismos datos, todavía sin confirmar.
+    // Reintento: mismo id con el mismo archivo, todavía sin confirmar. El título no cuenta: se puede cambiar en la ficha.
     const [prev] = await tx.select().from(documents).where(eq(documents.id, id));
     const same =
       prev &&
       prev.status === "uploading" &&
-      isDeepStrictEqual(
-        [prev.title, prev.fileName, prev.bytes, prev.sha256],
-        [title, fileName, bytes, sha256],
-      );
+      isDeepStrictEqual([prev.fileName, prev.bytes, prev.sha256], [fileName, bytes, sha256]);
     if (!same) throw new ApiErr(409, "id_conflict", "Ese ID ya existe con otros datos.");
   });
   return {

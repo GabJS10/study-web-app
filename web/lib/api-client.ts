@@ -263,7 +263,17 @@ export async function uploadDocument(file: File, subjectId: Id | null, onProgres
   const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
   const sha256 = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
   const title = file.name.replace(/\.pdf$/i, "").slice(0, 300) || "Documento";
-  const up = await call<DocumentUpload>("/documents/upload-url", "POST", { id, subject_id: subjectId, title, file_name: file.name.slice(0, 255), bytes: file.size, sha256 });
+  let up: DocumentUpload;
+  try {
+    up = await call<DocumentUpload>("/documents/upload-url", "POST", { id, subject_id: subjectId, title, file_name: file.name.slice(0, 255), bytes: file.size, sha256 });
+  } catch (e) {
+    // Al reintentar: la confirmación anterior sí llegó y solo se perdió su respuesta.
+    if (e instanceof ApiRequestError && e.code === "id_conflict") {
+      const d = await api.getDocument(id).catch(() => null);
+      if (d && d.status !== "uploading" && d.bytes === file.size) return id;
+    }
+    throw e;
+  }
   const status = await putWithProgress(up, file, onProgress);
   if (status < 200 || status >= 300) throw new Error(`La subida del PDF falló (${status}).`);
   await call(`/documents/${id}/complete`, "POST");

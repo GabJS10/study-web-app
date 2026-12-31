@@ -69,6 +69,44 @@ describe("ficha", () => {
     fireEvent.blur(titulo);
     expect((await screen.findByRole("alert")).textContent).toContain("Sin conexión");
     expect(titulo.value).toBe("Otro");
+    h.api.updateReading.mockResolvedValue({});
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(h.api.updateReading.mock.calls).toEqual([["l1", { title: "Otro" }], ["l1", { title: "Otro" }]]);
+  });
+
+  it("una recarga no toca lo que se está escribiendo; lo demás se actualiza", async () => {
+    render(<Ficha id="l1" />);
+    const titulo = await screen.findByLabelText<HTMLTextAreaElement>("Título");
+    titulo.focus();
+    fireEvent.change(titulo, { target: { value: "A medio escr" } });
+    h.api.getReading.mockResolvedValue(libro({ title: "Desde otro lado", author: "Del PDF" }));
+    act(() => void window.dispatchEvent(new Event("biblioteca")));
+    await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Autor").value).toBe("Del PDF"));
+    expect(screen.getByLabelText("Título")).toBe(titulo);
+    expect([titulo.value, document.activeElement]).toEqual(["A medio escr", titulo]);
+  });
+
+  it("mientras se prepara el PDF, no consulta de nuevo hasta que termina la anterior", async () => {
+    vi.useFakeTimers();
+    try {
+      h.api.getReading.mockResolvedValue(libro({ document_id: "l1" }));
+      h.api.getDocument.mockResolvedValue({ id: "l1", status: "processing" } as Document);
+      const { unmount } = render(<Ficha id="l1" />);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      let responde!: (l: Reading) => void;
+      h.api.getReading.mockReturnValueOnce(new Promise((si) => (responde = si)));
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(h.api.getReading).toHaveBeenCalledTimes(2);
+      await act(async () => responde(libro({ document_id: "l1" })));
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      expect(h.api.getReading).toHaveBeenCalledTimes(3);
+      unmount();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(h.api.getReading).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("muestra solo sus cuadernos y crea uno nuevo en el libro", async () => {
@@ -151,5 +189,23 @@ describe("añadir un libro", () => {
     expect(b).toMatchObject({ title: "Pedro Páramo", author: null, total_pages: 128 });
     expect(b.subject_ids).toBeUndefined();
     expect(h.push).toHaveBeenCalledWith(`/app/l/${b.id}`);
+  });
+
+  it("reenviar el mismo libro en papel tras un fallo repite el mismo alta; con otros datos es otra", async () => {
+    h.api.createReading.mockRejectedValue(new Error("Sin conexión"));
+    montar();
+    act(abrirAnadir);
+    const enviar = async (titulo: string, n: number) => {
+      fireEvent.change(screen.getByLabelText("Título"), { target: { value: titulo } });
+      fireEvent.click(screen.getByRole("button", { name: "Añadir libro en papel" }));
+      await waitFor(() => expect(h.api.createReading).toHaveBeenCalledTimes(n));
+      await screen.findByText("Sin conexión");
+    };
+    await enviar("Pedro Páramo", 1);
+    await enviar("Pedro Páramo", 2);
+    await enviar("El llano en llamas", 3);
+    const [a, b, c] = h.api.createReading.mock.calls.map(([x]) => x);
+    expect(b).toEqual(a);
+    expect(c.id).not.toBe(a.id);
   });
 });

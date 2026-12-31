@@ -28,6 +28,8 @@ export function Ficha({ id }: { id: Id }) {
   const router = useRouter();
   const [datos, setDatos] = useState<Datos | null>(null);
   const [error, setError] = useState("");
+  const [noGuardado, setNoGuardado] = useState("");
+  const porGuardar = useRef<UpdateReading>({}); // lo último pedido de cada campo, hasta que el servidor lo confirme
   const turno = useRef(0); // solo vale la respuesta más nueva
   const cargar = useCallback(async () => {
     const n = ++turno.current;
@@ -52,8 +54,17 @@ export function Ficha({ id }: { id: Id }) {
   const pendiente = !!d && (d.status === "processing" || (d.status === "ready" && d.vectors === "pending"));
   useEffect(() => {
     if (!pendiente) return;
-    const t = setInterval(cargar, CONSULTA_MS);
-    return () => clearInterval(t);
+    // La siguiente espera a que termine la actual: con una red lenta, cada consulta descartaría a la anterior.
+    let t: ReturnType<typeof setTimeout> | undefined;
+    let sigue = true;
+    const programar = () => {
+      if (sigue) t = setTimeout(() => cargar().then(programar), CONSULTA_MS);
+    };
+    programar();
+    return () => {
+      sigue = false;
+      clearTimeout(t);
+    };
   }, [pendiente, cargar]);
 
   if (!datos)
@@ -73,7 +84,19 @@ export function Ficha({ id }: { id: Id }) {
   const { libro, salas, doc } = datos;
   const cuadernos = buildTree(datos.cuadernos).map((n) => n.page);
   const falla = (e: Error) => setError(e.message);
-  const guardar = (b: UpdateReading) => void cambiarLibro(id, b).catch(falla);
+  const guardar = <K extends keyof UpdateReading & keyof Reading>(campo: K, valor: UpdateReading[K]) => {
+    const pedidos = porGuardar.current;
+    if (!(campo in pedidos) && valor === libro[campo]) return;
+    pedidos[campo] = valor;
+    cambiarLibro(id, { [campo]: valor }).then(
+      () => {
+        if (pedidos[campo] === valor) delete pedidos[campo];
+        if (!Object.keys(pedidos).length) setNoGuardado("");
+      },
+      (e: Error) => pedidos[campo] === valor && setNoGuardado(`No se guardó el cambio. ${e.message}`),
+    );
+  };
+  const reintentarGuardado = () => (Object.keys(porGuardar.current) as (keyof UpdateReading & keyof Reading)[]).forEach((k) => guardar(k, porGuardar.current[k]));
   const valor = avance(libro);
   const nuevoCuaderno = async () => {
     try {
@@ -88,12 +111,13 @@ export function Ficha({ id }: { id: Id }) {
   return (
     <section aria-label={libro.title} className={PAGINA}>
       <Aviso error={error} onReintentar={cargar} />
+      <Aviso error={noGuardado} onReintentar={reintentarGuardado} />
       <div style={{ "--tinte": libro.cover_color ?? "var(--accent)" } as React.CSSProperties} className="flex flex-wrap items-start gap-8 rounded-sheet bg-tinte p-8 max-md:gap-5 max-md:p-5">
         <Portada libro={libro} className="w-52 max-md:w-32" />
         <div className="flex min-w-0 flex-1 basis-72 flex-col gap-2">
           <h1 className="sr-only">{libro.title}</h1>
-          <Texto etiqueta="Título" valor={libro.title} obligatorio onGuardar={(title) => guardar({ title })} className="font-display text-[44px] leading-[1.1] font-semibold max-md:text-3xl" />
-          <Texto etiqueta="Autor" valor={libro.author ?? ""} vacio="Añadir autor" onGuardar={(author) => guardar({ author: author || null })} className="text-base text-ink-2" />
+          <Texto etiqueta="Título" valor={libro.title} obligatorio onGuardar={(title) => guardar("title", title)} className="font-display text-[44px] leading-[1.1] font-semibold max-md:text-3xl" />
+          <Texto etiqueta="Autor" valor={libro.author ?? ""} vacio="Añadir autor" onGuardar={(author) => guardar("author", author || null)} className="text-base text-ink-2" />
           {valor !== null && (
             <div className="mt-3 flex max-w-md flex-col gap-2">
               <Avance valor={valor} />
@@ -114,7 +138,7 @@ export function Ficha({ id }: { id: Id }) {
                 </Link>
               )
             )}
-            <button type="button" aria-pressed={libro.favorite} onClick={() => guardar({ favorite: !libro.favorite })} className={`${BOTON} flex items-center gap-2`}>
+            <button type="button" aria-pressed={libro.favorite} onClick={() => guardar("favorite", !libro.favorite)} className={`${BOTON} flex items-center gap-2`}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill={libro.favorite ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true" className={libro.favorite ? "text-accent" : ""}>
                 <path d={ESTRELLA} />
               </svg>
@@ -133,7 +157,7 @@ export function Ficha({ id }: { id: Id }) {
           <div className="flex flex-wrap gap-x-6 gap-y-3">
             <label className="flex flex-col gap-1 text-ink-2">
               Estado
-              <select value={libro.status} onChange={(e) => guardar({ status: e.target.value as ReadingStatus })} className={CONTROL}>
+              <select value={libro.status} onChange={(e) => guardar("status", e.target.value as ReadingStatus)} className={CONTROL}>
                 {ESTADOS.map(([k, texto]) => (
                   <option key={k} value={k}>
                     {texto}
@@ -148,7 +172,7 @@ export function Ficha({ id }: { id: Id }) {
                 key={libro.target_date}
                 type="date"
                 defaultValue={libro.target_date ?? ""}
-                onBlur={(e) => e.target.validity.valid && e.target.value !== (libro.target_date ?? "") && guardar({ target_date: e.target.value || null })}
+                onBlur={(e) => e.target.validity.valid && guardar("target_date", e.target.value || null)}
                 className={`${CONTROL} cifra`}
               />
             </label>
@@ -161,7 +185,7 @@ export function Ficha({ id }: { id: Id }) {
                   min={Math.max(1, libro.pages_read)}
                   max={100000}
                   defaultValue={libro.total_pages ?? ""}
-                  onBlur={(e) => e.target.reportValidity() && e.target.value !== String(libro.total_pages ?? "") && guardar({ total_pages: Number(e.target.value) || null })}
+                  onBlur={(e) => e.target.reportValidity() && guardar("total_pages", Number(e.target.value) || null)}
                   className={`${CONTROL} cifra w-28`}
                 />
               </label>
@@ -223,9 +247,16 @@ export function Ficha({ id }: { id: Id }) {
 
 /** Un dato que se lee como texto y se edita en el sitio: se guarda al salir o con Intro, y Esc lo deja como estaba. */
 function Texto({ etiqueta, valor, vacio, obligatorio, className, onGuardar }: { etiqueta: string; valor: string; vacio?: string; obligatorio?: boolean; className: string; onGuardar: (v: string) => void }) {
+  const campo = useRef<HTMLTextAreaElement>(null);
+  const visto = useRef(valor);
+  // Si el dato cambia por otro lado (el autor sacado del PDF), se muestra solo si aquí no hay nada sin guardar.
+  useEffect(() => {
+    if (campo.current!.value === visto.current) campo.current!.value = valor;
+    visto.current = valor;
+  }, [valor]);
   return (
     <textarea
-      key={valor}
+      ref={campo}
       aria-label={etiqueta}
       title={etiqueta}
       rows={1}
@@ -239,9 +270,9 @@ function Texto({ etiqueta, valor, vacio, obligatorio, className, onGuardar }: { 
         e.currentTarget.blur();
       }}
       onBlur={(e) => {
-        const v = e.target.value.replace(/\s+/g, " ").trim();
-        if (!v && obligatorio) e.target.value = valor;
-        else if (v !== valor) onGuardar(v);
+        const v = e.target.value.replace(/\s+/g, " ").trim() || (obligatorio ? valor : "");
+        e.target.value = v;
+        onGuardar(v);
       }}
       className={`-mx-2 field-sizing-content w-[calc(100%+1rem)] resize-none rounded-control border border-transparent bg-transparent px-2 placeholder:text-muted hover:bg-(--velo) focus:border-line focus:bg-app ${className}`}
     />

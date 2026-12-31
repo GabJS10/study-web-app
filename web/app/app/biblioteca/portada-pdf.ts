@@ -60,22 +60,23 @@ async function leer(pdf: PDFDocumentProxy) {
   };
 }
 
-const enMarcha = new Set<Id>();
+const enMarcha = new Map<Id, Promise<void>>();
 /** Completa un libro que aún no tiene portada. Lo que el usuario ya escribió no se toca. */
-export async function completarLibro(pdf: PDFDocumentProxy, id: Id) {
-  if (enMarcha.has(id)) return;
-  enMarcha.add(id);
-  try {
-    const libro = await api.getReading(id);
-    if (libro.cover_url) return;
-    const { imagen, color, autor } = await leer(pdf);
-    // La portada va al final: es lo que dice que ya se hizo. Si algo falla antes, se repite al abrir el libro.
-    if (color || (autor && !libro.author)) await api.updateReading(id, { ...(color && { cover_color: color }), ...(autor && !libro.author && { author: autor }) });
-    await uploadImage(imagen, { reading_id: id });
-    notifyLibraryChanged();
-  } finally {
-    enMarcha.delete(id);
-  }
+export function completarLibro(pdf: PDFDocumentProxy, id: Id): Promise<void> {
+  const ya = enMarcha.get(id);
+  if (ya) return ya;
+  const p = completar(pdf, id).finally(() => enMarcha.delete(id));
+  enMarcha.set(id, p);
+  return p;
+}
+
+async function completar(pdf: PDFDocumentProxy, id: Id) {
+  if ((await api.getReading(id)).cover_url) return;
+  const { imagen, color, autor } = await leer(pdf);
+  // La portada va al final: es lo que dice que ya se hizo. Si algo falla antes, se repite al abrir el libro.
+  if (color || autor) await api.updateReading(id, { ...(color && { cover_color: color }), ...(autor && { author_if_empty: autor }) });
+  await uploadImage(imagen, { reading_id: id });
+  notifyLibraryChanged();
 }
 
 export async function completarDesdeArchivo(file: File, id: Id) {

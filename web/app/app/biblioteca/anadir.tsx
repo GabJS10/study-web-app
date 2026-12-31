@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { v7 } from "uuid";
 import { allPages } from "@/lib/all-pages";
 import { api, notifyLibraryChanged, uploadDocument } from "@/lib/api-client";
+import type { CreateReading } from "@/lib/api-types";
 import { positionAtEnd } from "@/lib/tree";
 import { ANADIR } from "./abrir-anadir";
 import { PRIMARIO } from "./estante";
@@ -23,6 +24,7 @@ export function Anadir() {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const cola = useRef<Promise<unknown>>(Promise.resolve()); // las subidas van de a una
+  const intento = useRef<CreateReading | null>(null); // el alta en papel que falló: quizá sí llegó al servidor
   const [encima, setEncima] = useState(false);
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -115,13 +117,13 @@ export function Anadir() {
     setGuardando(true);
     setError("");
     try {
-      const { id } = await api.createReading({
-        id: v7(),
-        title: texto("titulo"),
-        author: texto("autor") || null,
-        total_pages: Number(texto("paginas")) || null,
-        position: positionAtEnd(await allPages(api.listReadings)),
-      });
+      const datos = { title: texto("titulo"), author: texto("autor") || null, total_pages: Number(texto("paginas")) || null };
+      const previo = intento.current;
+      // Los mismos datos otra vez: el mismo cuerpo, con su id, para no crear dos libros.
+      if (!previo || previo.title !== datos.title || previo.author !== datos.author || previo.total_pages !== datos.total_pages)
+        intento.current = { id: v7(), ...datos, position: positionAtEnd(await allPages(api.listReadings)) };
+      const { id } = await api.createReading(intento.current!);
+      intento.current = null;
       form.reset();
       dialog.current?.close();
       notifyLibraryChanged();

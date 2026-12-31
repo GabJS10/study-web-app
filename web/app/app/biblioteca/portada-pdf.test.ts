@@ -44,16 +44,23 @@ describe("completarLibro", () => {
   it("guarda color y autor, y luego la portada", async () => {
     h.api.getReading.mockResolvedValue({ cover_url: null, author: null });
     await completarLibro(pdf, "l1");
-    expect(h.api.updateReading).toHaveBeenCalledExactlyOnceWith("l1", { cover_color: "#c81e1e", author: "Juan Rulfo" });
+    expect(h.api.updateReading).toHaveBeenCalledExactlyOnceWith("l1", { cover_color: "#c81e1e", author_if_empty: "Juan Rulfo" });
     expect(h.uploadImage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "image/webp" }), { reading_id: "l1" });
     expect(h.api.updateReading.mock.invocationCallOrder[0]).toBeLessThan(h.uploadImage.mock.invocationCallOrder[0]);
   });
 
-  it("no cambia el autor escrito por el usuario, ni hace nada si ya hay portada", async () => {
-    h.api.getReading.mockResolvedValue({ cover_url: null, author: "J. Rulfo" });
+  it("dos a la vez son una sola, y si falla se puede repetir", async () => {
+    h.api.getReading.mockResolvedValue({ cover_url: null });
+    h.uploadImage.mockRejectedValueOnce(new Error("Sin conexión"));
+    const [a, b] = [completarLibro(pdf, "l1"), completarLibro(pdf, "l1")];
+    await expect(a).rejects.toThrow("Sin conexión");
+    await expect(b).rejects.toThrow("Sin conexión");
+    expect(h.uploadImage).toHaveBeenCalledOnce();
     await completarLibro(pdf, "l1");
-    expect(h.api.updateReading).toHaveBeenCalledExactlyOnceWith("l1", { cover_color: "#c81e1e" });
-    vi.clearAllMocks();
+    expect(h.uploadImage).toHaveBeenCalledTimes(2);
+  });
+
+  it("no hace nada si ya hay portada", async () => {
     h.api.getReading.mockResolvedValue({ cover_url: "/x", author: null });
     await completarLibro(pdf, "l1");
     expect([h.api.updateReading.mock.calls.length, h.uploadImage.mock.calls.length]).toEqual([0, 0]);
