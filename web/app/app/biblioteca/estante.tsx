@@ -1,9 +1,9 @@
 "use client";
 
 // Una lista de libros con sus filtros, que van en la URL: «Todos los libros», «Favoritos» y cada Sala.
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { Reading, ReadingStatus } from "@/lib/api-types";
+import { abrirAnadir } from "./abrir-anadir";
 import { ORDENES, type Orden, useBiblioteca } from "./datos";
 import { Libros } from "./portada";
 
@@ -81,14 +81,14 @@ export function TodosLosLibros({ favoritos = false }: { favoritos?: boolean }) {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="font-display text-4xl font-medium">{titulo}</h1>
         {!favoritos && (
-          <Link href="/app/documentos" className={PRIMARIO}>
-            Subir un PDF
-          </Link>
+          <button type="button" aria-haspopup="dialog" onClick={abrirAnadir} className={PRIMARIO}>
+            Añadir un libro
+          </button>
         )}
       </header>
       <Aviso error={error} onReintentar={cargar} />
       {!libros && !error && <p className="text-muted">Cargando…</p>}
-      {libros?.length === 0 && <p className="text-muted">{favoritos ? "Marca un libro con la estrella de su portada y lo tendrás aquí." : "Sube tu primer PDF para leerlo, subrayarlo y preguntar sobre él."}</p>}
+      {libros?.length === 0 && <p className="text-muted">{favoritos ? "Marca un libro con la estrella de su portada y lo tendrás aquí." : "Añade un PDF para leerlo, subrayarlo y preguntar sobre él, o un libro en papel para seguir su avance."}</p>}
       {!!libros?.length && <Estante libros={libros} onError={setError} />}
     </section>
   );

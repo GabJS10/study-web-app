@@ -9,6 +9,7 @@ import type { Id, Subject } from "@/lib/api-types";
 import { positionAtEnd } from "@/lib/tree";
 import { Logo } from "../logo";
 import { SignOutButton } from "../sign-out-button";
+import { abrirAnadir } from "./biblioteca/abrir-anadir";
 import { ARRASTRE_LIBRO, cambiarSala, porPosicion } from "./biblioteca/datos";
 import { ESTRELLA } from "./biblioteca/portada";
 import { abrirBuscar } from "./buscar/abrir";
@@ -263,6 +264,12 @@ export function Sidebar() {
       </section>
 
       <div className="mt-auto flex flex-col gap-2 border-t border-line pt-2.5">
+        <button type="button" aria-haspopup="dialog" onClick={abrirAnadir} className="flex h-8 shrink-0 items-center gap-2.5 rounded-control px-2.5 text-ink-2 hover:bg-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          Añadir un libro
+        </button>
         <Enlace
           href="/app/perfil"
           activo={pathname === "/app/perfil"}

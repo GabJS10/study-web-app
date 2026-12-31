@@ -7,6 +7,7 @@ import { api, LIBRARY_CHANGED } from "@/lib/api-client";
 import type { Highlight, Reading, Subject, Today } from "@/lib/api-types";
 import { COLOR_BG } from "@/lib/highlight-colors";
 import { colorDe } from "../color-materia";
+import { abrirAnadir } from "./abrir-anadir";
 import { ARRASTRE_LIBRO, avance, cambiarSala, cuantos, ORDENES, porcentaje, useBiblioteca } from "./datos";
 import { Aviso, PAGINA, PRIMARIO } from "./estante";
 import { MenuLibro, PaginaActual } from "./menu-libro";
@@ -30,10 +31,10 @@ export function Inicio() {
       {!datos && !error && <p className="text-muted">Cargando…</p>}
       {datos && !libros.length && (
         <div className="flex flex-col gap-3 rounded-sheet bg-sheet p-8">
-          <p>Sube tu primer PDF para leerlo, subrayarlo y preguntar sobre él.</p>
-          <Link href="/app/documentos" className={PRIMARIO}>
-            Subir un PDF
-          </Link>
+          <p>Añade un PDF para leerlo, subrayarlo y preguntar sobre él, o un libro en papel para seguir su avance.</p>
+          <button type="button" aria-haspopup="dialog" onClick={abrirAnadir} className={PRIMARIO}>
+            Añadir un libro
+          </button>
         </div>
       )}
       {primero && <SeguirLeyendo key={primero.id} libro={primero} onError={setError} />}
@@ -150,7 +151,7 @@ function SeguirLeyendo({ libro, onError }: { libro: Reading; onError: (m: string
         {valor !== null && (
           <div className="mt-2 flex max-w-md flex-col gap-2">
             <Avance valor={valor} />
-            {ruta && (
+            {doc && (
               <p className="cifra text-ink-2">
                 Página {libro.pages_read} de {libro.total_pages}
               </p>
@@ -158,7 +159,7 @@ function SeguirLeyendo({ libro, onError }: { libro: Reading; onError: (m: string
           </div>
         )}
         <div className="mt-2 flex items-center gap-2">
-          {ruta ? (
+          {doc ? (
             <Link href={ruta} className={PRIMARIO}>
               Seguir leyendo
             </Link>
@@ -182,11 +183,9 @@ function SeguirLeyendo({ libro, onError }: { libro: Reading; onError: (m: string
 }
 
 function Fila({ libro }: { libro: Reading }) {
-  const ruta = rutaDe(libro);
   const valor = avance(libro);
-  const clase = "flex h-full items-center gap-4 rounded-block bg-sheet p-3.5";
-  const cuerpo = (
-    <>
+  return (
+    <Link href={rutaDe(libro)} {...arrastrable(libro)} className="flex h-full items-center gap-4 rounded-block bg-sheet p-3.5 hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent">
       <Portada libro={libro} sinAutor className="w-14" />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="line-clamp-2 font-display text-xl leading-[1.15] font-semibold break-words">{libro.title}</span>
@@ -198,14 +197,7 @@ function Fila({ libro }: { libro: Reading }) {
           </span>
         )}
       </span>
-    </>
-  );
-  return ruta ? (
-    <Link href={ruta} {...arrastrable(libro)} className={`${clase} hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent`}>
-      {cuerpo}
     </Link>
-  ) : (
-    <div className={clase}>{cuerpo}</div>
   );
 }
 

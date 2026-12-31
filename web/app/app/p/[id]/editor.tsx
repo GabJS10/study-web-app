@@ -94,7 +94,7 @@ export default function Editor(props: {
     extensions: [syntaxHighlighter],
     // Contenido guardado por esta misma app; una página nueva llega como [] y BlockNote pone un párrafo vacío.
     initialContent: props.initialContent.length ? (props.initialContent as never) : undefined,
-    uploadFile: (file) => uploadImage(file, props.pageId),
+    uploadFile: (file) => uploadImage(file, { page_id: props.pageId }),
   });
   // Estable: BlockNote la tiene entre las dependencias de su búsqueda; si cambia en cada render, vuelve a buscar.
   const searchMentions = useMemo(

@@ -215,12 +215,12 @@ export const api = {
 const IMAGE_TYPES: readonly string[] = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
-/** Sube una imagen directo a S3 con un enlace firmado y devuelve su `src` (/api/v1/images/{id}). */
-export async function uploadImage(file: File, pageId: Id): Promise<string> {
+/** Sube una imagen de una página, o la portada de un libro, directo a S3 con un enlace firmado y devuelve su `src` (/api/v1/images/{id}). */
+export async function uploadImage(file: File, dueno: { page_id: Id } | { reading_id: Id }): Promise<string> {
   if (!IMAGE_TYPES.includes(file.type)) throw new Error("Solo se pueden subir imágenes PNG, JPEG, WebP o GIF.");
   if (file.size > MAX_IMAGE_BYTES) throw new Error("La imagen pesa más de 10 MB.");
   const id = v7();
-  const up = await call<ImageUpload>("/images/upload-url", "POST", { id, page_id: pageId, mime_type: file.type as ImageMime, bytes: file.size });
+  const up = await call<ImageUpload>("/images/upload-url", "POST", { id, ...dueno, mime_type: file.type as ImageMime, bytes: file.size });
   const put = await fetch(up.upload_url, { method: up.method, headers: up.headers, body: file });
   if (!put.ok) throw new Error(`La subida de la imagen falló (${put.status}).`);
   return (await call<ImageComplete>(`/images/${id}/complete`, "POST")).src;
@@ -256,13 +256,12 @@ function putWithProgress(up: DocumentUpload, file: File, onProgress: (percent: n
 }
 
 /** Sube un PDF: huella SHA-256, enlace firmado, PUT directo a S3 y confirmación (queda «procesando»). Devuelve su id.
- * `onProgress`: % subido a S3 (100 = falta confirmar). */
-export async function uploadDocument(file: File, subjectId: Id | null, onProgress: (percent: number) => void): Promise<Id> {
+ * `onProgress`: % subido a S3 (100 = falta confirmar). Con el mismo `id`, reintentar una subida a medias no crea otro libro. */
+export async function uploadDocument(file: File, subjectId: Id | null, onProgress: (percent: number) => void, id: Id = v7()): Promise<Id> {
   if (file.type !== "application/pdf") throw new Error("Solo se pueden subir archivos PDF.");
   if (file.size > MAX_PDF_BYTES) throw new Error("El PDF pesa más de 100 MB.");
   const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
   const sha256 = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-  const id = v7();
   const title = file.name.replace(/\.pdf$/i, "").slice(0, 300) || "Documento";
   const up = await call<DocumentUpload>("/documents/upload-url", "POST", { id, subject_id: subjectId, title, file_name: file.name.slice(0, 255), bytes: file.size, sha256 });
   const status = await putWithProgress(up, file, onProgress);

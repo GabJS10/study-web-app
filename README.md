@@ -28,6 +28,8 @@ Páginas por bloques, organizadas por Sala o por libro. Con `@` enlazas otra pá
 
 Inicio te deja seguir leyendo donde ibas, con tu último subrayado al lado. Debajo están los demás libros en curso, tus favoritos y tus Salas, que agrupan libros: cada uno puede estar en varias o en ninguna.
 
+Para añadir un libro, suelta el PDF en cualquier pantalla: la portada, el color y el autor salen del archivo. Los libros en papel también caben, y anotas a mano por qué página vas.
+
 ![Inicio con el libro en curso y su último subrayado, los demás libros y las Salas](docs/capturas/inicio.webp)
 
 ### Repasar, planear y buscar
