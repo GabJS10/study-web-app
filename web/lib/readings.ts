@@ -174,6 +174,7 @@ export async function update(userId: string, id: string, body: unknown) {
   v.done();
   const set = Object.fromEntries(Object.entries(patch).filter(([, x]) => x !== undefined)) as Partial<Row>;
   return withUser(userId, async (tx) => {
+    await lockUser(tx, userId); // en fila con la papelera: ella bloquea el PDF y luego el libro, y aquí es al revés
     const { cur, pageCount } = await lockReading(tx, id);
     if (cur.documentId && set.totalPages !== undefined) throw invalid({ total_pages: "lo dice el PDF" });
     if (subjectIds) await putInSubjects(tx, userId, id, subjectIds);

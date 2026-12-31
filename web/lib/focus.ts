@@ -132,16 +132,17 @@ export async function createSession(userId: string, body: unknown): Promise<{ cr
   return withUser(userId, async (tx) => {
     // RLS esconde lo ajeno: si no se ve, es 404.
     // Lo ajeno no se ve (404). Lo propio que se mandó a la papelera durante la fase no anula la sesión: se guarda sin él.
+    const pedido = [input.subject_id, input.page_id, input.reading_id].map((x) => x ?? null);
+    if (input.subject_id) {
+      const [s] = await tx.select({ deletedAt: subjects.deletedAt }).from(subjects).where(eq(subjects.id, input.subject_id));
+      if (!s) throw notFound();
+      if (s.deletedAt) input.subject_id = null; // antes de mirar la página: la suya queda suelta al borrar la materia
+    }
     if (input.page_id) {
       const [p] = await tx.select({ subjectId: pages.subjectId, deletedAt: pages.deletedAt }).from(pages).where(eq(pages.id, input.page_id));
       if (!p) throw notFound();
       if (input.subject_id && p.subjectId !== input.subject_id) throw invalid({ page_id: "la página no es de esa materia" });
       if (p.deletedAt) input.page_id = null;
-    }
-    if (input.subject_id) {
-      const [s] = await tx.select({ deletedAt: subjects.deletedAt }).from(subjects).where(eq(subjects.id, input.subject_id));
-      if (!s) throw notFound();
-      if (s.deletedAt) input.subject_id = null;
     }
     if (input.reading_id) {
       const [r] = await tx.select({ deletedAt: readings.deletedAt }).from(readings).where(eq(readings.id, input.reading_id));
@@ -169,7 +170,9 @@ export async function createSession(userId: string, body: unknown): Promise<{ cr
       prev &&
       near(prev.startedAt, start!) &&
       near(prev.endedAt, end!) &&
-      isDeepStrictEqual([prev.phase, prev.completed, prev.subjectId, prev.pageId, prev.readingId], [values.phase, values.completed, values.subjectId, values.pageId, values.readingId]);
+      isDeepStrictEqual([prev.phase, prev.completed], [values.phase, values.completed]) &&
+      // Lo pedido, o null si ya estaba en la papelera al guardarla (o se borró después).
+      [prev.subjectId, prev.pageId, prev.readingId].every((x, i) => x === pedido[i] || x === [values.subjectId, values.pageId, values.readingId][i]);
     if (!same) throw new ApiErr(409, "id_conflict", "Ese ID ya existe con otros datos.");
     return { created: false };
   });

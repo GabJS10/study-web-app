@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { generateNKeysBetween } from "fractional-indexing";
 import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
-import { pages, readings, subjects } from "../db/schema";
+import { flashcards, pages, quizzes, readings, subjects } from "../db/schema";
 import type { MovePage, Page, PageSummary } from "./api-types";
 import { lockUser, type Tx, withUser } from "./db";
 import { ApiErr, check, invalid, notFound } from "./http";
@@ -246,8 +246,15 @@ export async function move(userId: string, id: string, body: unknown) {
       .set({ subjectId: place.subjectId, readingId: place.readingId, parentPageId: input.parent_page_id, position: input.position })
       .where(eq(pages.id, id))
       .returning();
-    // Las subpáginas acompañan a la página.
-    if (moves) await tx.update(pages).set({ subjectId: place.subjectId, readingId: place.readingId }).where(inArray(pages.id, family));
+    // Las subpáginas acompañan a la página, y sus tarjetas y quizzes también.
+    if (moves) {
+      await tx.update(pages).set({ subjectId: place.subjectId, readingId: place.readingId }).where(inArray(pages.id, family));
+      for (const t of [flashcards, quizzes])
+        await tx
+          .update(t)
+          .set({ subjectId: place.subjectId })
+          .where(and(inArray(t.pageId, family), sql`${t.subjectId} is not distinct from ${page.subjectId}::uuid`)); // no las de otra materia ya borrada
+    }
     return toSummary(row);
   });
 }

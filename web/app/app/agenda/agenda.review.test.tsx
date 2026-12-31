@@ -33,6 +33,7 @@ const h = vi.hoisted(() => {
 vi.mock("@/lib/api-client", () => ({ api: h.api, ApiRequestError: h.ApiRequestError }));
 
 const { Agenda } = await import("./agenda");
+const { Confirmacion } = await import("../confirmar");
 
 const stamp = "2026-12-01T00:00:00.000Z";
 const task = (id: string, due_date: string | null, extra: Partial<Task> = {}): Task => ({
@@ -137,6 +138,28 @@ describe("panel de edición", () => {
     fireEvent.click(await within(await calendario()).findByRole("button", { name: /Libro de costos/ }));
     fireEvent.change(await screen.findByLabelText("Estado"), { target: { value: "done" } });
     await waitFor(() => expect((screen.getByLabelText("Páginas leídas") as HTMLInputElement).value).toBe("300"), { timeout: 2000 });
+  });
+
+  it("cancelar el borrado de un libro con PDF conserva lo que estaba por guardarse", async () => {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event("close")); };
+    h.api.listReadings.mockResolvedValue({ items: [reading({ document_id: "D1" })], next_cursor: null });
+    render(<><Agenda /><Confirmacion /></>);
+    fireEvent.click(await within(await calendario()).findByRole("button", { name: /Libro de costos/ }));
+    fireEvent.change(await screen.findByLabelText("Título"), { target: { value: "Otro título" } });
+    fireEvent.click(screen.getByRole("button", { name: "Mandar a la papelera" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(h.api.updateReading).toHaveBeenCalledWith("L1", { title: "Otro título" }), { timeout: 2000 });
+    expect(h.api.deleteReading).not.toHaveBeenCalled();
+  });
+
+  it("marcar otra materia en un libro no lo saca de las que ya tenía", async () => {
+    h.api.listSubjects.mockResolvedValue({ items: [materia, { ...materia, id: "S2", name: "Ética" }, { ...materia, id: "S3", name: "Lógica" }] });
+    h.api.listReadings.mockResolvedValue({ items: [reading({ subject_ids: ["S1", "S2"] })], next_cursor: null });
+    render(<Agenda />);
+    fireEvent.click(await within(await calendario()).findByRole("button", { name: /Libro de costos/ }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Lógica" }));
+    await waitFor(() => expect(h.api.updateReading).toHaveBeenCalledWith("L1", { subject_ids: ["S1", "S2", "S3"] }), { timeout: 2000 });
   });
 
   it("[R5-12 / R6-11] mandar a la papelera justo después de editar no envía un PATCH a lo ya borrado", async () => {

@@ -177,8 +177,6 @@ export function Agenda() {
 
   async function remove(r: Ref) {
     try {
-      const conPdf = r.kind === "reading" && readings.find((x) => x.id === r.id)?.document_id;
-      if (conPdf && !(await confirmar("Este libro tiene un PDF: también irá a la papelera, con sus subrayados y notas.", "Mandar a la papelera"))) return;
       if (r.kind === "task") {
         await api.deleteTask(r.id);
         setTasks((ts) => ts.filter((t) => t.id !== r.id));
@@ -742,17 +740,40 @@ function Panel(props: {
         Título
         <input value={draft.title} maxLength={300} onChange={(e) => set({ title: e.target.value })} className={field} />
       </label>
-      <label className="flex flex-col gap-1 text-xs text-ink-2">
-        Materia
-        <select value={materiaDe(draft) ?? ""} onChange={(e) => set(isTask ? { subject_id: e.target.value || null } : { subject_ids: e.target.value ? [e.target.value] : [] })} className={field}>
-          <option value="">Sin materia</option>
-          {subjects.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      {isTask ? (
+        <label className="flex flex-col gap-1 text-xs text-ink-2">
+          Materia
+          <select value={(draft as Task).subject_id ?? ""} onChange={(e) => set({ subject_id: e.target.value || null })} className={field}>
+            <option value="">Sin materia</option>
+            {subjects.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        subjects.length > 0 && (
+          <fieldset className="flex flex-col gap-1 text-xs text-ink-2">
+            <legend className="mb-1">Materias</legend>
+            <div className="flex max-h-40 flex-col gap-1 overflow-y-auto rounded-control border border-line px-2 py-1.5 text-sm text-ink">
+              {subjects.map((s) => {
+                const ids = (draft as Reading).subject_ids;
+                return (
+                  <label key={s.id} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={ids.includes(s.id)}
+                      onChange={(e) => set({ subject_ids: e.target.checked ? [...ids, s.id] : ids.filter((x) => x !== s.id) })}
+                    />
+                    {s.name}
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        )
+      )}
 
       {isTask ? (
         <>
@@ -854,7 +875,9 @@ function Panel(props: {
       )}
 
       <button
-        onClick={() => {
+        onClick={async () => {
+          const conPdf = !isTask && (item as Reading).document_id;
+          if (conPdf && !(await confirmar("Este libro tiene un PDF: también irá a la papelera, con sus subrayados y notas.", "Mandar a la papelera"))) return;
           // Lo que estaba por guardarse ya no importa: no se envía un PATCH a lo que se manda a la papelera.
           clearTimeout(timer.current);
           pending.current = {};

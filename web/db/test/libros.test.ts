@@ -3,9 +3,10 @@ import { randomUUID as id } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { clearMessages, messages } from "../../lib/assistant";
-import { withUser } from "../../lib/db";
+import { lockUser, withUser } from "../../lib/db";
 import * as documents from "../../lib/documents";
 import * as flashcards from "../../lib/flashcards";
+import * as focus from "../../lib/focus";
 import * as highlights from "../../lib/highlights";
 import * as notes from "../../lib/notes";
 import * as pages from "../../lib/pages";
@@ -105,6 +106,52 @@ describe("libros y Salas", () => {
     await readings.update(u, d, { title: "Sidereus Nuncius" });
     expect((await documents.get(u, d)).title).toBe("Sidereus Nuncius");
     await expect(readings.update(u, d, { total_pages: 5 })).rejects.toEqual(status(400));
+  });
+});
+
+describe("arreglos de la revisión", () => {
+  it("renombrar un libro espera a la papelera: si no, cada una bloquearía lo que la otra necesita", async () => {
+    const u = await usuario();
+    const d = await pdf(u);
+    let listo = false;
+    let renombrar!: Promise<unknown>;
+    await withUser(u, async (tx) => {
+      await lockUser(tx, u); // lo primero que hace la papelera
+      renombrar = readings.update(u, d, { title: "Otro" }).then(() => (listo = true));
+      await new Promise((r) => setTimeout(r, 300));
+      expect(listo).toBe(false);
+    });
+    await renombrar;
+    expect((await documents.get(u, d)).title).toBe("Otro");
+  });
+
+  it("al mover un cuaderno de una Sala a un libro, sus tarjetas van con él", async () => {
+    const u = await usuario();
+    const [a, b] = [await sala(u, "A", "a0"), await sala(u, "B", "a1")];
+    const r = await papel(u, { subject_ids: [b] });
+    const p = (await pages.create(u, { id: id(), subject_id: a, title: "C", position: "a0" })).page.id;
+    const hija = (await pages.create(u, { id: id(), subject_id: a, parent_page_id: p, title: "H", position: "a0" })).page.id;
+    await flashcards.create(u, { items: [{ id: id(), front: "f", back: "b", origin: "manual", page_id: hija }] });
+    await pages.move(u, p, { reading_id: r.id, parent_page_id: null, position: "a1" });
+    expect((await flashcards.list(u, { subject_id: a })).items).toEqual([]);
+    expect((await flashcards.list(u, { subject_id: b })).items).toMatchObject([{ subject_id: b }]);
+  });
+
+  it("reenviar una sesión tras borrar su libro o su Sala no da error, y una nueva se guarda sin ellos", async () => {
+    const u = await usuario();
+    const s = await sala(u);
+    const r = await papel(u);
+    const p = (await pages.create(u, { id: id(), subject_id: s, title: "C", position: "a0" })).page.id;
+    const sesion = (extra: object) => ({ id: id(), phase: "focus", started_at: new Date(Date.now() - 1_500_000).toISOString(), ended_at: new Date().toISOString(), completed: true, ...extra });
+    const [uno, dos] = [sesion({ reading_id: r.id }), sesion({ subject_id: s, page_id: p })];
+    for (const x of [uno, dos]) expect(await focus.createSession(u, x)).toEqual({ created: true });
+    await readings.remove(u, r.id);
+    await subjects.remove(u, s);
+    for (const x of [uno, dos]) {
+      expect(await focus.createSession(u, x)).toEqual({ created: false });
+      expect(await focus.createSession(u, { ...x, id: id() })).toEqual({ created: true });
+    }
+    await expect(focus.createSession(u, { ...uno, reading_id: (await papel(u)).id })).rejects.toEqual(status(409));
   });
 });
 

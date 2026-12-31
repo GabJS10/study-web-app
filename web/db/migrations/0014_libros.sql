@@ -70,7 +70,7 @@ BEGIN
 END $$;
 
 -- Una lectura viva cuyo PDF está en la papelera sigue como libro sin PDF.
-UPDATE readings r SET document_id = NULL, total_pages = coalesce(r.total_pages, greatest(d.page_count, r.pages_read))
+UPDATE readings r SET document_id = NULL, total_pages = coalesce(r.total_pages, nullif(greatest(d.page_count, r.pages_read), 0))
   FROM documents d WHERE d.id = r.document_id AND r.deleted_at IS NULL AND d.deleted_at IS NOT NULL;
 
 -- Un PDF, un libro: queda la lectura más reciente, que recibe lo de las demás antes de que vayan a la papelera.
