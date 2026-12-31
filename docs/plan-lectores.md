@@ -96,6 +96,7 @@ Internamente siguen los nombres `subjects`, `readings` y `pages`; solo cambia el
 - Subrayados: los cuatro pigmentos de Atril más un quinto para el morado. Significados por defecto: Idea, Cita, Vocabulario, Duda, Importante. Los que el usuario haya editado no cambian.
 
 ### 3. Biblioteca
+En dos PR. **Primero, leer y ordenar:** posición de lectura (adelantada de la fase 4), Inicio, Todos los libros, Favoritos, Salas, Cuadernos, barra lateral y portada tipográfica. **Después, añadir libros:** ficha del libro, añadir soltando un PDF o en papel, y portada, color y autor del PDF.
 - Portar de Atril a `web/app/app/biblioteca/`: `Cover.tsx`, `identity.ts`, `sections.tsx`, `BookFilters.tsx`, `BookGrid.tsx`, `BookMenu.tsx`, `CollectionScreen.tsx`, `format.ts`. Se cambia el acceso a datos (Tauri y TanStack → `api-client.ts` y `next/link`) y los textos quedan en español.
 - Rutas: `/app` (Inicio), `/app/libros`, `/app/favoritos`, `/app/s/[id]` (Sala), `/app/l/[id]` (ficha: datos, Salas, meta, página actual en papel, cuadernos).
 - `sidebar.tsx` nueva. El árbol de páginas con arrastre se muda a `/app/cuadernos`.
@@ -103,7 +104,7 @@ Internamente siguen los nombres `subjects`, `readings` y `pages`; solo cambia el
 - Portada, color y autor: pdf.js en el navegador al subir. Los PDF que ya existen la obtienen al abrirlos por primera vez; hasta entonces llevan la portada tipográfica.
 
 ### 4. Lector
-- **Posición:** `pdf-view.tsx` informa página y punto; se guarda con espera de 1 s y al salir (`keepalive`). `Jump` acepta `offset` para volver al mismo sitio.
+- **Posición** (hecha en la fase 3): `pdf-view.tsx` informa página y punto; se guarda con espera de 1 s y al salir (`keepalive`). `Jump` acepta `offset` para volver al mismo sitio.
 - Un salto por enlace, cita o búsqueda **no** cambia la posición guardada hasta que se sigue leyendo desde ahí; mientras tanto se ofrece «Volver a la p. N».
 - Al llegar al final, el libro pasa a terminado. Se puede cambiar desde su menú.
 - **Interfaz que se retira:** sin barra lateral; píldora flotante según `useChromeVisibility.ts` de Atril. No se oculta con el foco dentro, un menú abierto o texto seleccionado. El panel de notas empieza cerrado.

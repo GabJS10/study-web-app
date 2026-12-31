@@ -31,7 +31,7 @@ vi.mock("next/navigation", async (original) => ({
   useRouter: () => ({ push: h.push }),
   usePathname: () => "/app",
 }));
-vi.mock("@/lib/api-client", () => ({ api: h.api, ApiRequestError: class extends Error {}, notifyPagesChanged: () => {}, PAGES_CHANGED: "x", FLASHCARDS_CHANGED: "y" }));
+vi.mock("@/lib/api-client", () => ({ api: h.api, ApiRequestError: class extends Error {}, notifyPagesChanged: () => {}, PAGES_CHANGED: "x", LIBRARY_CHANGED: "estudio:library-changed", notifyLibraryChanged: vi.fn(), FLASHCARDS_CHANGED: "y" }));
 vi.mock("../assistant", () => ({ preguntarAlAsistente: h.ask }));
 vi.mock("../../sign-out-button", () => ({ SignOutButton: () => null }));
 
@@ -92,7 +92,7 @@ describe("búsqueda", () => {
     expect(campo().value).toBe("costo");
     await screen.findByText("4 resultados para «costo»");
     expect(h.api.search).toHaveBeenCalledWith("costo", { subject_id: S });
-    expect((screen.getByLabelText("Materia") as HTMLSelectElement).value).toBe(S);
+    expect((screen.getByLabelText("Sala") as HTMLSelectElement).value).toBe(S);
     unmount();
     ir("/app?buscar=costo&materia=0193f0aa-0000-7000-8000-0000000000ff");
     render(<Buscar />);
@@ -150,7 +150,7 @@ describe("búsqueda", () => {
     render(<Buscar />);
     await screen.findByText("Sin resultados para «nada».");
     h.api.search.mockRejectedValueOnce(new Error("Sin conexión."));
-    fireEvent.change(screen.getByLabelText("Materia"), { target: { value: S } });
+    fireEvent.change(screen.getByLabelText("Sala"), { target: { value: S } });
     await screen.findByText("Sin conexión.", {}, { timeout: 2000 });
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(screen.queryByText("Sin conexión.")).toBeNull(); // el clic se nota en el acto

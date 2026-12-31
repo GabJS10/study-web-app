@@ -35,7 +35,7 @@ export async function assertSubject(tx: Tx, id: string | null | undefined, lock 
   const q = tx.select({ deletedAt: subjects.deletedAt }).from(subjects).where(eq(subjects.id, id));
   const [s] = await (lock ? q.for("share") : q);
   if (!s) throw notFound();
-  if (s.deletedAt) throw invalid({ subject_id: "la materia está en la papelera" });
+  if (s.deletedAt) throw invalid({ subject_id: "la Sala está en la papelera" });
 }
 
 /** Filtros y rango (calendario) o paginación por cursor (tabla). Comparte forma con lecturas. */

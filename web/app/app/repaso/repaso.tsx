@@ -393,7 +393,7 @@ export function Repaso() {
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="flex-1 font-display text-4xl font-medium">Repaso</h1>
         <label className="flex items-center gap-2 text-sm text-ink-2">
-          Materia
+          Sala
           {subjectId && <CuadroMateria id={subjectId} />}
           <select value={subjectId} onChange={(e) => setPicked(e.target.value)} className="h-[30px] rounded-control border border-line bg-sheet px-2 text-ink">
             <option value="">Todas</option>

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { Hoy } from "./hoy";
+import { Inicio } from "./biblioteca/inicio";
 
-export const metadata: Metadata = { title: "Hoy · Atril" };
+export const metadata: Metadata = { title: "Inicio · Atril" };
 
 export default function AppHome() {
-  return <Hoy />;
+  return <Inicio />;
 }

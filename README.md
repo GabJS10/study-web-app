@@ -18,24 +18,24 @@ App para estudiar con tus propios PDF y apuntes. Lees y subrayas, tomas notas en
 
 ### Escribir apuntes
 
-Páginas por bloques, organizadas por materia. Con `@` enlazas otra página, una nota, un PDF o un subrayado. Con `/` insertas diagramas Mermaid, fórmulas en LaTeX y los comandos de IA.
+Páginas por bloques, organizadas por Sala o por libro. Con `@` enlazas otra página, una nota, un PDF o un subrayado. Con `/` insertas diagramas Mermaid, fórmulas en LaTeX y los comandos de IA.
 
 | Enlaces y diagramas | Fórmulas |
 |---|---|
 | ![Página con menciones a un PDF y a un subrayado, y un diagrama](docs/capturas/pagina.webp) | ![Página de cálculo con fórmulas en LaTeX](docs/capturas/formulas.webp) |
 
-### Saber qué toca hoy
+### Retomar la lectura
 
-La página Hoy reúne las tarjetas por repasar, las entregas y los exámenes cercanos, los temas en los que más fallas, las dudas sin resolver y tu racha.
+Inicio te deja seguir leyendo donde ibas, con tu último subrayado al lado. Debajo están los demás libros en curso, tus favoritos y tus Salas, que agrupan libros: cada uno puede estar en varias o en ninguna.
 
-![Página Hoy con el repaso, la agenda, los temas débiles y la racha](docs/capturas/hoy.webp)
+![Inicio con el libro en curso y su último subrayado, los demás libros y las Salas](docs/capturas/inicio.webp)
 
 ### Repasar, planear y buscar
 
 - **Repaso:** tarjetas con repetición espaciada (FSRS) y quizzes.
 - **Agenda:** tareas, exámenes y lecturas en tabla, calendario o tablero.
 - **Buscar** (<kbd>Ctrl</kbd>+<kbd>K</kbd>): páginas, notas, subrayados y el texto de los PDF.
-- **Pomodoro** con ruidos de fondo, que cuenta los minutos por materia.
+- **Pomodoro** con ruidos de fondo, que cuenta los minutos por Sala.
 
 ![Tarjeta de repaso con la respuesta a la vista y los botones Otra vez, Difícil, Bien y Fácil](docs/capturas/repaso.webp)
 
@@ -49,7 +49,7 @@ La página Hoy reúne las tarjetas por repasar, las entregas y los exámenes cer
 - **Comandos `/`:** resumir, explicar, mapa conceptual, tarjetas y quiz. Devuelven un borrador; tú decides si se guarda.
 - **MCP:** Claude Desktop o Claude Code pueden consultar tus apuntes con un servidor local de solo lectura: ver [web/mcp/README.md](web/mcp/README.md).
 
-La IA necesita tu propia clave de [OpenRouter](https://openrouter.ai/), que se pone en **Perfil de estudio** y se guarda cifrada. Sin clave, todo lo demás funciona igual.
+La IA necesita tu propia clave de [OpenRouter](https://openrouter.ai/), que se pone en **Ajustes** y se guarda cifrada. Sin clave, todo lo demás funciona igual.
 
 ## Cómo está hecho
 

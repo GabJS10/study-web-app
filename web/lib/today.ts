@@ -57,7 +57,7 @@ export async function get(userId: string, q: Record<string, string | undefined>,
           from flashcards c left join subjects cs on cs.id = c.subject_id
           where c.deleted_at is null and cs.deleted_at is null and c.due < ((${date}::date + 1)::timestamp at time zone ${tz})
         )
-        select f.subject_id, coalesce(s.name, 'Sin materia') as name, count(*)::int as due,
+        select f.subject_id, coalesce(s.name, 'Sin Sala') as name, count(*)::int as due,
           (select json_build_object('id', t.id, 'title', t.title, 'due_date', t.due_date, 'days_left', t.due_date - ${date}::date)
              from tasks t
             where t.subject_id = f.subject_id and t.kind = 'exam' and t.status <> 'done' and t.deleted_at is null
@@ -95,6 +95,15 @@ export async function get(userId: string, q: Record<string, string | undefined>,
         ),
       )
       .orderBy(sql`${readings.targetDate} nulls last`, asc(readings.position));
+
+    // El total del día es de todos los libros vivos, también los que se terminaron hoy.
+    const [{ pages_today }] = (
+      await tx.execute<{ pages_today: number }>(sql`
+        select coalesce(sum(greatest(n, 0)), 0)::int as pages_today from (
+          select sum(l.pages) as n from reading_log l join readings r on r.id = l.reading_id and r.deleted_at is null
+          where l.created_at >= ${from} and l.created_at < ${to} group by l.reading_id
+        ) x`)
+    ).rows;
 
     const weak_topics = (await topics(tx, now)).filter(isWeak).slice(0, 5);
 
@@ -142,6 +151,7 @@ export async function get(userId: string, q: Record<string, string | undefined>,
       review: { due_total: bySubject.reduce((n, r) => n + r.due, 0), by_subject: bySubject },
       agenda,
       readings: readingRows.map((x) => ({ ...toReading(x), pages_today: x.today, document_available: x.r.documentId !== null })),
+      pages_today,
       weak_topics,
       doubts,
       streak: { days: streak, studied_today, focus_minutes_today: minutes },

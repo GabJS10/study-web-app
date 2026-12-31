@@ -36,7 +36,7 @@ export async function resolveSubject(tx: Tx, src: { subjectId?: string | null; h
   if (chosen && chosen !== own) {
     const reading = readingOfSource({ highlightId: sql`${src.highlightId}::uuid`, pageId: sql`${src.pageId}::uuid` });
     const { rows } = await tx.execute<{ ok: boolean }>(sql`select ${inSubject(reading, chosen)} as ok`);
-    if (!rows[0].ok) throw invalid({ subject_id: "no es la materia del origen" });
+    if (!rows[0].ok) throw invalid({ subject_id: "no es la Sala del origen" });
   }
   return own;
 }

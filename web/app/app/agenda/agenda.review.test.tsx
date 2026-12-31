@@ -112,7 +112,7 @@ describe("calendario", () => {
     render(<Agenda />);
     const dia20 = within(await calendario()).getByRole("cell", { name: /^20 de diciembre/i });
     fireEvent.click(await within(dia20).findByRole("button", { name: /\+1 más/ }));
-    fireEvent.change(screen.getAllByRole("combobox", { name: "Materia" })[0], { target: { value: "S1" } });
+    fireEvent.change(screen.getAllByRole("combobox", { name: "Sala" })[0], { target: { value: "S1" } });
     expect(await screen.findByRole("heading", { name: "Agenda" })).toBeTruthy();
   });
 });

@@ -426,6 +426,10 @@ describe("Hoy", () => {
     expect(t.readings[1].pages_read).toBe(25);
     // En Tokio ya es el 6 (desde las 15:00 UTC del 5): solo cuentan las 4 de las 16:00 UTC.
     expect((await today.get(u, { tz: "Asia/Tokyo" }, NOW)).readings.find((r) => r.title === "Leyendo ya")?.pages_today).toBe(4);
+    // Al terminar el libro deja la lista, pero lo leído hoy sigue contando en el total del día.
+    await readings.update(u, leyendo, { status: "done" });
+    const fin = await today.get(u, { tz: "America/Bogota" }, NOW);
+    expect([fin.readings.map((r) => r.title), fin.pages_today]).toEqual([["Meta en 14"], 14]);
 
     const v = await usuario();
     expect(await settle(withUser(v, (tx) => tx.insert(readingLog).values({ userId: u, readingId: leyendo, pages: 1 })))).toEqual(expect.objectContaining({ ok: false }));

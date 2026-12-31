@@ -3,6 +3,7 @@
 // Agenda (fase 2): tareas, exámenes y lecturas en tabla, calendario mensual y tablero, con un panel de edición.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { v7 } from "uuid";
+import { allPages } from "@/lib/all-pages";
 import { api } from "@/lib/api-client";
 import type { Id, LocalDate, Reading, ReadingStatus, Subject, Task, TaskStatus, UpdateReading, UpdateTask } from "@/lib/api-types";
 import { addMonths, byPosition, dropInColumn, fechaCorta, groupByDay, localDay, monthGrid, moveInColumn } from "@/lib/agenda";
@@ -17,17 +18,6 @@ type Ref = { kind: "task" | "reading"; id: Id };
 
 const VIEW_KEY = "estudio:agenda:vista";
 
-/** Todas las páginas de un listado (la API devuelve de 50 en 50 con next_cursor). */
-async function allPages<T>(list: (cursor?: string) => Promise<{ items: T[]; next_cursor?: string | null }>) {
-  const out: T[] = [];
-  let cursor: string | undefined;
-  do {
-    const r = await list(cursor);
-    out.push(...r.items);
-    cursor = r.next_cursor ?? undefined;
-  } while (cursor);
-  return out;
-}
 const DRAG = "application/x-estudio-agenda";
 const VIEWS: [View, string][] = [
   ["table", "Tabla"],
@@ -57,7 +47,7 @@ const STAGE: Record<TaskStatus | ReadingStatus, [number, string]> = {
 };
 
 const dayLabel = (d: LocalDate) => `${Number(d.slice(8))} de ${MONTHS[Number(d.slice(5, 7)) - 1]} de ${d.slice(0, 4)}`;
-/** La materia que se muestra: de un libro, la primera de sus Salas. */
+/** La Sala que se muestra: de un libro, la primera de sus Salas. */
 const materiaDe = (x: Task | Reading) => ("kind" in x ? x.subject_id : (x.subject_ids[0] ?? null));
 const kindOf = (x: Task | Reading): Kind => ("kind" in x ? x.kind : "reading");
 const dayOf = (x: Task | Reading) => ("kind" in x ? x.due_date : x.target_date);
@@ -212,7 +202,7 @@ export function Agenda() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2 text-sm text-ink-2">
-              Materia
+              Sala
               {subjectFilter && <CuadroMateria id={subjectFilter} />}
               <select
                 value={subjectFilter}
@@ -571,7 +561,7 @@ type SortKey = "title" | "kind" | "subject" | "day" | "status";
 const COLUMNS: [SortKey, string][] = [
   ["title", "Título"],
   ["kind", "Tipo"],
-  ["subject", "Materia"],
+  ["subject", "Sala"],
   ["day", "Fecha"],
   ["status", "Estado"],
 ];
@@ -742,9 +732,9 @@ function Panel(props: {
       </label>
       {isTask ? (
         <label className="flex flex-col gap-1 text-xs text-ink-2">
-          Materia
+          Sala
           <select value={(draft as Task).subject_id ?? ""} onChange={(e) => set({ subject_id: e.target.value || null })} className={field}>
-            <option value="">Sin materia</option>
+            <option value="">Sin Sala</option>
             {subjects.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -755,7 +745,7 @@ function Panel(props: {
       ) : (
         subjects.length > 0 && (
           <fieldset className="flex flex-col gap-1 text-xs text-ink-2">
-            <legend className="mb-1">Materias</legend>
+            <legend className="mb-1">Salas</legend>
             <div className="flex max-h-40 flex-col gap-1 overflow-y-auto rounded-control border border-line px-2 py-1.5 text-sm text-ink">
               {subjects.map((s) => {
                 const ids = (draft as Reading).subject_ids;

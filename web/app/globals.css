@@ -28,6 +28,10 @@
   --err-soft: rgb(220 110 90 / 0.14);
   --scrim: rgb(0 0 0 / 0.6);
   --shadow: 0 16px 30px -10px rgb(0 0 0 / 0.6);
+  /* Biblioteca: sombra de portada, velo sobre un fondo teñido, y cuánto tiñe el color de una Sala o de una portada */
+  --sombra-portada: 0 24px 36px -18px rgb(0 0 0 / 0.8), 0 2px 6px rgb(0 0 0 / 0.35);
+  --velo: rgb(0 0 0 / 0.28);
+  --fuerza-tinte: 17%;
   /* Pomodoro y avisos: el mismo ocre */
   --focus-bg: #30281a;
   --focus-line: #57482c;
@@ -73,6 +77,9 @@
   --err-soft: #f3d9d0;
   --scrim: rgb(26 23 20 / 0.4);
   --shadow: 0 16px 30px -10px rgb(40 30 15 / 0.3);
+  --sombra-portada: 0 18px 28px -16px rgb(40 30 15 / 0.5), 0 2px 5px rgb(40 30 15 / 0.28);
+  --velo: rgb(255 255 255 / 0.5);
+  --fuerza-tinte: 13%;
   --focus-bg: #e6d9bd;
   --focus-line: #cdb98f;
   --focus-ink: #6a4b12;
@@ -129,6 +136,98 @@
   --font-sans: var(--font-inter);
   --font-display: var(--font-cormorant);
   --font-read: var(--font-source-serif);
+}
+
+/* Fondo teñido con el color de una Sala o de una portada: style={{ "--tinte": color }} */
+@utility bg-tinte {
+  background-color: color-mix(in oklab, var(--tinte, var(--muted)) var(--fuerza-tinte), var(--app));
+}
+
+/* Portada de un libro (biblioteca/portada.tsx): el lomo, y la cara tipográfica con uno de los 14 tonos de Atril. La letra
+   sigue al ancho de la portada (cqw). */
+@utility portada {
+  container-type: inline-size;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: 3px 6px 6px 3px;
+  box-shadow: var(--sombra-portada);
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: linear-gradient(to right, rgb(0 0 0 / 0.22) 5px, rgb(255 255 255 / 0.07) 5px 6px, transparent 6px);
+  }
+}
+[data-tono="0"] {
+  --cara: #7a2e26;
+  --tinta: #f1e3cf;
+  --marca: #d9a95b;
+}
+[data-tono="1"] {
+  --cara: #1f3a4d;
+  --tinta: #e9e2d3;
+  --marca: #c9a05a;
+}
+[data-tono="2"] {
+  --cara: #3b2a1e;
+  --tinta: #d9b86a;
+  --marca: #d9b86a;
+}
+[data-tono="3"] {
+  --cara: #c9a24a;
+  --tinta: #1e1a14;
+  --marca: #7a2e26;
+}
+[data-tono="4"] {
+  --cara: #e6decd;
+  --tinta: #24201b;
+  --marca: #a33a2c;
+}
+[data-tono="5"] {
+  --cara: #2f4a3a;
+  --tinta: #ede6d6;
+  --marca: #c9a05a;
+}
+[data-tono="6"] {
+  --cara: #a64b2a;
+  --tinta: #f6ebdd;
+  --marca: #f6ebdd;
+}
+[data-tono="7"] {
+  --cara: #22252b;
+  --tinta: #d8c38e;
+  --marca: #d8c38e;
+}
+[data-tono="8"] {
+  --cara: #4a5a78;
+  --tinta: #f0ebdf;
+  --marca: #e3c77f;
+}
+[data-tono="9"] {
+  --cara: #5b1e2d;
+  --tinta: #e6cf96;
+  --marca: #e6cf96;
+}
+[data-tono="10"] {
+  --cara: #d9cfba;
+  --tinta: #2b2620;
+  --marca: #2f4a3a;
+}
+[data-tono="11"] {
+  --cara: #3d5b58;
+  --tinta: #f2eadb;
+  --marca: #e3c77f;
+}
+[data-tono="12"] {
+  --cara: #191919;
+  --tinta: #e8e2d6;
+  --marca: #b5914f;
+}
+[data-tono="13"] {
+  --cara: #6e7a88;
+  --tinta: #f4f0e8;
+  --marca: #f4f0e8;
 }
 
 /* Etiqueta de sección y encabezado de tabla: pequeña y en mayúsculas */

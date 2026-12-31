@@ -29,6 +29,8 @@ vi.mock("@/lib/api-client", () => ({
   ApiRequestError: class extends Error {},
   notifyPagesChanged: () => {},
   PAGES_CHANGED: "x",
+  LIBRARY_CHANGED: "estudio:library-changed",
+  notifyLibraryChanged: vi.fn(),
   FLASHCARDS_CHANGED: "estudio:flashcards-changed",
   notifyFlashcardsChanged: h.notify,
 }));
@@ -119,7 +121,7 @@ describe("repaso: tarjetas", () => {
   it("filtrar por materia vuelve a pedir las tarjetas de esa materia", async () => {
     render(<Repaso />);
     await screen.findByText("Primera");
-    fireEvent.change(await screen.findByLabelText("Materia"), { target: { value: S } });
+    fireEvent.change(await screen.findByLabelText("Sala"), { target: { value: S } });
     await waitFor(() => expect(h.api.listFlashcards).toHaveBeenLastCalledWith(expect.objectContaining({ subject_id: S })));
   });
 
@@ -129,7 +131,7 @@ describe("repaso: tarjetas", () => {
     await screen.findByText("Primera");
     expect(h.api.listFlashcards).toHaveBeenCalledWith(expect.objectContaining({ subject_id: S }));
     expect(h.api.listFlashcards).not.toHaveBeenCalledWith(expect.not.objectContaining({ subject_id: S }));
-    expect(((await screen.findByLabelText("Materia")) as HTMLSelectElement).value).toBe(S);
+    expect(((await screen.findByLabelText("Sala")) as HTMLSelectElement).value).toBe(S);
   });
 
   it("«Empezar» con la misma URL vuelve a filtrar aunque se haya cambiado a «Todas» (Activity conserva el estado)", async () => {
@@ -139,7 +141,7 @@ describe("repaso: tarjetas", () => {
         <Repaso />
       </Activity>,
     );
-    const sel = (await screen.findByLabelText("Materia")) as HTMLSelectElement;
+    const sel = (await screen.findByLabelText("Sala")) as HTMLSelectElement;
     fireEvent.change(sel, { target: { value: "" } });
     expect(sel.value).toBe("");
     rerender(
@@ -152,7 +154,7 @@ describe("repaso: tarjetas", () => {
         <Repaso />
       </Activity>,
     );
-    await waitFor(() => expect(((screen.getByLabelText("Materia")) as HTMLSelectElement).value).toBe(S));
+    await waitFor(() => expect(((screen.getByLabelText("Sala")) as HTMLSelectElement).value).toBe(S));
   });
 
   it.each([["no es un UUID", "foo"], ["materia ajena o borrada", "0193f0aa-0000-7000-8000-0000000000ff"]])(
@@ -161,7 +163,7 @@ describe("repaso: tarjetas", () => {
       h.search = new URLSearchParams({ subject_id: bad });
       render(<Repaso />);
       await waitFor(() => expect(h.api.listFlashcards).toHaveBeenLastCalledWith(expect.not.objectContaining({ subject_id: expect.anything() })));
-      expect(((await screen.findByLabelText("Materia")) as HTMLSelectElement).value).toBe("");
+      expect(((await screen.findByLabelText("Sala")) as HTMLSelectElement).value).toBe("");
       expect(h.api.listFlashcards).not.toHaveBeenCalledWith(expect.objectContaining({ subject_id: "foo" }));
     },
   );
@@ -169,7 +171,7 @@ describe("repaso: tarjetas", () => {
   it("?subject_id= en mayúsculas filtra igual por esa materia", async () => {
     h.search = new URLSearchParams({ subject_id: S.toUpperCase() });
     render(<Repaso />);
-    await waitFor(() => expect(((screen.getByLabelText("Materia")) as HTMLSelectElement).value).toBe(S));
+    await waitFor(() => expect(((screen.getByLabelText("Sala")) as HTMLSelectElement).value).toBe(S));
     expect(h.api.listFlashcards).toHaveBeenLastCalledWith(expect.objectContaining({ subject_id: S }));
   });
 

@@ -75,11 +75,11 @@ def _pedir(req: urllib.request.Request, dormir=time.sleep) -> dict:
                 detalle = _detalle(e)
                 # Como errorDeClave en web/lib/ai-key.ts: el 403 también es de la moderación; solo cuenta si habla del límite.
                 if e.code == 401:
-                    raise ClaveRechazada("OpenRouter no acepta tu clave. Cámbiala en tu Perfil de estudio.") from e
+                    raise ClaveRechazada("OpenRouter no acepta tu clave. Cámbiala en Ajustes.") from e
                 if e.code == 402 or (e.code == 403 and "limit" in detalle.lower()):
                     raise ClaveRechazada(
                         "Tu clave de OpenRouter no tiene saldo o llegó a su límite de gasto."
-                        " Agrégale saldo en OpenRouter o cámbiala en tu Perfil de estudio."
+                        " Agrégale saldo en OpenRouter o cámbiala en Ajustes."
                     ) from e
                 raise RuntimeError(f"OpenRouter respondió {e.code}{detalle}") from e
             error = Transitorio(f"OpenRouter respondió {e.code}{_detalle(e)}")

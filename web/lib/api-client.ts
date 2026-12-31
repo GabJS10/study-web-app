@@ -84,13 +84,14 @@ export class ApiRequestError extends Error {
   }
 }
 
-export async function call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+export async function call<T>(path: string, method = "GET", body?: unknown, keepalive = false): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api/v1${path}`, {
       method,
       headers: body === undefined ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
+      keepalive, // la petición sigue aunque se cierre la pestaña
     });
   } catch {
     throw new ApiRequestError(0, "offline", "Sin conexión con el servidor.");
@@ -139,6 +140,9 @@ export const api = {
   deleteTask: (id: Id) => call<void>(`/tasks/${id}`, "DELETE"),
 
   listReadings: (cursor?: string) => call<List<Reading>>(cursor ? `/readings?${new URLSearchParams({ cursor })}` : "/readings"),
+  getReading: (id: Id) => call<Reading>(`/readings/${id}`),
+  /** Dónde va la lectura: página y punto dentro de ella. Con keepalive: cerrar la página no corta la que va en camino. */
+  savePosition: (id: Id, b: { page: number; offset: number }) => call<Reading>(`/readings/${id}/position`, "PUT", b, true),
   createReading: (b: CreateReading) => call<Reading>("/readings", "POST", b),
   updateReading: (id: Id, b: UpdateReading) => call<Reading>(`/readings/${id}`, "PATCH", b),
   deleteReading: (id: Id) => call<void>(`/readings/${id}`, "DELETE"),
@@ -226,6 +230,10 @@ export async function uploadImage(file: File, pageId: Id): Promise<string> {
 export const PAGES_CHANGED = "estudio:pages-changed";
 export const notifyPagesChanged = () => window.dispatchEvent(new Event(PAGES_CHANGED));
 /** Tarjetas guardadas o repasadas: la barra lateral vuelve a contar las que vencen hoy. */
+/** Cambió un libro o una Sala: su ficha, en qué Salas está, el nombre o el color de una Sala. */
+export const LIBRARY_CHANGED = "estudio:library-changed";
+export const notifyLibraryChanged = () => window.dispatchEvent(new Event(LIBRARY_CHANGED));
+
 export const FLASHCARDS_CHANGED = "estudio:flashcards-changed";
 export const notifyFlashcardsChanged = () => window.dispatchEvent(new Event(FLASHCARDS_CHANGED));
 /** Sesión de pomodoro registrada: Hoy recalcula la racha y los minutos. */
