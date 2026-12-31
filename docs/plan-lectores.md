@@ -67,7 +67,11 @@ Internamente siguen los nombres `subjects`, `readings` y `pages`; solo cambia el
 
 **Conversión de datos**
 - Cada PDF vivo sin lectura recibe una, con `id = documents.id`. Los PDF nuevos crean su libro igual, en la misma transacción.
-- Si un PDF tiene varias lecturas, queda la más reciente y las otras van a la papelera.
+- Si un PDF tiene varias lecturas, queda la más reciente (`updated_at`, y a igualdad el `id` mayor) y **antes** de mandar las otras a la papelera recibe lo suyo:
+  - progreso: la página más alta (sin pasar de las del PDF) y el estado más avanzado (por leer < leyendo < leída);
+  - meta y autor: los de la que queda; si no tiene, los de la más reciente que sí;
+  - historial (`reading_log`): se pasa entero, así no cambian las páginas leídas de cada día;
+  - materias: todas las de las lecturas y la del PDF. El título es el de la que queda.
 - `subject_id` de tarjetas, quizzes y notas nacidos de un subrayado se vacía **solo si la materia está viva**; si no, reaparecería lo que se borró con ella.
 - Los `UPDATE` necesitan `NO FORCE ROW LEVEL SECURITY` un momento, como en `0012_clave_propia.sql`.
 
