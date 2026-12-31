@@ -24,10 +24,10 @@ db-reset:
 # Todo o nada: si falla, la base queda como estaba. DB=otra la prueba antes en una base distinta.
 # shortcut: no recuerda cuáles se aplicaron; agregar una tabla de migraciones cuando haya más de una base que mantener.
 DB ?= study
-BACKUP = web/.data/backups/$(DB)-$(shell date +%Y%m%d-%H%M%S).dump
 migrate:
 	@test -f "$(F)" || { echo 'Falta F=web/db/migrations/NNNN_nombre.sql'; exit 2; }
-	@set -e; f=$(BACKUP); mkdir -p web/.data/backups; umask 077; \
+	@set -e; umask 077; mkdir -p web/.data/backups; \
+	  f=$$(mktemp "web/.data/backups/$(DB)-$$(date +%Y%m%d-%H%M%S)-XXXXXX.dump"); \
 	  docker compose exec -T postgres pg_dump -Fc -U study_owner $(DB) > $$f || { rm -f $$f; echo 'Sin copia no se migra.'; exit 1; }; \
 	  echo "Copia: $$f"; \
 	  $(PSQL) -1 -d $(DB) < $(F); \
