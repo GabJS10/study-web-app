@@ -207,7 +207,7 @@ export function Agenda() {
       <section aria-label="Agenda" className="min-w-0 flex-[999_1_560px] rounded-sheet border border-line bg-sheet p-5">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-baseline gap-3">
-            <h1 className="font-display text-3xl font-medium">Agenda</h1>
+            <h1 className="font-display text-4xl font-medium">Agenda</h1>
             {!cargada && !error && <span role="status" className="text-sm text-muted">Cargando…</span>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -362,9 +362,9 @@ const allowDrop = (e: React.DragEvent) => {
 };
 
 export function Progress({ r }: { r: Reading }) {
-  if (!r.total_pages) return <span className="font-mono text-xs text-muted">{r.pages_read} págs.</span>;
+  if (!r.total_pages) return <span className="cifra text-xs text-muted">{r.pages_read} págs.</span>;
   return (
-    <span className="flex items-center gap-2 font-mono text-xs text-muted">
+    <span className="flex items-center gap-2 cifra text-xs text-muted">
       <progress value={r.pages_read} max={r.total_pages} aria-label={`Progreso de ${r.title}`} className="h-1.5 w-20 appearance-none overflow-hidden rounded-full bg-line [&::-moz-progress-bar]:bg-accent [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-accent" />
       {r.pages_read}/{r.total_pages}
     </span>
@@ -405,7 +405,7 @@ function Calendar(props: {
         <button onClick={props.onToday} className="rounded-control border border-line px-2 py-1 text-sm">
           Hoy
         </button>
-        <h2 className="font-display text-xl font-medium first-letter:uppercase">{title}</h2>
+        <h2 className="font-display text-2xl font-medium first-letter:uppercase">{title}</h2>
         {undated > 0 && <span className="text-xs text-muted">{undated} sin fecha (en la tabla y el tablero)</span>}
       </div>
 
@@ -413,7 +413,7 @@ function Calendar(props: {
         <thead>
           <tr>
             {WEEKDAYS.map((d) => (
-              <th key={d} scope="col" abbr={d} className="pb-1 text-left font-mono text-[11px] font-normal text-muted">
+              <th key={d} scope="col" abbr={d} className="pb-1 text-left text-[11px] font-normal text-muted">
                 {d.slice(0, 3)}
               </th>
             ))}
@@ -516,7 +516,7 @@ function Board<S extends string>(props: {
           <div key={s} onDragOver={allowDrop} onDrop={(e) => drop(e, s, null)} className="min-h-24 rounded-block bg-app p-2">
             <h3 className="mb-2 flex justify-between px-1 text-xs font-medium text-ink-2">
               {label}
-              <span className="font-mono text-muted">{colOf(s).length}</span>
+              <span className="cifra text-muted">{colOf(s).length}</span>
             </h3>
             <ul aria-label={label} className="flex flex-col gap-1.5">
               {[...colOf(s)]

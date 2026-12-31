@@ -14,7 +14,7 @@ export function ColorMenu({ label, labels, current, onPick, extras }: { label: s
   // Foco al primer color sin desplazar la vista (autoFocus desplaza, eso dispara onScroll y el menú se cerraba).
   useEffect(() => first.current?.focus({ preventScroll: true }), []);
   return (
-    <div role="toolbar" aria-label={label} className="aparece flex origin-top-left flex-wrap items-center gap-1.5 rounded-block border border-[#3a3833] bg-[#1c1b18] p-1.5 shadow-lg">
+    <div role="toolbar" aria-label={label} className="aparece flex origin-top-left flex-wrap items-center gap-1.5 rounded-block border border-[#3a352e] bg-[#1c1916] p-1.5 shadow-lg">
       {COLORS.map((c, i) => (
         <button
           key={c}
@@ -24,7 +24,7 @@ export function ColorMenu({ label, labels, current, onPick, extras }: { label: s
           aria-pressed={current ? current === c : undefined}
           title={labels[c]}
           onClick={() => onPick(c)}
-          className={`size-6 rounded-full border border-white/20 ${COLOR_BG[c]} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8ea7e6] ${current === c ? "ring-2 ring-[#8ea7e6]" : ""}`}
+          className={`size-6 rounded-full border border-white/20 ${COLOR_BG[c]} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c9a05a] ${current === c ? "ring-2 ring-[#c9a05a]" : ""}`}
         />
       ))}
       {extras.map((x) => (
@@ -32,7 +32,7 @@ export function ColorMenu({ label, labels, current, onPick, extras }: { label: s
           key={x.label}
           type="button"
           onClick={x.onClick}
-          className="rounded-control px-2 py-1 text-xs text-[#ece7dc] hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#8ea7e6]"
+          className="rounded-control px-2 py-1 text-xs text-[#edeae4] hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#c9a05a]"
         >
           {x.label}
         </button>

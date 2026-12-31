@@ -1,5 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 112 112">
-<style>.a{fill:#1d3f94}.b{fill:#b4501c}@media (prefers-color-scheme:dark){.a{fill:#8ea7e6}.b{fill:#f97316}}</style>
-<path class="a" fill-rule="evenodd" d="M46 0A50 50 0 0 0 46 100ZM36 24V76C19 64 19 36 36 24Z"/>
-<path class="b" fill-rule="evenodd" d="M54 0A50 50 0 0 1 54 100ZM64 24V76C81 64 81 36 64 24Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<rect x="32" y="32" width="960" height="960" rx="214" fill="#171512"/>
+<g fill="#c9a05a" transform="translate(512 595) scale(1.2) translate(-512 -595)">
+<path d="M228 372C328 330 432 338 504 392V640C432 588 328 578 228 618ZM520 392C592 338 696 330 796 372V618C696 578 592 588 520 640Z"/>
+<rect x="206" y="657" width="612" height="30" rx="15"/><rect x="494" y="688" width="36" height="140" rx="8"/><rect x="372" y="824" width="280" height="34" rx="17"/>
+</g>
 </svg>

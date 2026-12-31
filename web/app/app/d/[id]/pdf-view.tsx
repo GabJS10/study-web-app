@@ -29,11 +29,11 @@ export type Theme = "light" | "sepia" | "dark";
 // Colores de pdf.js por tema (pageColors). Constantes: un objeto nuevo en cada render redibujaría todas las páginas.
 const PAGE_COLORS: Record<Theme, { background: string; foreground: string } | undefined> = {
   light: undefined,
-  sepia: { background: "#f4ecd8", foreground: "#5b4636" },
-  dark: { background: "#1b1c1f", foreground: "#dcd6c9" },
+  sepia: { background: "#f1e6cf", foreground: "#3a2e22" },
+  dark: { background: "#1c1916", foreground: "#edeae4" },
 };
 // Mismos tonos que --paper y --read-ink del tema oscuro (app/globals.css).
-const PAGE_BG: Record<Theme, string> = { light: "bg-white", sepia: "bg-[#f4ecd8]", dark: "bg-[#1b1c1f]" };
+const PAGE_BG: Record<Theme, string> = { light: "bg-white", sepia: "bg-[#f1e6cf]", dark: "bg-[#1c1916]" };
 
 export type PdfViewProps = {
   url: string;
@@ -410,7 +410,7 @@ export default function PdfView(p: PdfViewProps) {
                       key={i}
                       aria-hidden
                       // Multiply sobre fondo oscuro no se ve: ahí el color va con transparencia.
-                      className={`pointer-events-none absolute ${theme === "dark" ? "opacity-40" : "mix-blend-multiply"} ${COLOR_BG[h.color]} ${p.selected === h.id ? "outline-2 outline-accent" : ""}`}
+                      className={`pointer-events-none absolute opacity-45 ${theme === "dark" ? "mix-blend-screen" : "mix-blend-multiply"} ${COLOR_BG[h.color]} ${p.selected === h.id ? "outline-2 outline-accent" : ""}`}
                       style={{ left: `${q.x1 * 100}%`, top: `${q.y1 * 100}%`, width: `${(q.x2 - q.x1) * 100}%`, height: `${(q.y2 - q.y1) * 100}%` }}
                     />
                   ))}

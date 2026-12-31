@@ -291,7 +291,7 @@ export function Pomodoro({ userId }: { userId: string }) {
           aria-controls="pomodoro-panel"
           className="flex h-full items-center gap-2 rounded-full px-2"
         >
-          <span role="timer" aria-label={`Quedan ${clock(left)}`} className="font-mono text-sm font-medium">
+          <span role="timer" aria-label={`Quedan ${clock(left)}`} className="cifra text-sm font-medium">
             {clock(left)}
           </span>
           <span className="text-xs">{label}</span>

@@ -56,7 +56,7 @@ export function Calidad() {
 
   return (
     <section aria-label="Comparar modelos" className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-6">
-      <h1 className="font-display text-3xl font-medium">Comparar modelos</h1>
+      <h1 className="font-display text-4xl font-medium">Comparar modelos</h1>
       <p className="text-sm text-ink-2">
         Resultado de cada modelo en las pruebas de calidad de la app. En{" "}
         <Link href="/app/perfil" className="text-accent-ink underline">

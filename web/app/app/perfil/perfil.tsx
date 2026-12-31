@@ -127,7 +127,7 @@ export function Perfil() {
 
   return (
     <section aria-label="Perfil de estudio" className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-6">
-      <h1 className="font-display text-3xl font-medium">Perfil de estudio</h1>
+      <h1 className="font-display text-4xl font-medium">Perfil de estudio</h1>
       <p className="text-sm text-ink-2">Lo que la app recuerda de ti. El asistente y los comandos lo leen para responderte a tu manera; nunca cambia sus reglas.</p>
       {failure && <Alert failure={failure} />}
       {!items && !failure && <p className="text-sm text-muted">Cargando…</p>}
@@ -397,9 +397,9 @@ const TEMAS: [Tema, string][] = [
   ["dark", "Oscuro"],
 ];
 
-/** Tema de la app: Sistema sigue al sistema operativo; Claro y Oscuro lo fijan y se recuerdan. */
+/** Tema de la app (oscuro si no se elige): Sistema sigue al sistema operativo; Claro y Oscuro lo fijan y se recuerdan. */
 function Apariencia() {
-  const tema = useSyncExternalStore(suscribirTema, leerTema, () => "sistema" as Tema); // en el servidor no hay localStorage
+  const tema = useSyncExternalStore(suscribirTema, leerTema, () => "dark" as Tema); // en el servidor no hay localStorage
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="etiqueta mb-2">Apariencia</legend>
@@ -408,7 +408,7 @@ function Apariencia() {
           <label
             key={v}
             // relative: sin él, el radio oculto se ancla al body y alarga la página más allá de la pantalla.
-            className={`relative cursor-pointer rounded-[5px] px-3 py-1 text-sm has-focus-visible:outline-2 has-focus-visible:outline-accent ${tema === v ? "bg-sheet text-ink shadow-sm" : "text-muted"}`}
+            className={`relative cursor-pointer rounded-[8px] px-3 py-1 text-sm has-focus-visible:outline-2 has-focus-visible:outline-accent ${tema === v ? "bg-sheet text-ink shadow-sm" : "text-muted"}`}
           >
             <input
               type="radio"

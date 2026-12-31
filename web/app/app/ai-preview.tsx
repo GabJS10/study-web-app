@@ -193,7 +193,7 @@ export function AiPreview(p: {
       className="flex flex-col gap-2 rounded-block border border-line bg-sheet p-3 shadow-sm">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">{refs ? `${TITLE[p.command]} de las referencias` : TITLE[p.command]}</h3>
-        <span aria-live="polite" className="font-mono text-xs text-muted">
+        <span aria-live="polite" className="cifra text-xs text-muted">
           {status}
         </span>
       </div>

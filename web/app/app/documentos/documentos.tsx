@@ -100,7 +100,7 @@ export function Documentos() {
   return (
     <section aria-label="Documentos" className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-8 py-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="font-display text-3xl font-medium">Documentos</h1>
+        <h1 className="font-display text-4xl font-medium">Documentos</h1>
         <label className="flex items-center gap-2 text-sm text-ink-2">
           Materia
           {subjectId && <CuadroMateria id={subjectId} />}

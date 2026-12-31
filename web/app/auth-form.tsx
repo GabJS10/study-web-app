@@ -6,7 +6,7 @@ import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { Logo } from "./logo";
 
-// Diseño «Portada» (docs/plan-auth.md): la portada en tinta azul y el formulario al lado. Lo comparten entrar, crear
+// Diseño «Portada» (docs/plan-auth.md): la portada, de noche, y el formulario al lado. Lo comparten entrar, crear
 // cuenta, recuperar y restablecer la contraseña.
 export const CAMPO =
   "h-11 border-0 border-b border-muted bg-transparent px-0.5 font-sans text-base tracking-normal text-ink normal-case placeholder:text-muted focus-visible:border-accent focus-visible:outline-none";
@@ -40,15 +40,15 @@ const pedirCuenta = (email: string, name: string) => authClient.$fetch("/registr
 export function Portada({ titulo, bajada, children }: { titulo: string; bajada?: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-1 flex-wrap bg-sheet text-ink">
-      {/* Lo que es la app, en tinta azul. En móvil va arriba y se acorta. */}
-      <section aria-label="Estudio" className="flex flex-[1_1_520px] flex-col gap-10 bg-cover px-8 py-8 text-cover-ink sm:px-14 sm:py-10">
-        <Logo className="h-7 self-start" hoja="fill-cover-accent" />
+      {/* Lo que es la app. En móvil va arriba y se acorta. */}
+      <section aria-label="Atril" className="flex flex-[1_1_520px] flex-col gap-10 bg-cover px-8 py-8 text-cover-ink sm:px-14 sm:py-10">
+        <Logo className="h-8" marca="text-cover-accent" />
         <div className="my-auto flex max-w-[520px] flex-col gap-7">
-          <p className="font-display text-3xl leading-[1.12] sm:text-[44px]">
-            Estudia con tu material. <em>Pregunta, y te cita la página.</em>
+          <p className="font-display text-4xl leading-[1.12] sm:text-[56px]">
+            Lee y subraya tus libros. <em>Pregunta, y te cita la página.</em>
           </p>
           <figure className="flex flex-col gap-3 rounded-block bg-cover-ink/10 px-5 py-4 max-sm:hidden">
-            <figcaption className="etiqueta text-cover-muted">Asistente</figcaption>
+            <figcaption className="etiqueta text-cover-ink/70">Asistente</figcaption>
             <p className="font-read text-base leading-relaxed">La respuesta sale de lo que subiste, y cada idea lleva su cita.</p>
           </figure>
         </div>
@@ -57,7 +57,7 @@ export function Portada({ titulo, bajada, children }: { titulo: string; bajada?:
       <main className="flex flex-[1_1_420px] items-center justify-center px-8 py-12">
         <div className="flex w-full max-w-[360px] flex-col gap-7">
           <div className="flex flex-col gap-2">
-            <h1 className="font-display text-[34px] leading-tight font-medium">{titulo}</h1>
+            <h1 className="font-display text-[42px] leading-tight font-medium">{titulo}</h1>
             {bajada && <p className="text-ink-2">{bajada}</p>}
           </div>
           {children}

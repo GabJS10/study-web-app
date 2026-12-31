@@ -1,44 +1,45 @@
 @import "tailwindcss";
 
-/* Diseño «Mesa de estudio» (papel y tinta). Lienzo: https://claude.ai/artifact/5yZrXu5aronoj1TWTA3jAe#page-mesa
-   Plan: docs/plan-diseno.md. Los colores son variables: los componentes usan bg-app, text-ink, etc. y no necesitan `dark:`.
-   Tema: el del sistema, salvo que <html data-theme="light|dark"> lo fije (lo elige Perfil; lo aplica el script de app/layout.tsx). */
+/* Aspecto de Atril, «Galería nocturna» (docs/plan-lectores.md, fase 2; tonos de ../atril/src/index.css). Los colores son
+   variables: los componentes usan bg-app, text-ink, etc. y no necesitan `dark:`.
+   Tema: oscuro, salvo <html data-theme="light">. Lo pone el script de app/layout.tsx según lo elegido en Perfil. */
 :root {
-  --app: #f4f1ea;
-  --sheet: #fbfaf6;
-  --soft: #eeeae0;
-  --line: #e2dccf;
-  --ink: #1c1b18;
-  --ink-2: #46423a;
-  --muted: #6e685c;
-  --accent: #1d3f94;
-  --accent-soft: #e4e9f5;
-  --cover: #1d3f94; /* portada de entrar y registrarse */
-  --cover-ink: #fffefa;
-  --cover-muted: #c9d3ee;
-  --cover-accent: #f0c94d; /* la hoja amarilla del logo; igual en oscuro */
-  --google: #ffffff; /* botón de Google: los colores de sus normas de marca, no los de la app */
-  --google-line: #747775;
-  --google-ink: #1f1f1f;
-  --accent-ink: #1a367d;
-  --on-accent: #ffffff;
+  color-scheme: dark;
+  --app: #12100e;
+  --sheet: #1a1714;
+  --soft: #2a2621;
+  --line: #3a352e;
+  --ink: #edeae4;
+  --ink-2: #b3ada3;
+  --muted: #958f85;
+  --accent: #c9a05a;
+  --accent-soft: #30281a;
+  --accent-ink: #dcbb80;
+  --on-accent: #1a1410;
   /* Lectura: la hoja y su texto (páginas y modo «Texto» del lector) */
-  --paper: #fffefa;
-  --read-ink: #2a2824;
+  --paper: #1c1916;
+  --read-ink: #e2ddd3;
   /* Estados (documentos, repaso, errores) */
-  --ok: #2f6b3a;
-  --ok-soft: #e2eedc;
-  --warn: #7a5a0e;
-  --warn-soft: #f5ebcd;
-  --err: #a3341f;
-  --err-soft: #f6e1da;
-  --scrim: rgb(28 27 24 / 0.35);
-  --shadow: 0 6px 18px rgb(60 50 30 / 0.08);
-  /* Pomodoro */
-  --focus-bg: #f7e9dc;
-  --focus-line: #ebcdb2;
-  --focus-ink: #8a3a12;
-  --focus-solid: #b4501c;
+  --ok: #9bc9a0;
+  --ok-soft: rgb(120 190 130 / 0.13);
+  --warn: #e5c46f;
+  --warn-soft: rgb(226 186 84 / 0.13);
+  --err: #efa493;
+  --err-soft: rgb(220 110 90 / 0.14);
+  --scrim: rgb(0 0 0 / 0.6);
+  --shadow: 0 16px 30px -10px rgb(0 0 0 / 0.6);
+  /* Pomodoro y avisos: el mismo ocre */
+  --focus-bg: #30281a;
+  --focus-line: #57482c;
+  --focus-ink: #dcbb80;
+  --focus-solid: #c9a05a;
+  /* Portada de entrar y registrarse: de noche en los dos temas */
+  --cover: #12100e;
+  --cover-ink: #edeae4;
+  --cover-accent: #c9a05a;
+  --google: #131314; /* botón de Google: los colores de sus normas de marca, no los de la app */
+  --google-line: #8e918f;
+  --google-ink: #e3e3e3;
 
   /* Movimiento (docs/plan-diseno.md, bloque D). --ease-* reemplaza a las curvas de Tailwind: ease-out y ease-in-out las usan. */
   --dur-1: 120ms;
@@ -48,75 +49,37 @@
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Oscuro: se repite para el sistema y para data-theme="dark" (CSS no comparte bloques). */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --app: #111214;
-    --sheet: #17181b;
-    --soft: #1f2024;
-    --line: #2a2b2f;
-    --ink: #ece7dc;
-    --ink-2: #c6c0b3;
-    --muted: #958f83;
-    --accent: #8ea7e6;
-    --accent-soft: #1e2539;
-    --cover: #1e2539;
-    --cover-ink: #ece7dc;
-    --cover-muted: #a9b6d8;
-    --google: #131314;
-    --google-line: #8e918f;
-    --google-ink: #e3e3e3;
-    --accent-ink: #bccbf3;
-    --on-accent: #111214;
-    --paper: #1b1c1f;
-    --read-ink: #dcd6c9;
-    --ok: #9bd3a4;
-    --ok-soft: rgb(120 190 130 / 0.13);
-    --warn: #e5c46f;
-    --warn-soft: rgb(226 186 84 / 0.13);
-    --err: #efa493;
-    --err-soft: rgb(220 110 90 / 0.14);
-    --scrim: rgb(0 0 0 / 0.6);
-    --shadow: 0 10px 28px rgb(0 0 0 / 0.45);
-    --focus-bg: #241912;
-    --focus-line: #4a2a15;
-    --focus-ink: #fdba8c;
-    --focus-solid: #f97316;
-  }
-}
-
-:root[data-theme="dark"] {
-  --app: #111214;
-  --sheet: #17181b;
-  --soft: #1f2024;
-  --line: #2a2b2f;
-  --ink: #ece7dc;
-  --ink-2: #c6c0b3;
-  --muted: #958f83;
-  --accent: #8ea7e6;
-  --accent-soft: #1e2539;
-  --cover: #1e2539;
-  --cover-ink: #ece7dc;
-  --cover-muted: #a9b6d8;
-  --google: #131314;
-  --google-line: #8e918f;
-  --google-ink: #e3e3e3;
-  --accent-ink: #bccbf3;
-  --on-accent: #111214;
-  --paper: #1b1c1f;
-  --read-ink: #dcd6c9;
-  --ok: #9bd3a4;
-  --ok-soft: rgb(120 190 130 / 0.13);
-  --warn: #e5c46f;
-  --warn-soft: rgb(226 186 84 / 0.13);
-  --err: #efa493;
-  --err-soft: rgb(220 110 90 / 0.14);
-  --scrim: rgb(0 0 0 / 0.6);
-  --shadow: 0 10px 28px rgb(0 0 0 / 0.45);
-  --focus-bg: #241912;
-  --focus-line: #4a2a15;
-  --focus-ink: #fdba8c;
-  --focus-solid: #f97316;
+/* Claro, «cubo blanco»: el acento se oscurece para cumplir el contraste. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --app: #f5f4f0;
+  --sheet: #ece9e1;
+  --soft: #e0dcd0;
+  --line: #cfc9bc;
+  --ink: #1a1714;
+  --ink-2: #54504a;
+  --muted: #5f5a52;
+  --accent: #7a5718;
+  --accent-soft: #e6d9bd;
+  --accent-ink: #6a4b12;
+  --on-accent: #fffbf2;
+  --paper: #fbfaf7;
+  --read-ink: #2a2622;
+  --ok: #2b6236;
+  --ok-soft: #d9e6d2;
+  --warn: #6f5009;
+  --warn-soft: #f0e2b8;
+  --err: #98301c;
+  --err-soft: #f3d9d0;
+  --scrim: rgb(26 23 20 / 0.4);
+  --shadow: 0 16px 30px -10px rgb(40 30 15 / 0.3);
+  --focus-bg: #e6d9bd;
+  --focus-line: #cdb98f;
+  --focus-ink: #6a4b12;
+  --focus-solid: #7a5718;
+  --google: #ffffff;
+  --google-line: #747775;
+  --google-ink: #1f1f1f;
 }
 
 @theme inline {
@@ -130,7 +93,6 @@
   --color-accent-soft: var(--accent-soft);
   --color-cover: var(--cover);
   --color-cover-ink: var(--cover-ink);
-  --color-cover-muted: var(--cover-muted);
   --color-cover-accent: var(--cover-accent);
   --color-google: var(--google);
   --color-google-line: var(--google-line);
@@ -152,38 +114,36 @@
   --color-focus-line: var(--focus-line);
   --color-focus-ink: var(--focus-ink);
   --color-focus-solid: var(--focus-solid);
-  /* Colores del subrayado: fijos en los dos temas (van sobre la página blanca del PDF) */
-  --color-hl-definicion: #fef08a;
-  --color-hl-formula: #bbf7d0;
-  --color-hl-ejemplo: #bfdbfe;
-  --color-hl-duda: #fecaca;
-  --color-hl-importante: #e9d5ff;
-  --radius-sheet: 12px;
-  --radius-block: 10px;
-  --radius-control: 6px;
+  /* Pigmentos del subrayado, los de Atril y un malva. En la página van con transparencia (pdf-view.tsx). */
+  --color-pigment-ocre: #b5914f;
+  --color-pigment-sienna: #a0644a;
+  --color-pigment-sage: #8a9a7b;
+  --color-pigment-slate: #6e7a88;
+  --color-pigment-mauve: #8f6a8c;
+  --radius-sheet: 20px;
+  --radius-block: 14px;
+  --radius-control: 10px;
   /* Interfaz compacta: text-sm es 13 px */
   --text-sm: 13px;
   --text-sm--line-height: 1.5;
   --font-sans: var(--font-inter);
-  --font-display: var(--font-newsreader);
-  --font-mono: var(--font-plex-mono);
+  --font-display: var(--font-cormorant);
   --font-read: var(--font-source-serif);
 }
 
-/* Etiqueta de sección y encabezado de tabla: mono, pequeña y en mayúsculas */
+/* Etiqueta de sección y encabezado de tabla: pequeña y en mayúsculas */
 @utility etiqueta {
-  font-family: var(--font-plex-mono), ui-monospace, monospace;
+  font-family: var(--font-inter), system-ui, sans-serif;
   font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted);
 }
 
 /* Cifras: páginas, atajos, tiempos y porcentajes */
 @utility cifra {
-  font-family: var(--font-plex-mono), ui-monospace, monospace;
-  font-size: 0.92em;
+  font-family: var(--font-inter), system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
@@ -192,6 +152,7 @@ body {
   color: var(--ink);
   font-family: var(--font-inter), system-ui, sans-serif;
   font-size: 13px;
+  font-variant-numeric: lining-nums; /* Cormorant trae por defecto cifras de estilo antiguo */
 }
 
 /* Reducir movimiento: sin desplazamientos ni escalas, como mucho fundidos instantáneos */

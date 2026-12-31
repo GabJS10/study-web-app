@@ -226,7 +226,7 @@ export function PageView({ id }: { id: string }) {
                 crecer(el);
                 change({ title: el.value });
               }}
-              className="field-sizing-content w-full resize-none overflow-hidden bg-transparent font-display text-[40px] leading-tight font-medium placeholder:text-muted focus:outline-none"
+              className="field-sizing-content w-full resize-none overflow-hidden bg-transparent font-display text-5xl leading-tight font-medium placeholder:text-muted focus:outline-none"
             />
             <Editor key={editorKey} pageId={page.id} initialContent={page.content} broken={broken} onChange={(content: PageContent) => change({ content })}
               onCommand={(c: AiCommand) => setCmd({ ...c, key: v7() })}

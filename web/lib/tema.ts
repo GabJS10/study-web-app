@@ -1,31 +1,29 @@
-// Tema de la app (docs/plan-diseno.md, bloque A): lo elige Perfil y se guarda en localStorage.
-// «Sistema» no guarda nada: manda prefers-color-scheme (ver app/globals.css).
+// Tema de la app (docs/plan-lectores.md, fase 2): lo elige Perfil y se guarda en localStorage. Sin elegir, oscuro.
+// <html data-theme> lleva siempre el tema que se ve, «light» o «dark»; «sistema» se resuelve aquí y en el script.
 export type Tema = "sistema" | "light" | "dark";
 export const TEMA_KEY = "estudio:tema:app";
 
-/** Script en línea del <head> (app/layout.tsx): aplica el tema guardado antes de pintar, sin destello. */
-export const temaScript = `(function(){try{var t=localStorage.getItem("${TEMA_KEY}");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}})()`;
+/** Script en línea del <head> (app/layout.tsx): aplica el tema guardado antes de pintar, sin destello, y sigue al sistema si se eligió. */
+export const temaScript = `(function(){var m=window.matchMedia&&matchMedia("(prefers-color-scheme: light)");function a(){var t;try{t=localStorage.getItem("${TEMA_KEY}")}catch(e){}document.documentElement.setAttribute("data-theme",t==="light"||(t==="sistema"&&m&&m.matches)?"light":"dark")}a();if(m)m.addEventListener("change",a)})()`;
 
 export function leerTema(): Tema {
   try {
     const t = localStorage.getItem(TEMA_KEY);
-    return t === "light" || t === "dark" ? t : "sistema";
+    return t === "light" || t === "sistema" ? t : "dark";
   } catch {
-    return "sistema";
+    return "dark";
   }
 }
 
 export function aplicarTema(t: Tema) {
-  const html = document.documentElement;
   try {
-    if (t === "sistema") localStorage.removeItem(TEMA_KEY);
-    else localStorage.setItem(TEMA_KEY, t);
+    localStorage.setItem(TEMA_KEY, t);
   } catch {
     // sin localStorage el tema vale solo para esta visita
   }
+  const claro = t === "light" || (t === "sistema" && !!window.matchMedia?.("(prefers-color-scheme: light)").matches);
   const cambiar = () => {
-    if (t === "sistema") delete html.dataset.theme;
-    else html.dataset.theme = t;
+    document.documentElement.dataset.theme = claro ? "light" : "dark";
     window.dispatchEvent(new Event(CAMBIO));
   };
   // Fundido de toda la pantalla donde el navegador lo soporta (y sin «reducir movimiento», ver app/globals.css).

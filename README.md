@@ -1,4 +1,4 @@
-# Estudio
+# Atril
 
 App para estudiar con tus propios PDF y apuntes. Lees y subrayas, tomas notas enlazadas, repasas con tarjetas y le preguntas a un asistente que responde solo con tu material y cita la página.
 
