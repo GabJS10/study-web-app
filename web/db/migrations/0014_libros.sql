@@ -62,7 +62,7 @@ ALTER TABLE assistant_messages
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['subjects', 'documents', 'readings', 'highlights', 'flashcards', 'quizzes', 'notes']
+  FOREACH t IN ARRAY ARRAY['subjects', 'documents', 'readings', 'highlights', 'flashcards', 'quizzes', 'notes', 'reading_log']
   LOOP
     EXECUTE format('ALTER TABLE %I NO FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I DISABLE TRIGGER USER', t);
@@ -73,11 +73,21 @@ END $$;
 UPDATE readings r SET document_id = NULL, total_pages = coalesce(r.total_pages, greatest(d.page_count, r.pages_read))
   FROM documents d WHERE d.id = r.document_id AND r.deleted_at IS NULL AND d.deleted_at IS NOT NULL;
 
--- Un PDF, un libro: queda la lectura más reciente y las demás van a la papelera.
-UPDATE readings r SET deleted_at = now()
-  FROM (SELECT id, row_number() OVER (PARTITION BY document_id ORDER BY updated_at DESC, id DESC) AS n
-          FROM readings WHERE document_id IS NOT NULL AND deleted_at IS NULL) x
- WHERE x.id = r.id AND x.n > 1;
+-- Un PDF, un libro: queda la lectura más reciente, que recibe lo de las demás antes de que vayan a la papelera.
+CREATE TEMP TABLE same_book ON COMMIT DROP AS
+SELECT id, first_value(id) OVER w AS keep_id, row_number() OVER w AS n
+  FROM readings WHERE document_id IS NOT NULL AND deleted_at IS NULL
+WINDOW w AS (PARTITION BY document_id ORDER BY updated_at DESC, id DESC);
+-- Sin total_pages: el del PDF se aplica abajo, y el de esta lectura podría ser menor que la página de otra.
+UPDATE readings r SET total_pages = NULL, pages_read = x.pages_read, status = x.status,
+       target_date = coalesce(r.target_date, x.target_date), author = coalesce(r.author, x.author)
+  FROM (SELECT b.keep_id, max(o.pages_read) AS pages_read, max(o.status) AS status,
+               (array_agg(o.target_date ORDER BY b.n) FILTER (WHERE o.target_date IS NOT NULL))[1] AS target_date,
+               (array_agg(o.author ORDER BY b.n) FILTER (WHERE o.author IS NOT NULL))[1] AS author
+          FROM same_book b JOIN readings o ON o.id = b.id GROUP BY b.keep_id HAVING count(*) > 1) x
+ WHERE r.id = x.keep_id;
+UPDATE reading_log l SET reading_id = b.keep_id FROM same_book b WHERE b.id = l.reading_id AND b.n > 1;
+UPDATE readings r SET deleted_at = now() FROM same_book b WHERE b.id = r.id AND b.n > 1;
 CREATE UNIQUE INDEX readings_document_idx ON readings (document_id, user_id) WHERE deleted_at IS NULL;
 
 -- El número de páginas de un libro con PDF es el del PDF, y las citas usan el título del libro.
@@ -99,6 +109,7 @@ SELECT d.id, d.user_id, d.id, d.title,
 INSERT INTO subject_readings (subject_id, reading_id, user_id)
 SELECT s.id, x.reading_id, s.user_id
   FROM (SELECT r.id AS reading_id, r.subject_id FROM readings r WHERE r.deleted_at IS NULL
+        UNION SELECT b.keep_id, r.subject_id FROM same_book b JOIN readings r ON r.id = b.id
         UNION SELECT r.id, d.subject_id FROM readings r JOIN documents d ON d.id = r.document_id WHERE r.deleted_at IS NULL) x
   JOIN subjects s ON s.id = x.subject_id AND s.deleted_at IS NULL;
 
@@ -111,7 +122,7 @@ UPDATE notes      t SET subject_id = NULL FROM subjects s WHERE s.id = t.subject
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['subjects', 'documents', 'readings', 'highlights', 'flashcards', 'quizzes', 'notes']
+  FOREACH t IN ARRAY ARRAY['subjects', 'documents', 'readings', 'highlights', 'flashcards', 'quizzes', 'notes', 'reading_log']
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE TRIGGER USER', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
