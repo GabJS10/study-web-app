@@ -382,7 +382,7 @@ export default function PdfView(p: PdfViewProps) {
           p.onReady(doc.numPages);
           p.onPdf?.(doc);
         }}
-        // pb-20: la última franja de la página sube por encima de la barra flotante de página (reader.tsx).
+        // pb-20: la última franja de la página sube por encima de la píldora flotante (marco.tsx).
         className="relative flex flex-col items-center-safe pb-20"
       >
         {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (

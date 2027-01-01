@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
+  pathname: "/app",
   api: { listSubjects: vi.fn(), dueCount: vi.fn(), getReading: vi.fn(), updateReading: vi.fn() },
 }));
 vi.mock("@/lib/api-client", () => ({
@@ -13,7 +14,7 @@ vi.mock("@/lib/api-client", () => ({
   LIBRARY_CHANGED: "estudio:library-changed",
   notifyLibraryChanged: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/app", useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => h.pathname, useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("../sign-out-button", () => ({ SignOutButton: () => null }));
 
 const { Sidebar } = await import("./sidebar");
@@ -39,6 +40,17 @@ describe("barra lateral plegable", () => {
     fireEvent.click(mostrar);
     expect(nav().hidden).toBe(false);
     expect(localStorage.getItem(KEY)).toBe("false");
+  });
+
+  it("en el lector no se ve ni la barra ni su riel, y Ctrl+\\ no cambia lo guardado", async () => {
+    localStorage.setItem(KEY, "false");
+    h.pathname = "/app/d/0193f0aa-0000-7000-8000-0000000000d1";
+    render(<Sidebar />);
+    await act(async () => void fireEvent.keyDown(window, { key: "\\", ctrlKey: true }));
+    expect(nav().hidden).toBe(true);
+    expect(screen.queryByRole("button", { name: "Mostrar barra lateral" })).toBeNull();
+    expect(localStorage.getItem(KEY)).toBe("false");
+    h.pathname = "/app";
   });
 
   it("el ancho solo se anima cuando el usuario la pliega o despliega, no al cargar lo guardado", async () => {

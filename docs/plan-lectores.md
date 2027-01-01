@@ -107,9 +107,22 @@ En dos PR. **Primero, leer y ordenar:** posición de lectura (adelantada de la f
 - **Posición** (hecha en la fase 3): `pdf-view.tsx` informa página y punto; se guarda con espera de 1 s y al salir (`keepalive`). `Jump` acepta `offset` para volver al mismo sitio.
 - Un salto por enlace, cita o búsqueda **no** cambia la posición guardada hasta que se sigue leyendo desde ahí; mientras tanto se ofrece «Volver a la p. N».
 - Al llegar al final, el libro pasa a terminado. Se puede cambiar desde su menú.
-- **Interfaz que se retira:** sin barra lateral; píldora flotante según `useChromeVisibility.ts` de Atril. No se oculta con el foco dentro, un menú abierto o texto seleccionado. El panel de notas empieza cerrado.
-- Asistente y sesión de lectura, dentro de la píldora. La sesión guarda `reading_id`.
-- Panel «Cuadernos» del libro, junto a Subrayados y Referencias.
+
+En dos PR, sin cambios en la base de datos.
+
+**PR 1, la página sola:**
+1. **Sin marco:** en el lector no hay barra lateral, fila superior ni cabecera. La preferencia de barra plegada no cambia al salir.
+2. **Píldora flotante abajo:** volver a la biblioteca, título (abre la ficha), «Volver a la p. N», página, «Aspecto» (zoom y tono de la hoja), «Notas» (Subrayados, Referencias y Colores), pomodoro y asistente. Es la misma fila superior de la app con otro aspecto (`web/app/app/marco.tsx`), así que el pomodoro y el asistente no se desmontan al entrar o salir.
+3. **Se oculta a los 2 segundos**, según `useChromeVisibility.ts` de Atril. Vuelve al mover el ratón, pulsar Tab o tocar la hoja. No se oculta con el foco dentro, un menú o panel abierto, texto seleccionado o un error a la vista.
+4. **Las notas empiezan cerradas**, salvo que se llegue a un subrayado desde un enlace o la búsqueda. En el celular taparían la hoja: se abren solo con su botón.
+
+**PR 2, el libro a mano:**
+
+5. **Sesión de lectura:** el pomodoro pasa a llamarse así en toda la app y guarda `reading_id` (el servidor ya lo acepta).
+6. **Asistente sobre el libro abierto**, aunque esté en una Sala (adelantado de la fase 5). Las conversaciones anteriores siguen en su Sala.
+7. **Panel «Cuadernos»** del libro, junto a Subrayados, Referencias y Colores: lista los suyos y crea uno. Cada uno se abre en su pantalla, y al volver se sigue en la misma página.
+
+Queda fuera: editar un cuaderno al lado del PDF, y elegir el alcance del asistente (fase 5).
 
 ### 5. IA, Recordar y metas
 - Asistente con alcance libro, Sala o biblioteca; fuera de un libro, por defecto toda la biblioteca. Desde un cuaderno: su libro, su Sala o todo. `scopeFilter` ya tiene un `all` interno.

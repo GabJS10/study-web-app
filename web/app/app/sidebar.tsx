@@ -30,6 +30,7 @@ function leerPlegada(): boolean {
 
 export function Sidebar() {
   const pathname = usePathname();
+  const enLector = pathname.startsWith("/app/d/"); // ahí no se ve, pero sigue montada: suyo es Ctrl+K
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [encima, setEncima] = useState<Id | null>(null); // la Sala sobre la que se arrastra un libro
   const [error, setError] = useState("");
@@ -115,6 +116,7 @@ export function Sidebar() {
       if ((e.target as Element | null)?.closest?.('input:not([type="color"]), textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
       // `code`: en teclados donde «\» sale con AltGr, la tecla física sigue siendo Backslash.
       if (e.key === "\\" || e.code === "Backslash") {
+        if (enLector) return; // no hay barra que plegar: se guardaría un cambio que no se ve
         e.preventDefault();
         alternar();
         return;
@@ -126,7 +128,7 @@ export function Sidebar() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [alternar]);
+  }, [alternar, enLector]);
 
   const createSubject = (name: string) =>
     api.createSubject({ id: v7(), name, position: positionAtEnd(subjects) }).then(notifyLibraryChanged, (e: Error) => setError(e.message));
@@ -142,7 +144,7 @@ export function Sidebar() {
   return (
     <>
       {/* Plegada: queda un riel con el botón para desplegarla. La barra se oculta, no se desmonta (conserva su estado). */}
-      {plegada && (
+      {plegada && !enLector && (
         <div className="flex shrink-0 flex-col items-center px-1.5 py-3.5">
           <button
             ref={mostrar}
@@ -159,7 +161,7 @@ export function Sidebar() {
           </button>
         </div>
       )}
-    <nav id="barra-lateral" hidden={!!plegada} data-anima={anima || undefined} aria-label="Biblioteca" className="relative box-border flex w-64 shrink-0 flex-col gap-3 overflow-y-auto border-r border-line bg-sheet px-2.5 py-3.5 max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:border-r max-md:border-line max-md:shadow-lg">
+    <nav id="barra-lateral" hidden={!!plegada || enLector} data-anima={(anima && !enLector) || undefined} aria-label="Biblioteca" className="relative box-border flex w-64 shrink-0 flex-col gap-3 overflow-y-auto border-r border-line bg-sheet px-2.5 py-3.5 max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:border-r max-md:border-line max-md:shadow-lg">
       <div className="flex items-center gap-2.5 px-1.5">
         <Link href="/app">
           <Logo className="h-6" />

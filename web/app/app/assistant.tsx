@@ -204,10 +204,10 @@ export function Assistant() {
       <button
         onClick={() => (open ? cerrar() : setOpen(true))}
         aria-expanded={open}
-        className="flex h-[30px] items-center gap-2 rounded-control border border-line bg-sheet px-3 text-sm font-medium text-ink hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent"
+        className="flex h-[30px] items-center gap-2 rounded-control border border-line bg-sheet px-3 text-sm font-medium text-ink hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent group-data-lector/barra:h-8 group-data-lector/barra:border-transparent group-data-lector/barra:max-sm:px-2"
       >
         <Icono d={CHAT} size={14} />
-        Asistente
+        <span className="group-data-lector/barra:max-sm:sr-only">Asistente</span>
       </button>
       {open && (
         // Entra con .entra-derecha; al cerrar sale igual (ViewTransition exit, dentro de una transición).
