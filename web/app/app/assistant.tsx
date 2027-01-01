@@ -1,11 +1,12 @@
 "use client";
 
-// Panel del asistente (fases 3 y 4): pregunta a los documentos de la página o materia y responde en vivo con citas.
+// Panel del asistente (fases 3 y 4): pregunta a un libro, un cuaderno, una Sala o toda la biblioteca y responde en vivo con citas.
 // Diseño aprobado: lienzo, pantalla 2 (panel a la derecha, citas como etiquetas mono, cupo semanal abajo).
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { startTransition, useCallback, useEffect, useRef, useState, ViewTransition } from "react";
 import { v7 } from "uuid";
-import { api, ApiRequestError, askStream } from "@/lib/api-client";
+import { api, ApiRequestError, askStream, LIBRARY_CHANGED } from "@/lib/api-client";
 import type { AskScope, Citation, Id, Quota, Subject } from "@/lib/api-types";
 import { CuadroMateria } from "./color-materia";
 import { CHAT, Icono } from "./icono";
@@ -24,6 +25,10 @@ export const askAbout = (d: AskAbout) => window.dispatchEvent(new CustomEvent<As
 type Pregunta = { question: string; subjectId: Id | "" };
 const PREGUNTA = "estudio:preguntar";
 export const preguntarAlAsistente = (p: Pregunta) => window.dispatchEvent(new CustomEvent<Pregunta>(PREGUNTA, { detail: p }));
+/** Valores de «Buscar en»: lo abierto, toda la biblioteca, o una Sala por su id. */
+const AQUI = "aqui";
+const BIBLIOTECA = "biblioteca";
+const SALA = "sala:";
 const STAGE = { searching: "Buscando en tus apuntes…", answering: "Escribiendo la respuesta…" } as const;
 
 /** Aviso en palabras para los errores que el estudiante puede entender (429, 503, sin conexión). */
@@ -52,7 +57,8 @@ export function Assistant() {
   const cerrar = () => startTransition(() => setOpen(false));
   const [page, setPage] = useState(openPageContext);
   const [subjects, setSubjects] = useState<Subject[] | null>(null); // null: aún no llegan
-  const [chosen, setChosen] = useState<Id | "">("");
+  const [elegido, setElegido] = useState<string | null>(null); // «Buscar en»; null: lo propio de la pantalla
+  const cita = useRef<Id | null>(null); // el documento de la cita que se acaba de abrir
   const [titles, setTitles] = useState<Map<Id, string>>(new Map());
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
@@ -64,12 +70,30 @@ export function Assistant() {
   const avisar = (e: unknown) => setAlert({ text: notice(e), clave: esDeClave(e) });
   const [about, setAbout] = useState<AskAbout | null>(null);
 
-  // Lo abierto manda: una página (y su Sala o su libro) o un libro; si no, la Sala elegida.
+  // Con una respuesta a medias no se cambia de conversación: lo que piden Buscar o un subrayado espera a que termine.
+  const ocupado = useRef(false);
+  const luego = useRef<string | null | undefined>(undefined); // undefined: nada espera
+  const buscarEn = (v: string | null) => (ocupado.current ? void (luego.current = v) : setElegido(v));
+  function ocupar(v: boolean) {
+    ocupado.current = v;
+    setBusy(v);
+    if (v || luego.current === undefined) return;
+    setElegido(luego.current);
+    luego.current = undefined;
+  }
+  // En otra pantalla «Buscar en» vuelve a lo suyo, salvo al abrir una cita: la conversación de donde salió sigue a la vista.
+  const ruta = usePathname();
+  useEffect(() => {
+    const c = cita.current;
+    cita.current = null;
+    luego.current = undefined;
+    if (!c || ruta !== `/app/d/${c}`) setElegido(null);
+  }, [ruta]);
   useEffect(() => {
     // Al cambiar de pantalla se suelta el subrayado adjunto: era de ese documento.
     const sync = () => (setPage({ ...openPageContext() }), setAbout(null));
     window.addEventListener(PAGE_OPEN, sync);
-    const ask = (e: Event) => (setAbout((e as CustomEvent<AskAbout>).detail), setOpen(true));
+    const ask = (e: Event) => (setAbout((e as CustomEvent<AskAbout>).detail), buscarEn(null), setOpen(true));
     window.addEventListener(ASK_ABOUT, ask);
     return () => (window.removeEventListener(PAGE_OPEN, sync), window.removeEventListener(ASK_ABOUT, ask));
   }, []);
@@ -86,7 +110,7 @@ export function Assistant() {
         if (!cambiar) return;
       }
       setAbout(null);
-      if (p.subjectId) setChosen(p.subjectId);
+      buscarEn(p.subjectId ? SALA + p.subjectId : BIBLIOTECA);
       setQuestion(p.question);
     };
     window.addEventListener(PREGUNTA, escribir);
@@ -96,15 +120,23 @@ export function Assistant() {
   useEffect(() => {
     if (escrita) campo.current?.focus();
   }, [escrita]);
-  const subjectId = page.subject_id ?? (chosen || subjects?.[0]?.id || null);
-  const libro = page.document_id; // en el lector se pregunta al libro abierto, esté o no en una Sala
-  const scope: AskScope | null = about ? { type: "document", id: about.document_id } : page.page_id ? { type: "page", id: page.page_id } : libro ? { type: "document", id: libro } : subjectId ? { type: "subject", id: subjectId } : subjects ? { type: "library" } : null;
-  const scopeKey = !scope ? "" : scope.type === "library" ? "library" : `${scope.type}:${scope.id}`;
+  // Lo abierto: un libro en el lector (esté o no en una Sala) o un cuaderno. Una Sala es una opción más de la lista.
+  const libro = about?.document_id ?? page.document_id;
+  const aqui: AskScope | null = libro ? { type: "document", id: libro } : page.page_id ? { type: "page", id: page.page_id } : null;
+  const pedido = elegido ?? (aqui ? AQUI : page.subject_id ? SALA + page.subject_id : BIBLIOTECA);
+  const perdida = pedido.startsWith(SALA) && pedido !== SALA + page.subject_id && subjects && !subjects.some((s) => SALA + s.id === pedido); // borrada mientras tanto; la de la pantalla existe
+  const valor = perdida ? BIBLIOTECA : pedido;
+  const subjectId = valor.startsWith(SALA) ? valor.slice(SALA.length) : null;
+  const scope: AskScope = subjectId ? { type: "subject", id: subjectId } : valor === AQUI && aqui ? aqui : { type: "library" };
+  const scopeKey = scope.type === "library" ? "library" : `${scope.type}:${scope.id}`;
 
   useEffect(() => {
     if (!open) return;
-    api.listSubjects().then((r) => setSubjects(r.items), () => {});
+    const cargar = () => api.listSubjects().then((r) => setSubjects(r.items), () => {});
+    cargar();
+    window.addEventListener(LIBRARY_CHANGED, cargar);
     api.getQuota(tz()).then(setQuota, () => {});
+    return () => window.removeEventListener(LIBRARY_CHANGED, cargar);
   }, [open]);
 
   const sent = useRef(new Set<Id>()); // preguntas enviadas en este alcance
@@ -114,7 +146,7 @@ export function Assistant() {
   const aLaVista = useRef(""); // alcance de la conversación a la vista: al cambiarlo se vacía, sin esperar al historial nuevo
   const [cargado, setCargado] = useState(""); // alcance cuyo historial está a la vista: solo ese se puede borrar
   useEffect(() => {
-    if (!open || !scope) return;
+    if (!open) return;
     sent.current = new Set();
     let live = true; // el historial de un alcance anterior que llega tarde no pisa al actual
     soltarCarga.current = () => void (live = false);
@@ -146,11 +178,11 @@ export function Assistant() {
 
   // Borra de la base la conversación del alcance actual: no se puede deshacer, así que se confirma.
   async function borrar() {
-    if (!scope || busy || !(await confirmar("¿Borrar esta conversación? No se puede deshacer.", "Borrar"))) return;
+    if (busy || !(await confirmar("¿Borrar esta conversación? No se puede deshacer.", "Borrar"))) return;
     const key = scopeKey;
     if (alcance.current !== key) return; // con la pregunta abierta se cambió de pantalla («atrás» del navegador)
     soltarCarga.current(); // un historial que llegue después del borrado traería lo borrado
-    setBusy(true); // ni enviar ni otro borrado mientras tanto
+    ocupar(true); // ni enviar ni otro borrado mientras tanto
     try {
       await api.clearAssistantMessages(scope);
       if (alcance.current !== key) return;
@@ -160,16 +192,16 @@ export function Assistant() {
     } catch (err) {
       avisar(err);
     } finally {
-      setBusy(false);
+      ocupar(false);
     }
   }
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
     const q = question.trim();
-    if (!q || !scope || busy) return;
+    if (!q || busy) return;
     const id = v7();
-    setBusy(true);
+    ocupar(true);
     setAlert(null);
     setQuestion("");
     const highlightId = about?.highlight.id;
@@ -200,7 +232,7 @@ export function Assistant() {
       devolver();
       avisar(err);
     } finally {
-      setBusy(false);
+      ocupar(false);
     }
   }
 
@@ -225,7 +257,7 @@ export function Assistant() {
             <h2 className="font-display text-2xl font-medium">Asistente</h2>
             <button
               onClick={borrar}
-              disabled={busy || !scope || !turns.length || cargado !== scopeKey}
+              disabled={busy || !turns.length || cargado !== scopeKey}
               className="ml-auto rounded-control px-2 py-1 text-xs text-muted hover:bg-soft hover:text-ink disabled:opacity-40"
             >
               Borrar el chat
@@ -234,23 +266,25 @@ export function Assistant() {
               ✕
             </button>
           </div>
-          {about || libro ? (
-            <p className="text-xs text-muted">Responde con este libro.</p>
-          ) : page.page_id ? (
-            <p className="text-xs text-muted">{page.subject_id ? "Responde con esta página y su Sala." : "Responde con esta página y su libro, o con toda tu biblioteca."}</p>
-          ) : (
-            <label className="flex items-center gap-2 text-sm text-ink-2">
-              Sala
-              {subjectId && <CuadroMateria id={subjectId} />}
-              <select value={subjectId ?? ""} onChange={(e) => setChosen(e.target.value)} className="h-[30px] rounded-control border border-line bg-sheet px-2 text-ink">
-                {subjects?.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+          <label className="flex items-center gap-2 text-sm text-ink-2">
+            <span className="shrink-0">Buscar en</span>
+            {subjectId && <CuadroMateria id={subjectId} />}
+            {/* Con un subrayado adjunto se pregunta a su libro; con una respuesta a medias, no se cambia de conversación. */}
+            <select value={valor} disabled={busy || !!about} onChange={(e) => setElegido(e.target.value)} className="h-[30px] min-w-0 flex-1 rounded-control border border-line bg-sheet px-2 text-ink disabled:opacity-60">
+              {aqui && <option value={AQUI}>{libro ? "Este libro" : "Este cuaderno"}</option>}
+              <option value={BIBLIOTECA}>Toda la biblioteca</option>
+              {subjectId && !subjects?.some((s) => s.id === subjectId) && <option value={valor}>Cargando…</option>}
+              {!!subjects?.length && (
+                <optgroup label="Salas">
+                  {subjects.map((s) => (
+                    <option key={s.id} value={SALA + s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          </label>
 
           <div role="log" aria-live="polite" aria-label="Conversación" className="flex flex-1 flex-col gap-4 overflow-y-auto">
             {turns.length === 0 && <p className="text-sm text-muted">Pregunta algo sobre tus PDF: la respuesta cita la página.</p>}
@@ -271,6 +305,11 @@ export function Assistant() {
                         <Link
                           href={`/app/d/${c.document_id}?page=${c.page_number}`}
                           title={c.quote}
+                          onClick={(e) => {
+                            if (e.ctrlKey || e.metaKey || e.shiftKey || valor === AQUI) return; // en otra pestaña, o del propio libro
+                            cita.current = c.document_id;
+                            setElegido(valor); // lo propio de esta pantalla pasa a ser una elección: en el libro sería otro
+                          }}
                           className="cifra rounded-control border border-line px-2 py-0.5 text-xs text-accent-ink no-underline hover:bg-accent-soft"
                         >
                           [{c.n}] {titles.get(c.document_id) ?? "Documento"}, pág. {c.page_number}
@@ -321,7 +360,7 @@ export function Assistant() {
             />
             <div className="flex items-center justify-between gap-2">
               <span className="cifra text-xs text-muted">{quota ? `${quota.weekly_used} de ${quota.weekly_limit} preguntas esta semana` : ""}</span>
-              <button type="submit" disabled={busy || !scope || !question.trim()} className="rounded-control bg-accent px-3 py-1 text-sm font-medium text-on-accent hover:opacity-90 disabled:opacity-50">
+              <button type="submit" disabled={busy || !question.trim()} className="rounded-control bg-accent px-3 py-1 text-sm font-medium text-on-accent hover:opacity-90 disabled:opacity-50">
                 Enviar
               </button>
             </div>

@@ -3,13 +3,17 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
+import { notifyLibraryChanged } from "@/lib/api-client";
 import { askAbout, Assistant, preguntarAlAsistente } from "./assistant";
 import { confirmar } from "./confirmar";
 import { notifyPageOpen } from "./pomodoro";
 
 vi.mock("./confirmar", () => ({ confirmar: vi.fn() }));
+const nav = vi.hoisted(() => ({ pathname: "/app" }));
+vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
 
 const SUBJECT = { id: "0193f0aa-0000-7000-8000-0000000000a1", name: "Costos", color: null, icon: null, position: "a0", created_at: "", updated_at: "" };
+const SUBJECT_2 = { ...SUBJECT, id: "0193f0aa-0000-7000-8000-0000000000a2", name: "Finanzas" };
 const DOC = { id: "0193f0aa-0000-7000-8000-0000000000d1", subject_id: SUBJECT.id, title: "Libro de costos", status: "ready" };
 
 const enc = new TextEncoder();
@@ -29,14 +33,19 @@ beforeEach(() => {
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url === "/api/v1/documents") return json({ items: [DOC] });
-    if (url.startsWith("/api/v1/subjects")) return json({ items: [SUBJECT] });
+    if (url.startsWith("/api/v1/subjects")) return json({ items: [SUBJECT, SUBJECT_2] });
     if (url.startsWith("/api/v1/assistant/messages")) return json({ items: [], next_cursor: null });
     if (url.startsWith("/api/v1/assistant/quota")) return json({ weekly_limit: 500, weekly_used: 36, resets_at: "2026-12-07T05:00:00.000Z" });
     if (url === "/api/v1/assistant/ask") return askResponse();
     return json({ error: { code: "not_found", message: "?" } }, 404);
   }) as typeof fetch;
 });
-afterEach(cleanup);
+afterEach(() => (cleanup(), notifyPageOpen(null), (nav.pathname = "/app")));
+/** Cambia de pantalla: la ruta y lo que publica la nueva. */
+const ir = (pathname: string, ctx: Parameters<typeof notifyPageOpen>[0]) => {
+  nav.pathname = pathname;
+  act(() => notifyPageOpen(ctx));
+};
 
 async function preguntar(texto: string) {
   render(<Assistant />);
@@ -58,16 +67,16 @@ describe("panel del asistente", () => {
     expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith("/assistant/ask"))).toBe(false);
   });
 
-  it("en el lector pregunta al libro abierto aunque esté en una Sala; al salir vuelve a la Sala", async () => {
+  it("en el lector pregunta al libro abierto aunque esté en una Sala; al salir, a toda la biblioteca", async () => {
     const pedidos = () => vi.mocked(fetch).mock.calls.map(([u]) => String(u)).filter((u) => u.startsWith("/api/v1/assistant/messages"));
     notifyPageOpen({ subject_id: SUBJECT.id, page_id: null, reading_id: "l1", document_id: DOC.id });
     render(<Assistant />);
     fireEvent.click(screen.getByRole("button", { name: "Asistente" }));
-    await screen.findByText("Responde con este libro.");
+    await screen.findByRole("option", { name: "Este libro", selected: true });
     await vi.waitFor(() => expect(pedidos().at(-1)).toContain("scope_type=document"));
     expect(pedidos().at(-1)).toContain(DOC.id);
     act(() => notifyPageOpen(null));
-    await vi.waitFor(() => expect(pedidos().at(-1)).toContain("scope_type=subject"));
+    await vi.waitFor(() => expect(pedidos().at(-1)).toContain("scope_type=library"));
   });
 
   it("al entrar en un libro no queda a la vista la conversación de la Sala, aunque falle la del libro", async () => {
@@ -77,14 +86,131 @@ describe("panel del asistente", () => {
       if (String(u).includes("scope_type=document")) return Promise.reject(new TypeError("sin conexión"));
       return Promise.resolve(json({ items: [{ id: "q1", question: "de la Sala", answer: "r", found: true, citations: [] }], next_cursor: null }));
     }) as typeof fetch;
+    notifyPageOpen({ subject_id: SUBJECT.id, page_id: null });
     render(<Assistant />);
     fireEvent.click(screen.getByRole("button", { name: "Asistente" }));
     await screen.findByText("de la Sala");
     act(() => notifyPageOpen({ subject_id: SUBJECT.id, page_id: null, document_id: DOC.id }));
-    await screen.findByText("Responde con este libro.");
+    await screen.findByRole("option", { name: "Este libro", selected: true });
     expect(screen.queryByText("de la Sala")).toBeNull();
-    act(() => notifyPageOpen(null));
+    act(() => notifyPageOpen({ subject_id: SUBJECT.id, page_id: null }));
     await screen.findByText("de la Sala"); // al volver, la suya
+  });
+
+  describe("«Buscar en»", () => {
+    const lugar = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Buscar en" });
+    const elegido = () => lugar().selectedOptions[0].textContent;
+    const abrir = async () => {
+      render(<Assistant />);
+      fireEvent.click(screen.getByRole("button", { name: "Asistente" }));
+      await screen.findByRole("option", { name: "Costos" });
+    };
+
+    it("empieza en lo propio de cada pantalla; lo elegido dura hasta cambiar de pantalla", async () => {
+      await abrir();
+      expect(elegido()).toBe("Toda la biblioteca");
+      expect(screen.queryByRole("option", { name: /^Este/ })).toBeNull();
+      ir("/app/s/2", { subject_id: SUBJECT_2.id, page_id: null });
+      expect(elegido()).toBe("Finanzas");
+      ir("/app/p/p1", { subject_id: SUBJECT.id, page_id: "p1" });
+      expect(elegido()).toBe("Este cuaderno");
+      fireEvent.change(lugar(), { target: { value: `sala:${SUBJECT_2.id}` } });
+      expect(elegido()).toBe("Finanzas");
+      ir(`/app/d/${DOC.id}`, { subject_id: SUBJECT.id, page_id: null, document_id: DOC.id });
+      expect(elegido()).toBe("Este libro");
+    });
+
+    it("la pregunta se envía a lo elegido", async () => {
+      askResponse = () => new Response(stream().body, { headers: { "Content-Type": "text/event-stream" } });
+      notifyPageOpen({ subject_id: null, page_id: null, document_id: DOC.id });
+      await abrir();
+      fireEvent.change(lugar(), { target: { value: "biblioteca" } });
+      fireEvent.change(screen.getByLabelText("Pregunta a tus apuntes"), { target: { value: "¿Y en los demás?" } });
+      fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+      const envio = vi.mocked(fetch).mock.calls.find(([u]) => String(u).endsWith("/assistant/ask"))!;
+      expect(JSON.parse(String(envio[1]!.body)).scope).toEqual({ type: "library" });
+      expect(lugar().disabled).toBe(true); // con la respuesta a medias no se cambia de conversación
+    });
+
+    it("desde Buscar: la Sala filtrada o toda la biblioteca, también en el lector; un subrayado adjunto, siempre su libro", async () => {
+      notifyPageOpen({ subject_id: SUBJECT.id, page_id: null, document_id: DOC.id });
+      await abrir();
+      act(() => preguntarAlAsistente({ question: "Q", subjectId: "" }));
+      expect(elegido()).toBe("Toda la biblioteca");
+      act(() => preguntarAlAsistente({ question: "Q", subjectId: SUBJECT_2.id }));
+      expect(elegido()).toBe("Finanzas");
+      act(() => askAbout({ document_id: DOC.id, highlight: { id: "h1", text: "lo subrayado" } }));
+      expect(elegido()).toBe("Este libro");
+      expect(lugar().disabled).toBe(true);
+    });
+
+    it("una Sala que ya no existe cae a toda la biblioteca", async () => {
+      await abrir();
+      act(() => preguntarAlAsistente({ question: "Q", subjectId: "0193f0aa-0000-7000-8000-0000000000ff" }));
+      expect(elegido()).toBe("Toda la biblioteca");
+    });
+
+    it("abrir una cita no quita de la vista la conversación de donde salió; ir luego a otra pantalla, sí", async () => {
+      const normal = globalThis.fetch;
+      const cita = { n: 1, document_id: DOC.id, page_number: 12, chunk_id: "c1", quote: "…" };
+      globalThis.fetch = vi.fn((u: RequestInfo | URL, i?: RequestInit) =>
+        String(u).includes("/assistant/messages?scope_type=library")
+          ? Promise.resolve(json({ items: [{ id: "q1", question: "de la biblioteca", answer: "r", found: true, citations: [cita] }], next_cursor: null }))
+          : normal(u, i),
+      ) as typeof fetch;
+      await abrir(); // en Inicio, toda la biblioteca sin haberla elegido
+      const enlace = await screen.findByRole("link", { name: /pág\. 12/ });
+      enlace.addEventListener("click", (e) => e.preventDefault()); // jsdom no navega
+      fireEvent.click(enlace);
+      act(() => notifyPageOpen(null));
+      ir(`/app/d/${DOC.id}`, { subject_id: null, page_id: null, document_id: DOC.id });
+      expect(elegido()).toBe("Toda la biblioteca");
+      expect(screen.getByText("de la biblioteca")).toBeTruthy();
+      // La misma cita con su libro ya abierto: no cambia de pantalla, así que no retiene nada para la siguiente.
+      fireEvent.click(enlace);
+      ir("/app/s/1", { subject_id: SUBJECT.id, page_id: null });
+      expect(elegido()).toBe("Costos");
+    });
+
+    it("entre pantallas que no publican nada, lo elegido también se suelta", async () => {
+      const { rerender } = render(<Assistant />);
+      fireEvent.click(screen.getByRole("button", { name: "Asistente" }));
+      await screen.findByRole("option", { name: "Costos" });
+      fireEvent.change(lugar(), { target: { value: `sala:${SUBJECT.id}` } });
+      nav.pathname = "/app/favoritos";
+      rerender(<Assistant />);
+      expect(elegido()).toBe("Toda la biblioteca");
+    });
+
+    it("una Sala creada con el panel abierto: se busca en ella, y su nombre llega al cambiar la biblioteca", async () => {
+      await abrir();
+      const nueva = { ...SUBJECT, id: "0193f0aa-0000-7000-8000-0000000000a3", name: "Nueva" };
+      ir("/app/s/3", { subject_id: nueva.id, page_id: null });
+      expect(lugar().value).toBe(`sala:${nueva.id}`);
+      const normal = globalThis.fetch;
+      globalThis.fetch = vi.fn((u: RequestInfo | URL, i?: RequestInit) =>
+        String(u).startsWith("/api/v1/subjects") ? Promise.resolve(json({ items: [SUBJECT, SUBJECT_2, nueva] })) : normal(u, i),
+      ) as typeof fetch;
+      act(() => notifyLibraryChanged());
+      await screen.findByRole("option", { name: "Nueva", selected: true });
+    });
+
+    it("lo que llega de Buscar con una respuesta a medias espera a que termine para cambiar de conversación", async () => {
+      const s = stream();
+      askResponse = () => new Response(s.body, { headers: { "Content-Type": "text/event-stream" } });
+      ir(`/app/d/${DOC.id}`, { subject_id: null, page_id: null, document_id: DOC.id });
+      await abrir();
+      fireEvent.change(screen.getByLabelText("Pregunta a tus apuntes"), { target: { value: "Q1" } });
+      fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+      s.push("token", { text: "a medias" });
+      await screen.findByText("a medias");
+      act(() => preguntarAlAsistente({ question: "Q2", subjectId: SUBJECT_2.id }));
+      expect(elegido()).toBe("Este libro");
+      expect(screen.getByText("a medias")).toBeTruthy();
+      expect((screen.getByLabelText("Pregunta a tus apuntes") as HTMLTextAreaElement).value).toBe("Q2");
+      await act(async () => s.end());
+      await screen.findByRole("option", { name: "Finanzas", selected: true });
+    });
   });
 
   it("sin clave de OpenRouter: dice qué pasa, lleva a Perfil y conserva la pregunta", async () => {
@@ -170,7 +296,7 @@ describe("panel del asistente", () => {
     });
 
     it("el historial de la materia anterior que llega tarde no se muestra en la nueva", async () => {
-      const otra = "0193f0aa-0000-7000-8000-0000000000a2";
+      const otra = SUBJECT_2.id;
       const pendientes = new Map<string, (r: Response) => void>();
       const normal = globalThis.fetch;
       globalThis.fetch = vi.fn((u: RequestInfo | URL, i?: RequestInit) =>

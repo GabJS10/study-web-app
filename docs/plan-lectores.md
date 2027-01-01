@@ -125,10 +125,22 @@ En dos PR, sin cambios en la base de datos.
 Queda fuera: editar un cuaderno al lado del PDF, y elegir el alcance del asistente (fase 5).
 
 ### 5. IA, Recordar y metas
-- Asistente con alcance libro, Sala o biblioteca; fuera de un libro, por defecto toda la biblioteca. Desde un cuaderno: su libro, su Sala o todo. `scopeFilter` ya tiene un `all` interno.
-- `/quiz` y los demás comandos siguen en los cuadernos. Se quita la pestaña de quizzes de Repaso; los guardados se ven en Recordar solo si existen.
-- Recordar muestra libro y página de cada tarjeta y enlaza al lector.
-- Racha: también cuentan los días de `reading_log`. Inicio: páginas de hoy, racha y meta por libro.
+En dos PR, sin cambios en la base de datos.
+
+**PR 1, el asistente elige dónde buscar:**
+1. **Selector «Buscar en».** En el lector, por defecto este libro; en un cuaderno, el cuaderno con su libro o su Sala; en la pantalla de una Sala, esa Sala; en el resto, toda la biblioteca. Siempre se puede elegir otra Sala o toda la biblioteca.
+2. **La elección vale hasta cambiar de pantalla**, y cada sitio conserva su conversación. Abrir una cita no cambia de conversación.
+3. **«Preguntar» desde un subrayado** va siempre a su libro. **Buscar** usa la Sala filtrada o, sin filtro, toda la biblioteca, también desde el lector.
+
+**PR 2, Recordar, racha y metas:**
+
+4. **Repaso pasa a llamarse Recordar**, en `/app/recordar`; `/app/repaso` redirige.
+5. **Cada tarjeta muestra su libro y su página**, con enlace al subrayado en el lector, o su cuaderno.
+6. **Sin la pestaña de quizzes:** los guardados van debajo de las tarjetas, solo si existen. `/quiz` y los demás comandos siguen en los cuadernos.
+7. **La racha cuenta también los días de `reading_log`** en los que se avanzó al menos una página, en PDF o en papel.
+8. **Meta por libro en Inicio:** con fecha en «Terminarlo antes del», las páginas al día que faltan; si ya pasó, solo la fecha.
+
+Queda fuera: una meta diaria general, y editar o borrar tarjetas desde Recordar.
 
 ### 6. Limpieza
 - Borrar `hoy.tsx`, `agenda/`, `documentos/` y sus tests. Las tablas, la API de tareas y el MCP se quedan. Redirigir `/app/documentos` y `/app/agenda` a `/app`; Calidad queda solo por URL.
