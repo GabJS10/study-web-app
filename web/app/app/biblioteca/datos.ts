@@ -1,5 +1,6 @@
 // Los libros y las Salas para las pantallas de la biblioteca (docs/plan-lectores.md, fase 3).
 import { useCallback, useEffect, useRef, useState } from "react";
+import { fechaCorta, localDay } from "@/lib/agenda";
 import { allPages } from "@/lib/all-pages";
 import { api, LIBRARY_CHANGED, notifyLibraryChanged } from "@/lib/api-client";
 import type { Id, Reading, Subject, UpdateReading } from "@/lib/api-types";
@@ -51,6 +52,16 @@ export function cambiarSala(libroId: Id, salaId: Id, dentro: boolean) {
 /** Parte leída, de 0 a 1; null si no se sabe cuántas páginas tiene. */
 export const avance = (l: Reading) => (l.status === "done" ? 1 : l.total_pages ? l.pages_read / l.total_pages : null);
 export const porcentaje = (n: number) => `${Math.round(n * 100)} %`;
+/** Lo que falta para la fecha puesta en «Terminarlo antes del»; null sin fecha o ya leído. */
+export function metaDe(l: Reading, hoy = localDay(new Date())) {
+  const faltan = l.total_pages === null ? null : l.total_pages - l.pages_read;
+  if (!l.target_date || l.status === "done" || faltan === 0) return null;
+  const antes = `antes del ${fechaCorta(l.target_date)}`;
+  const dias = (Date.parse(l.target_date) - Date.parse(hoy)) / 86_400_000;
+  if (faltan === null || dias < 0) return `Terminarlo ${antes}`;
+  const n = Math.ceil(faltan / Math.max(dias, 1)); // el mismo día aún queda hoy
+  return `${n} ${n === 1 ? "página" : "páginas"} al día para terminarlo ${antes}`;
+}
 export const cuantos = (n: number) => (n === 1 ? "1 libro" : `${n} libros`);
 
 const desc = (a: string, b: string) => (a > b ? -1 : a < b ? 1 : 0);

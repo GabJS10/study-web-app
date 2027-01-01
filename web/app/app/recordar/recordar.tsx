@@ -1,6 +1,6 @@
 "use client";
 
-// Repaso (fase 6): las tarjetas que vencen hoy (FSRS en el servidor) y los quizzes guardados.
+// Recordar: las tarjetas que vencen hoy (FSRS en el servidor) y, debajo, los quizzes guardados si hay.
 // cacheComponents: al volver a esta ruta los efectos se repiten y el repaso empieza de nuevo con lo que vence.
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -38,7 +38,7 @@ export function Alert({ failure }: { failure: Failure }) {
 
 /** Escribiendo en un campo, las teclas son del campo; el espacio sobre un botón o enlace es de ese control. */
 const typing = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
-const onControl = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('button, a[href], [role="button"], [role="tab"]');
+const onControl = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('button, a[href], [role="button"]');
 
 function Cards({ subjectId }: { subjectId: Id }) {
   const [cards, setCards] = useState<Flashcard[] | null>(null);
@@ -181,7 +181,8 @@ function Cards({ subjectId }: { subjectId: Id }) {
               "Origen en la papelera"
             ) : card.highlight_id || card.page_id ? (
               <Link href={card.highlight_id ? hrefFor("highlight", card.highlight_id) : hrefFor("page", card.page_id!)} className="underline">
-                Ir al origen
+                {card.source?.title || "Sin título"}
+                {card.source?.page && `, p. ${card.source.page}`}
               </Link>
             ) : null}
           </p>
@@ -259,7 +260,7 @@ function QuizRun({ quiz, onBack }: { quiz: Quiz; onBack: () => void }) {
             Repetir
           </button>
           <button type="button" onClick={onBack} className={BTN}>
-            Volver a los quizzes
+            Volver a Recordar
           </button>
         </div>
       </section>
@@ -295,12 +296,12 @@ function QuizRun({ quiz, onBack }: { quiz: Quiz; onBack: () => void }) {
   );
 }
 
-function Quizzes({ subjectId }: { subjectId: Id }) {
+/** Sin quizzes guardados no sale nada. */
+function Quizzes({ subjectId, onOpen }: { subjectId: Id; onOpen: (q: Quiz) => void }) {
   const [items, setItems] = useState<QuizSummary[] | null>(null);
-  const [open, setOpen] = useState<Quiz | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
 
-  const [reload, setReload] = useState(0); // «Reintentar» y volver de un quiz (puntaje nuevo)
+  const [reload, setReload] = useState(0); // «Reintentar»
 
   useEffect(() => {
     let live = true;
@@ -319,25 +320,21 @@ function Quizzes({ subjectId }: { subjectId: Id }) {
 
   function start(id: Id) {
     setFailure(null);
-    api.getQuiz(id).then(setOpen, (e: Error) => setFailure({ message: e.message, retry: () => start(id) }));
+    api.getQuiz(id).then(onOpen, (e: Error) => setFailure({ message: e.message, retry: () => start(id) }));
   }
 
-  const back = () => {
-    setOpen(null);
-    setReload((n) => n + 1);
-  };
-  if (open) return <QuizRun quiz={open} onBack={back} />;
+  if (!failure && !items?.length) return null;
   return (
-    <div className="flex flex-col gap-3">
-      <p aria-live="polite" className="text-sm text-muted">
-        {!items ? (failure ? "" : "Cargando quizzes…") : items.length ? "" : "Todavía no hay quizzes. Créalos con /quiz en una página."}
-      </p>
+    <section aria-labelledby="quizzes" className="flex flex-col gap-3">
+      <h2 id="quizzes" className="font-display text-[28px] leading-none font-semibold">
+        Quizzes
+      </h2>
       {failure && <Alert failure={failure} />}
       <ul className="flex flex-col gap-2">
         {items?.map((q) => (
           <li key={q.id}>
-            <button type="button" onClick={() => start(q.id)} className="flex w-full items-center gap-3 rounded-block border border-line bg-sheet px-4 py-2.5 text-left hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent">
-              <span className="flex-1 font-medium">{q.title}</span>
+            <button type="button" onClick={() => start(q.id)} className="flex w-full flex-wrap items-center gap-x-3 rounded-block border border-line bg-sheet px-4 py-2.5 text-left hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent">
+              <span className="min-w-0 flex-1 basis-48 font-medium">{q.title}</span>
               {q.last_attempt && (
                 <span className="text-xs text-muted">
                   Último intento: {q.last_attempt.score} de {q.last_attempt.total}
@@ -350,13 +347,25 @@ function Quizzes({ subjectId }: { subjectId: Id }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/** Con un quiz abierto las tarjetas salen de la pantalla: sus teclas (espacio, 1–4) no deben calificar por detrás. */
+function Contenido({ subjectId }: { subjectId: Id }) {
+  const [quiz, setQuiz] = useState<Quiz | null>(null);
+  if (quiz) return <QuizRun quiz={quiz} onBack={() => setQuiz(null)} />;
+  return (
+    <div className="flex flex-col gap-12">
+      <Cards subjectId={subjectId} />
+      <Quizzes subjectId={subjectId} onOpen={setQuiz} />
     </div>
   );
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function Repaso() {
+export function Recordar() {
   const [subjects, setSubjects] = useState<Subject[] | null>(null); // null: aún no llegan; [] si fallaron
   // ?subject_id= (desde «Empezar» en Hoy) abre ya filtrado. Activity repite el efecto al volver a mostrar la ruta,
   // así que «Empezar» aplica su materia aunque la URL sea la misma y antes se eligiera «Todas».
@@ -369,33 +378,18 @@ export function Repaso() {
   // Un id inválido, ajeno o borrado cae a «Todas»: lo que muestra el selector es lo que se filtra.
   const want = picked.toLowerCase();
   const subjectId = UUID.test(want) && (!subjects || subjects.some((s) => s.id === want)) ? want : "";
-  // La pestaña va en la URL (?tab=quizzes): se conserva al recargar y se puede compartir.
-  const tabParam = useSearchParams().get("tab") === "quizzes" ? "quizzes" : "cards";
-  const [tab, setTab] = useState<"cards" | "quizzes">(tabParam);
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- como `picked`: se repite al volver a mostrar la ruta
-    setTab(tabParam);
-  }, [tabParam]);
-  function chooseTab(k: "cards" | "quizzes") {
-    setTab(k);
-    const url = new URL(window.location.href);
-    if (k === "quizzes") url.searchParams.set("tab", k);
-    else url.searchParams.delete("tab");
-    window.history.replaceState(null, "", url);
-  }
-
   useEffect(() => {
     api.listSubjects().then((r) => setSubjects(r.items), () => setSubjects([])); // sin materias se repasa todo
   }, []);
 
   return (
-    <section aria-label="Repaso" className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-8 py-6">
+    <section aria-label="Recordar" className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-8 py-6">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="flex-1 font-display text-4xl font-medium">Repaso</h1>
-        <label className="flex items-center gap-2 text-sm text-ink-2">
+        <h1 className="flex-1 font-display text-4xl font-medium">Recordar</h1>
+        <label className="flex min-w-0 items-center gap-2 text-sm text-ink-2">
           Sala
           {subjectId && <CuadroMateria id={subjectId} />}
-          <select value={subjectId} onChange={(e) => setPicked(e.target.value)} className="h-[30px] rounded-control border border-line bg-sheet px-2 text-ink">
+          <select value={subjectId} onChange={(e) => setPicked(e.target.value)} className="h-[30px] min-w-0 rounded-control border border-line bg-sheet px-2 text-ink">
             <option value="">Todas</option>
             {subjects?.map((s) => (
               <option key={s.id} value={s.id}>
@@ -405,28 +399,7 @@ export function Repaso() {
           </select>
         </label>
       </div>
-      <div role="tablist" aria-label="Qué repasar" className="flex gap-1 border-b border-line">
-        {(
-          [
-            ["cards", "Tarjetas"],
-            ["quizzes", "Quizzes"],
-          ] as const
-        ).map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            role="tab"
-            aria-selected={tab === k}
-            onClick={() => chooseTab(k)}
-            className={`-mb-px border-b-2 px-3 py-1.5 text-sm transition-colors duration-(--dur-1) ${tab === k ? "border-accent font-medium text-ink" : "border-transparent text-muted hover:text-ink"}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" aria-label={tab === "cards" ? "Tarjetas" : "Quizzes"}>
-        {tab === "cards" ? <Cards key={subjectId} subjectId={subjectId} /> : <Quizzes key={subjectId} subjectId={subjectId} />}
-      </div>
+      <Contenido key={subjectId} subjectId={subjectId} />
     </section>
   );
 }

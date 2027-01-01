@@ -123,7 +123,7 @@ export async function get(userId: string, q: Record<string, string | undefined>,
         ).rows
       : [];
 
-    // Racha: días locales seguidos con un pomodoro terminado (el día en que terminó), un repaso o un intento de quiz. Si hoy aún no, cuenta hasta ayer.
+    // Racha: días locales seguidos con un pomodoro terminado (el día en que terminó), un repaso, un intento de quiz o páginas leídas. Si hoy aún no, cuenta hasta ayer.
     const since = new Date(now.getTime() - STREAK_MAX_DAYS * 86_400_000).toISOString();
     const days = new Set(
       (
@@ -132,7 +132,10 @@ export async function get(userId: string, q: Record<string, string | undefined>,
             select ended_at as t from focus_sessions where phase = 'focus' and completed and ended_at >= ${since}
             union all select reviewed_at from flashcard_reviews where reviewed_at >= ${since}
             union all select created_at from quiz_attempts where created_at >= ${since}
-          ) x`)
+          ) x
+          union -- leer: algún libro avanzó ese día; corregir la página hacia atrás no cuenta
+          select to_char(created_at at time zone ${tz}, 'YYYY-MM-DD') from reading_log where created_at >= ${since}
+          group by reading_id, 1 having sum(pages) > 0`)
       ).rows.map((r) => r.d),
     );
     const studied_today = days.has(date);

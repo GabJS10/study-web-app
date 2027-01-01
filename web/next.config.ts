@@ -8,6 +8,10 @@ const nextConfig: NextConfig = {
     const endpoint = process.env.AWS_ENDPOINT_URL;
     return endpoint ? [{ source: "/_s3/:path*", destination: `${endpoint}/:path*` }] : [];
   },
+  // «Repaso» pasó a llamarse Recordar; la consulta (?subject_id=) se conserva.
+  async redirects() {
+    return [{ source: "/app/repaso", destination: "/app/recordar", permanent: false }];
+  },
   partialPrefetching: true,
   turbopack: {
     rules: {

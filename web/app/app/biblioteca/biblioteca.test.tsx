@@ -14,6 +14,7 @@ vi.mock("@/lib/api-client", () => ({
   notifyLibraryChanged: () => window.dispatchEvent(new Event("biblioteca")),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams(h.q) }));
+const { metaDe } = await import("./datos");
 const { Inicio } = await import("./inicio");
 const { TodosLosLibros } = await import("./estante");
 const { Sala } = await import("./sala");
@@ -34,6 +35,24 @@ beforeEach(() => {
   h.api.updateSubject.mockReset().mockResolvedValue({});
 });
 afterEach(cleanup);
+
+describe("metaDe", () => {
+  const con = (x: Partial<Reading>) => metaDe(libro("L", { status: "reading", target_date: "2026-03-12", pages_read: 40, ...x }), "2026-03-02")?.replace(/12 mar.*/, "FECHA");
+  it.each([
+    [{}, "6 páginas al día para terminarlo antes del FECHA"], // 60 páginas en 10 días
+    [{ pages_read: 39 }, "7 páginas al día para terminarlo antes del FECHA"],
+    [{ pages_read: 95 }, "1 página al día para terminarlo antes del FECHA"],
+    [{ total_pages: null }, "Terminarlo antes del FECHA"],
+    [{ target_date: null }, undefined],
+    [{ status: "done" as const }, undefined],
+    [{ pages_read: 100 }, undefined],
+  ])("%o → %s", (x, texto) => expect(con(x)).toBe(texto));
+  it("el mismo día quedan todas para hoy; pasada la fecha, solo la fecha", () => {
+    const l = libro("L", { status: "reading", target_date: "2026-03-12", pages_read: 40 });
+    expect(metaDe(l, "2026-03-12")).toMatch(/^60 páginas al día/);
+    expect(metaDe(l, "2026-03-13")).toMatch(/^Terminarlo antes del 12 mar/);
+  });
+});
 
 describe("Inicio", () => {
   it("sigue con el último leído y su subrayado más reciente; los demás en curso van aparte", async () => {

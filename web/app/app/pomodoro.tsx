@@ -9,7 +9,7 @@ import type { CreateFocusSession, FocusPhase, FocusSettings, FocusStats, Sound, 
 import { SoundEngine } from "@/lib/audio";
 import * as pomo from "@/lib/pomodoro";
 import { CuadroMateria } from "./color-materia";
-import { BTN } from "./repaso/repaso";
+import { BTN } from "./recordar/recordar";
 
 // Por cuenta: el pomodoro y las sesiones pendientes de una cuenta no pasan a otra en el mismo navegador.
 const stateKey = (user: string) => `estudio:${user}:pomodoro`;

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api-client";
 import type { ModelComparison } from "@/lib/api-types";
-import { Alert, type Failure } from "../repaso/repaso";
+import { Alert, type Failure } from "../recordar/recordar";
 
 const pct = (x: number) => `${Math.round(x * 100)} %`;
 // En los motivos se redondea hacia abajo: 79,55 % no puede verse como «80 %, mínimo 80 %».

@@ -54,14 +54,20 @@ export const sourceTrashed = (t: { highlightId: SQLWrapper; pageId: SQLWrapper }
   (select p.deleted_at is not null from ${pages} p where p.id = ${t.pageId}),
   false)`;
 
+/** El libro y la página del subrayado, o el cuaderno, del que sale la tarjeta. El título del documento es el de su libro. */
+const sourceOf = sql<Flashcard["source"]>`coalesce(
+  (select json_build_object('title', d.title, 'page', h.page_number) from ${highlights} h join ${documents} d on d.id = h.document_id where h.id = ${flashcards.highlightId}),
+  (select json_build_object('title', p.title, 'page', null) from ${pages} p where p.id = ${flashcards.pageId}))`;
+
 type Row = typeof flashcards.$inferSelect;
-const toFlashcard = ({ f: r, subject, trashed }: { f: Row; subject: string | null; trashed: boolean }): Flashcard => ({
+const toFlashcard = ({ f: r, subject, source, trashed }: { f: Row; subject: string | null; source: Flashcard["source"]; trashed: boolean }): Flashcard => ({
   id: r.id,
   subject_id: subject,
   front: r.front,
   back: r.back,
   highlight_id: r.highlightId,
   page_id: r.pageId,
+  source,
   origin: r.origin as Flashcard["origin"],
   due: iso(r.due),
   state: STATES[r.state],
@@ -76,7 +82,7 @@ const toFlashcard = ({ f: r, subject, trashed }: { f: Row; subject: string | nul
 const visible = and(isNull(flashcards.deletedAt), isNull(subjects.deletedAt));
 const select = (tx: Tx, where: SQL | undefined) =>
   tx
-    .select({ f: flashcards, subject: shownSubject(flashcards), trashed: sourceTrashed(flashcards) })
+    .select({ f: flashcards, subject: shownSubject(flashcards), source: sourceOf, trashed: sourceTrashed(flashcards) })
     .from(flashcards)
     .leftJoin(subjects, eq(subjects.id, flashcards.subjectId))
     .where(and(visible, where));

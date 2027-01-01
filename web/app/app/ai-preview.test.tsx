@@ -101,7 +101,7 @@ describe("AiPreview", () => {
     const items = h.api.createFlashcards.mock.calls[0][0].items;
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ front: "¿Qué es el punto de equilibrio?", back: "Ventas sin ganancia", page_id: PAGE, origin: "ai" });
-    expect(await screen.findByRole("link", { name: /Repaso/ })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /Recordar/ })).toBeTruthy();
   });
 
   it("sin cupo: muestra el aviso y no ofrece insertar", async () => {
