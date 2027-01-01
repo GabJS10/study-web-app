@@ -3,11 +3,12 @@
 // Una Sala: su nombre y su color, que se cambian aquí, y sus libros con filtros.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, notifyLibraryChanged } from "@/lib/api-client";
 import type { Id } from "@/lib/api-types";
 import { colorDe, ColorMateria } from "../color-materia";
 import { confirmar } from "../confirmar";
+import { notifyPageOpen } from "../pomodoro";
 import { cuantos, useBiblioteca } from "./datos";
 import { Aviso, Estante, PAGINA } from "./estante";
 
@@ -18,6 +19,13 @@ export function Sala({ id }: { id: Id }) {
   const { datos, error, setError, cargar } = useBiblioteca();
   const [editando, setEditando] = useState(false);
   const sala = datos?.salas.find((s) => s.id === id);
+  const existe = !!sala;
+  // El asistente busca en esta Sala, y la sesión de lectura cuenta para ella.
+  useEffect(() => {
+    if (!existe) return;
+    notifyPageOpen({ subject_id: id, page_id: null });
+    return () => notifyPageOpen(null);
+  }, [existe, id]);
   const libros = datos?.libros.filter((l) => l.subject_ids.includes(id)) ?? [];
 
   if (!sala)
