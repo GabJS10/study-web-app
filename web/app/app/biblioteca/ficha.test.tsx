@@ -113,7 +113,7 @@ describe("ficha", () => {
     h.api.createPage.mockResolvedValue({ id: "nuevo" });
     render(<Ficha id="l1" />);
     const seccion = within(await screen.findByRole("region", { name: "Cuadernos" }));
-    expect(seccion.getAllByRole("link").map((a) => a.textContent)).toEqual(["Personajes"]);
+    expect((await seccion.findAllByRole("link")).map((a) => a.textContent)).toEqual(["Personajes"]);
     fireEvent.click(seccion.getByRole("button", { name: "Nuevo cuaderno" }));
     await waitFor(() => expect(h.push).toHaveBeenCalledWith("/app/p/nuevo"));
     expect(h.api.createPage.mock.calls[0][0]).toMatchObject({ reading_id: "l1", subject_id: null });

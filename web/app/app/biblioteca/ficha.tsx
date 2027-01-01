@@ -4,10 +4,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { v7 } from "uuid";
-import { api, LIBRARY_CHANGED, notifyPagesChanged, PAGES_CHANGED } from "@/lib/api-client";
-import type { Document, Id, PageSummary, Reading, ReadingStatus, Subject, UpdateReading } from "@/lib/api-types";
-import { buildTree, positionAtEnd } from "@/lib/tree";
+import { api, LIBRARY_CHANGED } from "@/lib/api-client";
+import type { Document, Id, Reading, ReadingStatus, Subject, UpdateReading } from "@/lib/api-types";
+import { Cuadernos } from "./cuadernos";
 import { avance, cambiarLibro, cambiarSala, porPosicion } from "./datos";
 import { Aviso, PAGINA, PRIMARIO } from "./estante";
 import { aLaPapelera, PaginaActual } from "./menu-libro";
@@ -22,7 +21,7 @@ const ESTADOS: [ReadingStatus, string][] = [
 const CONTROL = "h-8 rounded-control border border-line bg-app px-2 text-ink";
 const BOTON = "h-8 rounded-control px-3 text-ink-2 hover:bg-(--velo) hover:text-ink focus-visible:outline-2 focus-visible:outline-accent";
 
-type Datos = { libro: Reading; salas: Subject[]; cuadernos: PageSummary[]; doc: Document | null };
+type Datos = { libro: Reading; salas: Subject[]; doc: Document | null };
 
 export function Ficha({ id }: { id: Id }) {
   const router = useRouter();
@@ -35,9 +34,9 @@ export function Ficha({ id }: { id: Id }) {
     const n = ++turno.current;
     try {
       const libro = await api.getReading(id);
-      const [salas, paginas, doc] = await Promise.all([api.listSubjects(), api.listAllPages(), libro.document_id ? api.getDocument(libro.document_id) : null]);
+      const [salas, doc] = await Promise.all([api.listSubjects(), libro.document_id ? api.getDocument(libro.document_id) : null]);
       if (n !== turno.current) return;
-      setDatos({ libro, salas: porPosicion(salas.items), cuadernos: paginas.items.filter((p) => p.reading_id === id), doc });
+      setDatos({ libro, salas: porPosicion(salas.items), doc });
       setError("");
     } catch (e) {
       if (n === turno.current) setError((e as Error).message);
@@ -46,9 +45,8 @@ export function Ficha({ id }: { id: Id }) {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial
     cargar();
-    const avisos = [LIBRARY_CHANGED, PAGES_CHANGED];
-    avisos.forEach((a) => window.addEventListener(a, cargar));
-    return () => avisos.forEach((a) => window.removeEventListener(a, cargar));
+    window.addEventListener(LIBRARY_CHANGED, cargar);
+    return () => window.removeEventListener(LIBRARY_CHANGED, cargar);
   }, [cargar]);
   const d = datos?.doc;
   const pendiente = !!d && (d.status === "processing" || (d.status === "ready" && d.vectors === "pending"));
@@ -82,7 +80,6 @@ export function Ficha({ id }: { id: Id }) {
     );
 
   const { libro, salas, doc } = datos;
-  const cuadernos = buildTree(datos.cuadernos).map((n) => n.page);
   const falla = (e: Error) => setError(e.message);
   const guardar = <K extends keyof UpdateReading & keyof Reading>(campo: K, valor: UpdateReading[K]) => {
     const pedidos = porGuardar.current;
@@ -98,15 +95,6 @@ export function Ficha({ id }: { id: Id }) {
   };
   const reintentarGuardado = () => (Object.keys(porGuardar.current) as (keyof UpdateReading & keyof Reading)[]).forEach((k) => guardar(k, porGuardar.current[k]));
   const valor = avance(libro);
-  const nuevoCuaderno = async () => {
-    try {
-      const p = await api.createPage({ id: v7(), subject_id: null, reading_id: id, parent_page_id: null, position: positionAtEnd(cuadernos) });
-      notifyPagesChanged();
-      router.push(`/app/p/${p.id}`);
-    } catch (e) {
-      falla(e as Error);
-    }
-  };
 
   return (
     <section aria-label={libro.title} className={PAGINA}>
@@ -218,28 +206,7 @@ export function Ficha({ id }: { id: Id }) {
             )}
           </fieldset>
         </div>
-        <section aria-label="Cuadernos" className="flex flex-col gap-3">
-          <div className="flex items-baseline justify-between gap-4">
-            <h2 className="font-display text-2xl font-semibold">Cuadernos</h2>
-            <button type="button" onClick={nuevoCuaderno} className="text-ink-2 underline decoration-line underline-offset-4 hover:text-ink">
-              Nuevo cuaderno
-            </button>
-          </div>
-          {cuadernos.length ? (
-            <ul className="flex flex-col gap-0.5">
-              {cuadernos.map((p) => (
-                <li key={p.id}>
-                  <Link href={`/app/p/${p.id}`} className="block truncate rounded-control bg-sheet px-3 py-2 hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent">
-                    {p.icon ? `${p.icon} ` : ""}
-                    {p.title || <span className="text-muted">Sin título</span>}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-muted">Un cuaderno guarda lo que quieras escribir sobre este libro.</p>
-          )}
-        </section>
+        <Cuadernos libro={id} />
       </div>
     </section>
   );

@@ -64,7 +64,7 @@ export function Assistant() {
   const avisar = (e: unknown) => setAlert({ text: notice(e), clave: esDeClave(e) });
   const [about, setAbout] = useState<AskAbout | null>(null);
 
-  // La página abierta manda: si hay una, se pregunta sobre ella (y su materia); si no, sobre la materia elegida.
+  // Lo abierto manda: una página (y su Sala o su libro) o un libro; si no, la Sala elegida.
   useEffect(() => {
     // Al cambiar de pantalla se suelta el subrayado adjunto: era de ese documento.
     const sync = () => (setPage({ ...openPageContext() }), setAbout(null));
@@ -97,8 +97,8 @@ export function Assistant() {
     if (escrita) campo.current?.focus();
   }, [escrita]);
   const subjectId = page.subject_id ?? (chosen || subjects?.[0]?.id || null);
-  const suelto = !page.subject_id && page.document_id; // un libro que no está en ninguna materia: se pregunta a su PDF
-  const scope: AskScope | null = about ? { type: "document", id: about.document_id } : page.page_id ? { type: "page", id: page.page_id } : suelto ? { type: "document", id: suelto } : subjectId ? { type: "subject", id: subjectId } : subjects ? { type: "library" } : null;
+  const libro = page.document_id; // en el lector se pregunta al libro abierto, esté o no en una Sala
+  const scope: AskScope | null = about ? { type: "document", id: about.document_id } : page.page_id ? { type: "page", id: page.page_id } : libro ? { type: "document", id: libro } : subjectId ? { type: "subject", id: subjectId } : subjects ? { type: "library" } : null;
   const scopeKey = !scope ? "" : scope.type === "library" ? "library" : `${scope.type}:${scope.id}`;
 
   useEffect(() => {
@@ -229,8 +229,8 @@ export function Assistant() {
               ✕
             </button>
           </div>
-          {about || suelto ? (
-            <p className="text-xs text-muted">Responde con este documento.</p>
+          {about || libro ? (
+            <p className="text-xs text-muted">Responde con este libro.</p>
           ) : page.page_id ? (
             <p className="text-xs text-muted">{page.subject_id ? "Responde con esta página y su Sala." : "Responde con esta página y su libro, o con toda tu biblioteca."}</p>
           ) : (

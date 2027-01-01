@@ -1,4 +1,4 @@
-// Lógica pura del pomodoro (fase 1b). Sin React ni Date.now(): la hora llega como parámetro (ms).
+// Lógica pura de la sesión de lectura (un pomodoro, fase 1b). Sin React ni Date.now(): la hora llega como parámetro (ms).
 // El tiempo se calcula con la hora de fin, así no se desvía si la pestaña duerme.
 import { v5 } from "uuid";
 import type { CreateFocusSession, FocusPhase, FocusSettings, Id } from "./api-types";
@@ -14,9 +14,10 @@ export type PomoState = {
   pausedAt: number | null;
   subject_id: Id | null;
   page_id: Id | null;
+  reading_id?: Id | null; // falta en lo guardado antes de ligar la sesión al libro
 };
 
-export type Context = { subject_id: Id | null; page_id: Id | null; document_id?: Id };
+export type Context = { subject_id: Id | null; page_id: Id | null; reading_id?: Id | null; document_id?: Id };
 
 const MIN = 60_000;
 // Espacio fijo para derivar el id de la fase siguiente: dos pestañas con el mismo estado llegan al mismo id.
@@ -50,6 +51,7 @@ function session(s: PomoState, endedAt: number, completed: boolean): CreateFocus
     completed,
     subject_id: s.subject_id,
     page_id: s.page_id,
+    reading_id: s.reading_id ?? null,
   };
 }
 

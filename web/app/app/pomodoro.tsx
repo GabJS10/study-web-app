@@ -1,6 +1,6 @@
 "use client";
 
-// Pastilla del pomodoro en la barra superior de /app (fase 1b). Vive en el layout: sigue corriendo al cambiar de página.
+// Sesión de lectura (un pomodoro): la pastilla en la barra superior de /app (fase 1b). Vive en el layout: sigue corriendo al cambiar de página.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { v7 } from "uuid";
@@ -27,16 +27,17 @@ const DEFAULTS: FocusSettings = {
   mute_on_breaks: false,
 };
 const LIMITS = {
-  focus_minutes: [1, 180, "Enfoque"],
+  focus_minutes: [1, 180, "Lectura"],
   short_break_minutes: [1, 60, "Descanso corto"],
   long_break_minutes: [1, 120, "Descanso largo"],
   cycles_before_long: [1, 12, "Ciclos antes del largo"],
 } as const;
 // Rechazos por los datos (no se arreglan reintentando): validación, inexistente, id en conflicto, demasiado grande.
 const DISCARD = new Set([400, 404, 409, 413]);
-const PHASE: Record<FocusPhase, string> = { focus: "Enfoque", short_break: "Descanso corto", long_break: "Descanso largo" };
+const PHASE: Record<FocusPhase, string> = { focus: "Lectura", short_break: "Descanso corto", long_break: "Descanso largo" };
 
-// La página abierta, para ligar cada sesión a su materia y página (la publica PageView).
+// Lo abierto, para ligar cada sesión a su Sala, su página y su libro (lo publican PageView y el lector).
+// shortcut: cuenta lo abierto al empezar cada fase; si se abre el libro después, esa fase no lo lleva. Cambiarlo si se muestran minutos por libro.
 let openPage: pomo.Context = { subject_id: null, page_id: null };
 /** Página y materia abiertas ahora (las usa también el asistente como alcance). */
 export const openPageContext = () => openPage;
@@ -138,7 +139,7 @@ export function Pomodoro({ userId }: { userId: string }) {
         setLoaded(true);
       },
       () => {
-        setNotice("No se pudieron cargar tus ajustes del pomodoro.");
+        setNotice("No se pudieron cargar los ajustes de tu sesión de lectura.");
         setLoaded(true);
       },
     );
@@ -180,12 +181,12 @@ export function Pomodoro({ userId }: { userId: string }) {
       if (!r.finished) return;
       record(r.finished);
       save(r.state);
-      const msg = r.state.phase === "focus" ? "A estudiar: empieza el enfoque." : `${PHASE[r.state.phase]}: toca descansar.`;
+      const msg = r.state.phase === "focus" ? "A leer: empieza la sesión." : `${PHASE[r.state.phase]}: toca descansar.`;
       if (audioOn.current) sound().chime();
       // Con la app delante basta el aviso de la página. Si no, avisa el navegador y el de la página espera a que se cierre.
       const delante = document.hasFocus();
-      toast("Pomodoro", { id: "pomodoro", description: msg, duration: delante ? 10_000 : Infinity });
-      if (!delante && typeof Notification !== "undefined" && Notification.permission === "granted") new Notification("Pomodoro", { body: msg });
+      toast("Sesión de lectura", { id: "pomodoro", description: msg, duration: delante ? 10_000 : Infinity });
+      if (!delante && typeof Notification !== "undefined" && Notification.permission === "granted") new Notification("Sesión de lectura", { body: msg });
     };
     tick();
     const id = setInterval(tick, 1000);
@@ -278,7 +279,7 @@ export function Pomodoro({ userId }: { userId: string }) {
   const mixNames = settings.sound_mix.map((m) => sounds.find((s) => s.id === m.sound_id)?.name).filter(Boolean).join(" + ");
   const label = state
     ? `${PHASE[state.phase]}${state.phase === "focus" ? ` ${state.cycle}/${settings.cycles_before_long}` : ""}${state.pausedAt !== null ? ", en pausa" : ""}`
-    : "Pomodoro";
+    : "Sesión de lectura";
   const todayMin = stats?.data.by_day.find((d) => d.date === stats.today)?.focus_minutes ?? 0;
   const weekMin = stats?.data.by_day.reduce((s, d) => s + d.focus_minutes, 0) ?? 0;
 
@@ -298,11 +299,11 @@ export function Pomodoro({ userId }: { userId: string }) {
           {mixNames && <span className="max-w-32 truncate text-xs opacity-75 group-data-lector/barra:hidden">{mixNames}</span>}
         </button>
         {!state ? (
-          <IconButton label="Iniciar pomodoro" onClick={startPomodoro} icon="play" disabled={!loaded} />
+          <IconButton label="Iniciar la sesión de lectura" onClick={startPomodoro} icon="play" disabled={!loaded} />
         ) : state.pausedAt !== null ? (
-          <IconButton label="Seguir pomodoro" onClick={() => act("resume")} icon="play" />
+          <IconButton label="Seguir la sesión de lectura" onClick={() => act("resume")} icon="play" />
         ) : (
-          <IconButton label="Pausar pomodoro" onClick={() => act("pause")} icon="pause" />
+          <IconButton label="Pausar la sesión de lectura" onClick={() => act("pause")} icon="pause" />
         )}
       </div>
 
@@ -310,7 +311,7 @@ export function Pomodoro({ userId }: { userId: string }) {
         <div
           id="pomodoro-panel"
           role="dialog"
-          aria-label="Pomodoro"
+          aria-label="Sesión de lectura"
           className="aparece-sube fixed top-12 right-4 z-30 group-data-lector/barra:top-auto group-data-lector/barra:max-h-[calc(100dvh-8rem)] group-data-lector/barra:bottom-28 md:group-data-lector/barra:absolute md:group-data-lector/barra:right-0 md:group-data-lector/barra:bottom-[calc(100%+0.75rem)] flex max-h-[calc(100dvh-4rem)] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-y-auto gap-4 rounded-block border border-line bg-sheet p-4 text-sm text-ink shadow-lg"
         >
           {/* El tiempo, la fase y pausar o seguir están en la pastilla, justo encima. */}
@@ -322,12 +323,12 @@ export function Pomodoro({ userId }: { userId: string }) {
           )}
           {otherTab && (
             <p role="status" className="rounded-control bg-focus-bg px-3 py-2 text-focus-ink">
-              Hay un pomodoro corriendo en otra pestaña.
+              Hay una sesión de lectura en marcha en otra pestaña.
             </p>
           )}
 
           <div className="flex flex-col gap-1">
-            <span className="etiqueta">Tiempo de enfoque</span>
+            <span className="etiqueta">Tiempo de lectura</span>
             {stats ? (
               <>
                 <p className="flex gap-4">

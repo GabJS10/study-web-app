@@ -37,7 +37,7 @@ Para añadir un libro, suelta el PDF en cualquier pantalla: la portada, el color
 - **Repaso:** tarjetas con repetición espaciada (FSRS) y quizzes.
 - **Agenda:** tareas, exámenes y lecturas en tabla, calendario o tablero.
 - **Buscar** (<kbd>Ctrl</kbd>+<kbd>K</kbd>): páginas, notas, subrayados y el texto de los PDF.
-- **Pomodoro** con ruidos de fondo, que cuenta los minutos por Sala.
+- **Sesión de lectura** (un pomodoro) con ruidos de fondo, que cuenta los minutos por Sala.
 
 ![Tarjeta de repaso con la respuesta a la vista y los botones Otra vez, Difícil, Bien y Fácil](docs/capturas/repaso.webp)
 

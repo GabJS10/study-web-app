@@ -103,7 +103,7 @@ En dos PR. **Primero, leer y ordenar:** posición de lectura (adelantada de la f
 - Añadir libro: soltar un PDF en cualquier punto o rellenar la ficha de uno en papel. Reutiliza `uploadDocument`, el progreso y «Reintentar» de `documentos.tsx`.
 - Portada, color y autor: pdf.js en el navegador al subir. Los PDF que ya existen la obtienen al abrirlos por primera vez; hasta entonces llevan la portada tipográfica.
 
-### 4. Lector
+### 4. Lector — ✅ completada (PR #77 y #78)
 - **Posición** (hecha en la fase 3): `pdf-view.tsx` informa página y punto; se guarda con espera de 1 s y al salir (`keepalive`). `Jump` acepta `offset` para volver al mismo sitio.
 - Un salto por enlace, cita o búsqueda **no** cambia la posición guardada hasta que se sigue leyendo desde ahí; mientras tanto se ofrece «Volver a la p. N».
 - Al llegar al final, el libro pasa a terminado. Se puede cambiar desde su menú.

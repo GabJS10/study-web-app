@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
     getHighlightLabels: vi.fn(),
     putHighlightLabels: vi.fn(),
     listNotes: vi.fn(),
+    listAllPages: vi.fn(),
     createNote: vi.fn(),
     updateNote: vi.fn(),
     deleteNote: vi.fn(),
@@ -35,7 +36,7 @@ const h = vi.hoisted(() => ({
   completar: vi.fn(),
 }));
 vi.mock("../../biblioteca/portada-pdf", () => ({ completarLibro: h.completar }));
-vi.mock("next/navigation", () => ({ useSearchParams: () => h.search }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => h.search, useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("../../marco", () => ({ useHueco: () => document.body }));
 vi.mock("../../pomodoro", () => ({ notifyPageOpen: h.notifyPageOpen }));
 vi.mock("next/dynamic", () => ({
@@ -52,7 +53,7 @@ vi.mock("next/dynamic", () => ({
     );
   },
 }));
-vi.mock("@/lib/api-client", () => ({ api: h.api, call: vi.fn() }));
+vi.mock("@/lib/api-client", () => ({ api: h.api, call: vi.fn(), PAGES_CHANGED: "paginas", notifyPagesChanged: vi.fn() }));
 vi.mock("../../ai-preview", async () => {
   const { useState } = await import("react");
   return {
@@ -464,9 +465,9 @@ describe("arreglos de la revisión", () => {
     expect(screen.queryByText("Sin conexión.")).toBeNull();
   });
 
-  it("avisa la materia del PDF abierto (el asistente la usa como alcance) y la quita al salir", async () => {
+  it("avisa del libro abierto y su Sala (asistente y sesión de lectura) y lo quita al salir", async () => {
     const { unmount } = render(<Reader id={DOC.id} />);
-    await waitFor(() => expect(h.notifyPageOpen).toHaveBeenCalledWith({ subject_id: MATERIA, page_id: null, document_id: DOC.id }));
+    await waitFor(() => expect(h.notifyPageOpen).toHaveBeenCalledWith({ subject_id: MATERIA, page_id: null, reading_id: DOC.reading_id, document_id: DOC.id }));
     unmount();
     expect(h.notifyPageOpen).toHaveBeenLastCalledWith(null);
   });
@@ -589,6 +590,14 @@ describe("controles en la píldora", () => {
     await screen.findByTestId("visor");
     expect(h.view!.margen!.abierto).toBe(false);
     vi.unstubAllGlobals();
+  });
+
+  it("«Cuadernos» muestra solo los de este libro", async () => {
+    h.api.listAllPages.mockResolvedValue({ items: [{ id: "p1", reading_id: DOC.reading_id, parent_page_id: null, title: "Personajes", position: "a0" }, { id: "p2", reading_id: null, parent_page_id: null, title: "Ajeno", position: "a0" }] });
+    render(<Reader id={DOC.id} />);
+    await abrirNotas("Cuadernos");
+    const seccion = within(screen.getByRole("region", { name: "Cuadernos" }));
+    expect((await seccion.findByRole("link")).getAttribute("href")).toBe("/app/p/p1");
   });
 
   it("«Aspecto» se cierra con Escape y devuelve el foco a su botón", async () => {
