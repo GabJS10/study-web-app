@@ -1,10 +1,11 @@
 "use client";
 
-// Lector de PDF (fase 5): barra (página y zoom), visor con subrayado y notas al margen, mapa de subrayados y un panel
+// Lector de PDF (fase 5): controles en la píldora del marco (página, zoom, notas), visor con subrayado y notas al margen, mapa de subrayados y un panel
 // lateral para las referencias o la leyenda de colores editable. `?page=N` y `?h=<id>` abren en ese lugar.
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { v7 } from "uuid";
 import { api, notifyLibraryChanged } from "@/lib/api-client";
 import type { Document, Highlight, HighlightColor, HighlightLabels, HighlightPosition, Id, Note } from "@/lib/api-types";
@@ -13,11 +14,12 @@ import { AiPreview } from "../../ai-preview";
 import { completarLibro } from "../../biblioteca/portada-pdf";
 import { askAbout } from "../../assistant";
 import { RESULTADO } from "../../buscar/abrir";
+import { Icono, MARCADOR } from "../../icono";
+import { useHueco } from "../../marco";
 import { notifyPageOpen } from "../../pomodoro";
 import { References } from "../../references";
 import Link from "next/link";
 import { useTemaEfectivo } from "@/lib/use-tema";
-import { MARGEN_ANCHO } from "./colocar";
 import { Mapa, Tarjeta } from "./margen";
 import type { Jump, Theme } from "./pdf-view";
 import { type Lugar, seguimiento } from "./posicion";
@@ -40,6 +42,11 @@ const PANELES: [Panel, string][] = [
   ["refs", "Referencias"],
   ["colores", "Colores"],
 ];
+const ATRAS = "M19 12H5M12 19l-7-7 7-7";
+const ASPECTO = "M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18";
+/** En el celular las notas taparían la hoja: se abren solo con su botón. */
+const cabenLasNotas = () => window.innerWidth >= 768;
+const btn = "flex h-8 min-w-8 shrink-0 items-center justify-center gap-2 rounded-control px-2 text-sm text-ink-2 hover:bg-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40";
 const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
 function readTheme(): SheetTheme {
@@ -65,7 +72,13 @@ export function Reader({ id }: { id: Id }) {
   const app = useTemaEfectivo();
   const sheet: Theme = theme === "auto" ? app : theme;
   const [pageDraft, setPageDraft] = useState<string | null>(null); // lo escrito en «Página», hasta Enter
-  const [panel, setPanel] = useState<Panel | null>("margen"); // lo que se ve al lado del PDF
+  // Lo que se ve al lado del PDF. Empieza cerrado, salvo que se llegue a un subrayado.
+  const [notas, setNotas] = useState(() => !!search.get("h"));
+  const [cual, setCual] = useState<Panel>("margen");
+  const panel = notas ? cual : null;
+  const [aspecto, setAspecto] = useState(false);
+  const botonAspecto = useRef<HTMLButtonElement>(null);
+  const hueco = useHueco(id);
   const [sel, setSel] = useState<Id | null>(() => search.get("h")); // subrayado elegido
   // null mientras cargan: hasta entonces no se crean ni editan notas (la carga pisaría esos cambios).
   const [notes, setNotes] = useState<Note[] | null>(null);
@@ -85,7 +98,13 @@ export function Reader({ id }: { id: Id }) {
   const [vuelta, setVuelta] = useState<Lugar | null>(null); // tras un salto: dónde se estaba leyendo
 
   const go = useCallback((j: Omit<Jump, "n">) => {
-    if (j.highlightId) setSel(j.highlightId);
+    if (j.highlightId) {
+      setSel(j.highlightId);
+      if (cabenLasNotas()) {
+        setNotas(true);
+        setCual("margen");
+      }
+    }
     setJump((x) => ({ ...j, n: x.n + 1 }));
   }, []);
 
@@ -159,7 +178,7 @@ export function Reader({ id }: { id: Id }) {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage solo existe en el cliente
     setTheme(readTheme());
-    if (window.innerWidth < 768) setPanel(null); // en el celular las notas taparían la hoja: se abren con su botón
+    if (!cabenLasNotas()) setNotas(false);
   }, []);
   const chooseTheme = (t: SheetTheme) => {
     setTheme(t);
@@ -197,7 +216,7 @@ export function Reader({ id }: { id: Id }) {
     for (const n of notes ?? []) if (n.highlight_id) m.set(n.highlight_id, [...(m.get(n.highlight_id) ?? []), n]);
     return m;
   }, [notes]);
-  const abrir = (s: NonNullable<typeof side>) => (setPanel("margen"), setSel(s.h.id), setSide(s));
+  const abrir = (s: NonNullable<typeof side>) => (setNotas(true), setCual("margen"), setSel(s.h.id), setSide(s));
   const onNote = (h: Highlight) => abrir({ kind: "note", h });
   const onLink = (h: Highlight) => abrir({ kind: "link", h, source: { type: "highlight", id: h.id, label: h.text } });
   // `hs`: una selección que cruzó páginas (un subrayado por página); la IA recibe todos.
@@ -264,14 +283,26 @@ export function Reader({ id }: { id: Id }) {
     </>
   );
   // Sin el documento: si fue la red, el archivo quizá se abre igual en el navegador; si no existe, a Documentos.
+  const volver = (
+    <Link href="/app/libros" aria-label="Volver a la biblioteca" title="Volver a la biblioteca" className={`${btn} px-2`}>
+      <Icono d={ATRAS} size={16} />
+    </Link>
+  );
   if (error && !doc)
     return (
       <div className="flex flex-col gap-2 p-6">
+        {hueco && createPortal(volver, hueco)}
         <p role="alert" className="text-err">{error}</p>
         {fallback}
       </div>
     );
-  if (!doc) return <p className="p-6 text-muted">Cargando…</p>;
+  if (!doc)
+    return (
+      <p className="p-6 text-muted">
+        {hueco && createPortal(volver, hueco)}
+        Cargando…
+      </p>
+    );
 
   const abierto = (h: Highlight) => {
     if (side?.h.id !== h.id) return null;
@@ -321,52 +352,135 @@ export function Reader({ id }: { id: Id }) {
     };
   });
 
-  const btn = "rounded-control px-2 py-0.5 text-sm text-ink-2 hover:bg-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40";
-  const grupo = "flex items-center gap-0.5 rounded-control bg-soft p-0.5";
-  return (
-    <section aria-label={`Lector: ${doc.title}`} className="flex min-h-0 flex-1 flex-col">
-      <header className="flex flex-wrap items-center gap-2 border-b border-line bg-sheet px-4 py-2">
-        <h1 className="mr-auto min-w-0 font-display text-2xl font-medium break-words">
-          <Link href={`/app/l/${doc.reading_id}`} title="Ver la ficha del libro" className="rounded-control hover:underline hover:decoration-line hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-accent">
+  const escapeCierraAspecto = (e: React.KeyboardEvent) => {
+    if (e.key !== "Escape" || !aspecto) return;
+    setAspecto(false);
+    botonAspecto.current?.focus();
+  };
+  const controles = (
+    <>
+      <div className="flex min-w-0 items-center max-sm:basis-full">
+        {volver}
+        <h1 className="min-w-0 font-display text-lg font-medium">
+          <Link href={`/app/l/${doc.reading_id}`} title={`Ver la ficha de «${doc.title}»`} className="block truncate rounded-control px-1 hover:underline hover:decoration-line hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-accent sm:max-w-32 xl:max-w-56">
             {doc.title}
           </Link>
         </h1>
-        <div className={grupo}>
-          <button type="button" className={btn} aria-label="Alejar" onClick={() => zoom(1 / ZOOM_STEP)}>
-            −
+        {vuelta && (
+          <button
+            type="button"
+            className={`${btn} max-sm:ml-auto text-accent-ink!`}
+            onClick={() => {
+              const l = posicion.current?.vuelve();
+              if (l) go(l);
+            }}
+          >
+            Volver a la p. {vuelta.page}
           </button>
-          <button type="button" className={btn} onClick={() => setScale("page-width")}>
-            Ajustar al ancho
-          </button>
-          <button type="button" className={btn} aria-label="Acercar" onClick={() => zoom(ZOOM_STEP)}>
-            +
-          </button>
-        </div>
-        <label className="flex items-center gap-1 text-sm text-ink-2">
-          <span className="etiqueta" aria-hidden>Hoja</span>
-          <select aria-label="Tema del lector" value={theme} onChange={(e) => chooseTheme(e.target.value as SheetTheme)} className="h-[30px] rounded-control border border-line bg-sheet px-1.5 text-sm">
-            {THEMES.map(([k, label]) => (
-              <option key={k} value={k}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className={grupo}>
-          {PANELES.map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              className={`${btn} ${panel === k ? "bg-accent-soft text-accent-ink" : ""}`}
-              aria-expanded={panel === k}
-              aria-controls={k === "margen" ? "lector-margen" : "lector-panel"}
-              onClick={() => setPanel((x) => (x === k ? null : k))}
-            >
-              {label}
+        )}
+      </div>
+      {pages > 0 && (
+        <>
+          <div className="flex items-center">
+            <button type="button" className={btn} aria-label="Página anterior" aria-keyshortcuts="ArrowLeft" disabled={page <= 1} onClick={() => goPage(page - 1)}>
+              ‹
             </button>
-          ))}
+            <label className="flex items-center gap-1.5 text-xs text-muted">
+              <span className="max-sm:sr-only">Página</span>
+              <input
+                type="number"
+                min={1}
+                max={pages}
+                value={pageDraft ?? page}
+                onChange={(e) => setPageDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && pageDraft !== null && pageDraft.trim()) {
+                    goPage(Number(pageDraft), true);
+                    setPageDraft(null);
+                  } else if (e.key === "Escape") setPageDraft(null);
+                }}
+                onBlur={() => setPageDraft(null)}
+                className="cifra h-8 w-12 rounded-control border border-line bg-app px-1 py-0.5 text-center text-ink"
+              />
+              <span aria-hidden className="cifra">/ {pages}</span>
+              <span className="sr-only">de {pages}</span>
+            </label>
+            <button type="button" className={btn} aria-label="Página siguiente" aria-keyshortcuts="ArrowRight" disabled={page >= pages} onClick={() => goPage(page + 1)}>
+              ›
+            </button>
+          </div>
+          <button
+            ref={botonAspecto}
+            type="button"
+            className={`${btn} ${aspecto ? "bg-accent-soft text-accent-ink!" : ""}`}
+            aria-expanded={aspecto}
+            onClick={() => setAspecto((x) => !x)}
+            onKeyDown={escapeCierraAspecto}
+          >
+            <Icono d={ASPECTO} />
+            <span className="max-xl:sr-only">Aspecto</span>
+          </button>
+        </>
+      )}
+      <button
+        type="button"
+        data-notas={notas || undefined}
+        className={`${btn} ${notas ? "bg-accent-soft text-accent-ink!" : ""}`}
+        aria-expanded={notas}
+        onClick={() => (setAspecto(false), setNotas((x) => !x))}
+      >
+        <Icono d={MARCADOR} />
+        <span className="max-xl:sr-only">Notas</span>
+      </button>
+      {(aspecto || notas) && (
+        // Lo abierto desde un botón, encima de la píldora.
+        <div
+          onKeyDown={escapeCierraAspecto}
+          className="aparece-sube absolute inset-x-0 bottom-[calc(100%+0.5rem)] mx-auto flex w-fit max-w-full items-center gap-1 rounded-block border border-line bg-sheet p-1.5 shadow-sheet"
+        >
+          {aspecto ? (
+            <>
+              <button type="button" className={btn} aria-label="Alejar" onClick={() => zoom(1 / ZOOM_STEP)}>
+                −
+              </button>
+              <button type="button" className={btn} onClick={() => setScale("page-width")}>
+                Ajustar al ancho
+              </button>
+              <button type="button" className={btn} aria-label="Acercar" onClick={() => zoom(ZOOM_STEP)}>
+                +
+              </button>
+              <label className="ml-2 flex items-center gap-1.5 text-sm text-ink-2">
+                Hoja
+                <select aria-label="Tema del lector" value={theme} onChange={(e) => chooseTheme(e.target.value as SheetTheme)} className="h-8 rounded-control border border-line bg-sheet px-1.5 text-sm">
+                  {THEMES.map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          ) : (
+            PANELES.map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                className={`${btn} ${cual === k ? "bg-accent-soft text-accent-ink!" : ""}`}
+                aria-pressed={cual === k}
+                aria-controls={k === "margen" ? "lector-margen" : "lector-panel"}
+                onClick={() => setCual(k)}
+              >
+                {label}
+              </button>
+            ))
+          )}
         </div>
-      </header>
+      )}
+    </>
+  );
+  return (
+    <section aria-label={`Lector: ${doc.title}`} data-cargando={(doc.status === "ready" && !pages) || undefined} className="flex min-h-0 flex-1 flex-col">
+      {hueco && createPortal(controles, hueco)}
       {error && (
         <p role="alert" className="mx-4 mt-2 rounded-control bg-err-soft px-3 py-2 text-sm text-err">
           {error}
@@ -380,56 +494,8 @@ export function Reader({ id }: { id: Id }) {
           </button>
         </p>
       )}
-      {/* min-h-80: un título largo en una ventana baja no deja el visor en cero; si no cabe, scrollea el contenido. */}
-      <div className="flex min-h-80 flex-1">
+      <div className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1 bg-app">
-          {/* z-20: por debajo del menú de selección del visor (z-30 en pdf-view.tsx). */}
-          {pages > 0 && (
-            <div
-              // Centrada en la hoja, no en el visor: las notas al margen ocupan su lado derecho.
-              style={{ left: panel === "margen" ? `max(6.5rem, (100% - ${MARGEN_ANCHO}px) / 2)` : "50%" }}
-              className="absolute bottom-4 z-20 flex -translate-x-1/2 items-center gap-1 rounded-block border border-line bg-sheet p-1 shadow-sheet"
-            >
-              <button type="button" className={btn} aria-label="Página anterior" aria-keyshortcuts="ArrowLeft" disabled={page <= 1} onClick={() => goPage(page - 1)}>
-                ‹
-              </button>
-              <label className="flex items-center gap-1.5 text-xs text-muted">
-                Página
-                <input
-                  type="number"
-                  min={1}
-                  max={pages}
-                  value={pageDraft ?? page}
-                  onChange={(e) => setPageDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && pageDraft !== null && pageDraft.trim()) {
-                      goPage(Number(pageDraft), true);
-                      setPageDraft(null);
-                    } else if (e.key === "Escape") setPageDraft(null);
-                  }}
-                  onBlur={() => setPageDraft(null)}
-                  className="cifra w-14 rounded-control border border-line bg-app px-1 py-0.5 text-center text-ink"
-                />
-                <span aria-hidden className="cifra">/ {pages}</span>
-                <span className="sr-only">de {pages}</span>
-              </label>
-              <button type="button" className={btn} aria-label="Página siguiente" aria-keyshortcuts="ArrowRight" disabled={page >= pages} onClick={() => goPage(page + 1)}>
-                ›
-              </button>
-              {vuelta && (
-                <button
-                  type="button"
-                  className={`${btn} text-accent-ink`}
-                  onClick={() => {
-                    const l = posicion.current?.vuelve();
-                    if (l) go(l);
-                  }}
-                >
-                  Volver a la p. {vuelta.page}
-                </button>
-              )}
-            </div>
-          )}
           {doc.status === "ready" ? (
             <PdfView
               url={`/api/v1/documents/${id}/file`}
@@ -472,7 +538,7 @@ export function Reader({ id }: { id: Id }) {
           id="lector-panel"
           hidden={panel !== "refs" && panel !== "colores"}
           aria-label="Panel del lector"
-          className="entra-derecha relative flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-sheet p-3"
+          className="entra-derecha relative flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-sheet p-3 max-lg:pb-36"
         >
           {/* Oculta, no desmontada: lo escrito en la leyenda sin guardar no se pierde al mirar otro panel. */}
           <div hidden={panel !== "colores"}>

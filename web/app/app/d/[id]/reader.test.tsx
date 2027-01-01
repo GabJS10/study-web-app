@@ -36,6 +36,7 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock("../../biblioteca/portada-pdf", () => ({ completarLibro: h.completar }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => h.search }));
+vi.mock("../../marco", () => ({ useHueco: () => document.body }));
 vi.mock("../../pomodoro", () => ({ notifyPageOpen: h.notifyPageOpen }));
 vi.mock("next/dynamic", () => ({
   default: () => (p: PdfViewProps) => {
@@ -121,6 +122,17 @@ beforeEach(() => {
 
 const HL: Highlight = { id: "0193f0aa-0000-7000-8000-0000000000e1", document_id: DOC.id, page_number: 2, color: "red", text: "Costo fijo", position: POS, created_at: "", updated_at: "" };
 
+/** Las notas empiezan cerradas: se abren con su botón de la píldora. */
+const abrirNotas = async (cual = "Subrayados") => {
+  fireEvent.click(await screen.findByRole("button", { name: "Notas" }));
+  fireEvent.click(screen.getByRole("button", { name: cual }));
+};
+
+const abrirAspecto = () => {
+  act(() => h.view!.onReady(30));
+  fireEvent.click(screen.getByRole("button", { name: "Aspecto" }));
+};
+
 it("la portada que falló se vuelve a intentar al cargar otra vez el PDF; lograda, ya no", async () => {
   h.completar.mockReset().mockRejectedValueOnce(new Error("Sin conexión")).mockResolvedValue(undefined);
   render(<Reader id={DOC.id} />);
@@ -139,7 +151,7 @@ describe("notas y enlaces desde un subrayado", () => {
     await screen.findByTestId("visor");
     act(() => h.view!.aiActions![0].run(HL));
     expect(await screen.findByRole("region", { name: "vista previa" })).toBeTruthy();
-    const toggle = screen.getByRole("button", { name: "Subrayados" });
+    const toggle = screen.getByRole("button", { name: "Notas" });
     fireEvent.click(toggle);
     expect(screen.queryByRole("region", { name: "vista previa" })).toBeNull(); // oculto
     fireEvent.click(toggle);
@@ -188,12 +200,14 @@ describe("lector", () => {
     expect(h.view!.url).toBe(`/api/v1/documents/${DOC.id}/file`);
 
     await h.view!.onCreate(POS, "Costo fijo: no cambia con la producción", "green");
+    await abrirNotas();
     expect(h.api.createHighlight).toHaveBeenCalledWith(expect.objectContaining({ document_id: DOC.id, page_number: 2, color: "green", position: POS }));
     const panel = screen.getByRole("complementary", { name: "Notas al margen" });
     await within(panel).findByRole("button", { name: /Vocabulario:\s*Costo fijo/ });
     unmount();
 
     render(<Reader id={DOC.id} />);
+    await abrirNotas();
     const otra = await screen.findByRole("complementary", { name: "Notas al margen" });
     await within(otra).findByRole("article", { name: "Subrayado de la página 2" });
     fireEvent.click(screen.getByRole("button", { name: "Página 2: 1 subrayado" })); // en el mapa
@@ -202,7 +216,7 @@ describe("lector", () => {
 
   it("la leyenda de colores se edita y se guarda", async () => {
     render(<Reader id={DOC.id} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Colores" }));
+    await abrirNotas("Colores");
     fireEvent.click(screen.getByRole("button", { name: "Editar colores" }));
     const input = screen.getByLabelText("Significado del color siena");
     fireEvent.change(input, { target: { value: "No entiendo" } });
@@ -214,7 +228,7 @@ describe("lector", () => {
   it("si guardar la leyenda falla, el borrador queda para reintentar (CodeRabbit, PR #5)", async () => {
     h.api.putHighlightLabels.mockRejectedValueOnce(new Error("Sin conexión."));
     render(<Reader id={DOC.id} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Colores" }));
+    await abrirNotas("Colores");
     fireEvent.click(screen.getByRole("button", { name: "Editar colores" }));
     fireEvent.change(screen.getByLabelText("Significado del color siena"), { target: { value: "No entiendo" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
@@ -286,12 +300,14 @@ describe("mejoras del uso diario", () => {
     localStorage.clear();
     const { unmount } = render(<Reader id={DOC.id} />);
     await screen.findByTestId("visor");
+    abrirAspecto();
     expect(h.view!.theme).toBe("light");
     fireEvent.change(screen.getByRole("combobox", { name: "Tema del lector" }), { target: { value: "sepia" } });
     expect(h.view!.theme).toBe("sepia");
     unmount();
     render(<Reader id={DOC.id} />);
     await screen.findByTestId("visor");
+    abrirAspecto();
     await waitFor(() => expect(h.view!.theme).toBe("sepia"));
     localStorage.clear();
   });
@@ -300,6 +316,7 @@ describe("mejoras del uso diario", () => {
     localStorage.setItem("estudio:lector:tema", JSON.stringify("dark"));
     render(<Reader id={DOC.id} />);
     await screen.findByTestId("visor");
+    abrirAspecto();
     await waitFor(() => expect((screen.getByRole("combobox", { name: "Tema del lector" }) as HTMLSelectElement).value).toBe("auto"));
     expect(h.view!.theme).toBe("dark"); // sin elegir, la app es oscura
     act(() => document.documentElement.setAttribute("data-theme", "light"));
@@ -315,6 +332,7 @@ describe("mapa de subrayados", () => {
     saved = [en("c", 9), en("a", 2), en("b", 2)];
     render(<Reader id={DOC.id} />);
     await screen.findByTestId("visor");
+    await abrirNotas();
     const pulsar = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
     act(() => h.view!.onPage(2));
     pulsar("Subrayado siguiente");
@@ -535,6 +553,7 @@ describe("arreglos de la revisión", () => {
     }));
     render(<Reader id={DOC.id} />);
     await screen.findByTestId("visor");
+    await abrirNotas();
     const nota = await within(screen.getByRole("complementary", { name: "Notas al margen" })).findByRole("button", { name: /Preguntar en clase/ });
     const { n } = h.view!.jump;
     fireEvent.click(nota);
@@ -547,6 +566,40 @@ describe("arreglos de la revisión", () => {
     fireEvent.click(within(panel).getByRole("button", { name: "Quitar enlace a «Costos fijos»" }));
     await waitFor(() => expect(within(panel).queryByRole("link", { name: /Costos fijos/ })).toBeNull());
     expect(h.api.deleteLink).toHaveBeenCalledWith("0193f0aa-0000-7000-8000-00000000aa01");
+  });
+});
+
+describe("controles en la píldora", () => {
+  it("las notas empiezan cerradas; al llegar a un subrayado, por la URL o con un salto, se abren", async () => {
+    saved = [HL];
+    const { unmount } = render(<Reader id={DOC.id} />); // ?page=3
+    await screen.findByTestId("visor");
+    expect(h.view!.margen!.abierto).toBe(false);
+    unmount();
+    h.search = new URLSearchParams(`h=${HL.id}`);
+    render(<Reader id={DOC.id} />);
+    await screen.findByTestId("visor");
+    expect(h.view!.margen!.abierto).toBe(true);
+  });
+
+  it("en el celular un subrayado de la URL no abre las notas: taparían la hoja", async () => {
+    vi.stubGlobal("innerWidth", 390);
+    h.search = new URLSearchParams(`h=${HL.id}`);
+    render(<Reader id={DOC.id} />);
+    await screen.findByTestId("visor");
+    expect(h.view!.margen!.abierto).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it("«Aspecto» se cierra con Escape y devuelve el foco a su botón", async () => {
+    render(<Reader id={DOC.id} />);
+    await screen.findByTestId("visor");
+    act(() => h.view!.onReady(30));
+    const boton = screen.getByRole("button", { name: "Aspecto" });
+    fireEvent.click(boton);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Acercar" }), { key: "Escape" });
+    expect(screen.queryByRole("button", { name: "Acercar" })).toBeNull();
+    expect(document.activeElement).toBe(boton);
   });
 });
 
