@@ -3,9 +3,10 @@
 // Panel del asistente (fases 3 y 4): pregunta a un libro, un cuaderno, una Sala o toda la biblioteca y responde en vivo con citas.
 // Diseño aprobado: lienzo, pantalla 2 (panel a la derecha, citas como etiquetas mono, cupo semanal abajo).
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { startTransition, useCallback, useEffect, useRef, useState, ViewTransition } from "react";
 import { v7 } from "uuid";
-import { api, ApiRequestError, askStream } from "@/lib/api-client";
+import { api, ApiRequestError, askStream, LIBRARY_CHANGED } from "@/lib/api-client";
 import type { AskScope, Citation, Id, Quota, Subject } from "@/lib/api-types";
 import { CuadroMateria } from "./color-materia";
 import { CHAT, Icono } from "./icono";
@@ -57,7 +58,7 @@ export function Assistant() {
   const [page, setPage] = useState(openPageContext);
   const [subjects, setSubjects] = useState<Subject[] | null>(null); // null: aún no llegan
   const [elegido, setElegido] = useState<string | null>(null); // «Buscar en»; null: lo propio de la pantalla
-  const cita = useRef<{ doc: Id; valor: string } | null>(null); // la cita que se acaba de abrir, y dónde se buscaba
+  const cita = useRef<Id | null>(null); // el documento de la cita que se acaba de abrir
   const [titles, setTitles] = useState<Map<Id, string>>(new Map());
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
@@ -69,20 +70,30 @@ export function Assistant() {
   const avisar = (e: unknown) => setAlert({ text: notice(e), clave: esDeClave(e) });
   const [about, setAbout] = useState<AskAbout | null>(null);
 
+  // Con una respuesta a medias no se cambia de conversación: lo que piden Buscar o un subrayado espera a que termine.
+  const ocupado = useRef(false);
+  const luego = useRef<string | null | undefined>(undefined); // undefined: nada espera
+  const buscarEn = (v: string | null) => (ocupado.current ? void (luego.current = v) : setElegido(v));
+  function ocupar(v: boolean) {
+    ocupado.current = v;
+    setBusy(v);
+    if (v || luego.current === undefined) return;
+    setElegido(luego.current);
+    luego.current = undefined;
+  }
+  // En otra pantalla «Buscar en» vuelve a lo suyo, salvo al abrir una cita: la conversación de donde salió sigue a la vista.
+  const ruta = usePathname();
   useEffect(() => {
-    // Al cambiar de pantalla se suelta el subrayado adjunto, que era de ese documento, y «Buscar en» vuelve a lo suyo.
-    // Salvo al abrir una cita: la conversación de donde salió sigue a la vista.
-    const sync = () => {
-      const ctx = openPageContext();
-      const nada = !ctx.page_id && !ctx.document_id && !ctx.subject_id; // entre una pantalla y la siguiente
-      const c = cita.current;
-      setPage({ ...ctx });
-      setAbout(null);
-      setElegido(c && (nada || ctx.document_id === c.doc) ? c.valor : null);
-      if (!nada) cita.current = null;
-    };
+    const c = cita.current;
+    cita.current = null;
+    luego.current = undefined;
+    if (!c || ruta !== `/app/d/${c}`) setElegido(null);
+  }, [ruta]);
+  useEffect(() => {
+    // Al cambiar de pantalla se suelta el subrayado adjunto: era de ese documento.
+    const sync = () => (setPage({ ...openPageContext() }), setAbout(null));
     window.addEventListener(PAGE_OPEN, sync);
-    const ask = (e: Event) => (setAbout((e as CustomEvent<AskAbout>).detail), setElegido(null), setOpen(true));
+    const ask = (e: Event) => (setAbout((e as CustomEvent<AskAbout>).detail), buscarEn(null), setOpen(true));
     window.addEventListener(ASK_ABOUT, ask);
     return () => (window.removeEventListener(PAGE_OPEN, sync), window.removeEventListener(ASK_ABOUT, ask));
   }, []);
@@ -99,7 +110,7 @@ export function Assistant() {
         if (!cambiar) return;
       }
       setAbout(null);
-      setElegido(p.subjectId ? SALA + p.subjectId : BIBLIOTECA);
+      buscarEn(p.subjectId ? SALA + p.subjectId : BIBLIOTECA);
       setQuestion(p.question);
     };
     window.addEventListener(PREGUNTA, escribir);
@@ -113,7 +124,7 @@ export function Assistant() {
   const libro = about?.document_id ?? page.document_id;
   const aqui: AskScope | null = libro ? { type: "document", id: libro } : page.page_id ? { type: "page", id: page.page_id } : null;
   const pedido = elegido ?? (aqui ? AQUI : page.subject_id ? SALA + page.subject_id : BIBLIOTECA);
-  const perdida = pedido.startsWith(SALA) && subjects && !subjects.some((s) => SALA + s.id === pedido); // borrada mientras tanto
+  const perdida = pedido.startsWith(SALA) && pedido !== SALA + page.subject_id && subjects && !subjects.some((s) => SALA + s.id === pedido); // borrada mientras tanto; la de la pantalla existe
   const valor = perdida ? BIBLIOTECA : pedido;
   const subjectId = valor.startsWith(SALA) ? valor.slice(SALA.length) : null;
   const scope: AskScope = subjectId ? { type: "subject", id: subjectId } : valor === AQUI && aqui ? aqui : { type: "library" };
@@ -121,8 +132,11 @@ export function Assistant() {
 
   useEffect(() => {
     if (!open) return;
-    api.listSubjects().then((r) => setSubjects(r.items), () => {});
+    const cargar = () => api.listSubjects().then((r) => setSubjects(r.items), () => {});
+    cargar();
+    window.addEventListener(LIBRARY_CHANGED, cargar);
     api.getQuota(tz()).then(setQuota, () => {});
+    return () => window.removeEventListener(LIBRARY_CHANGED, cargar);
   }, [open]);
 
   const sent = useRef(new Set<Id>()); // preguntas enviadas en este alcance
@@ -168,7 +182,7 @@ export function Assistant() {
     const key = scopeKey;
     if (alcance.current !== key) return; // con la pregunta abierta se cambió de pantalla («atrás» del navegador)
     soltarCarga.current(); // un historial que llegue después del borrado traería lo borrado
-    setBusy(true); // ni enviar ni otro borrado mientras tanto
+    ocupar(true); // ni enviar ni otro borrado mientras tanto
     try {
       await api.clearAssistantMessages(scope);
       if (alcance.current !== key) return;
@@ -178,7 +192,7 @@ export function Assistant() {
     } catch (err) {
       avisar(err);
     } finally {
-      setBusy(false);
+      ocupar(false);
     }
   }
 
@@ -187,7 +201,7 @@ export function Assistant() {
     const q = question.trim();
     if (!q || busy) return;
     const id = v7();
-    setBusy(true);
+    ocupar(true);
     setAlert(null);
     setQuestion("");
     const highlightId = about?.highlight.id;
@@ -218,7 +232,7 @@ export function Assistant() {
       devolver();
       avisar(err);
     } finally {
-      setBusy(false);
+      ocupar(false);
     }
   }
 
@@ -259,7 +273,7 @@ export function Assistant() {
             <select value={valor} disabled={busy || !!about} onChange={(e) => setElegido(e.target.value)} className="h-[30px] min-w-0 flex-1 rounded-control border border-line bg-sheet px-2 text-ink disabled:opacity-60">
               {aqui && <option value={AQUI}>{libro ? "Este libro" : "Este cuaderno"}</option>}
               <option value={BIBLIOTECA}>Toda la biblioteca</option>
-              {subjectId && !subjects && <option value={valor}>Cargando…</option>}
+              {subjectId && !subjects?.some((s) => s.id === subjectId) && <option value={valor}>Cargando…</option>}
               {!!subjects?.length && (
                 <optgroup label="Salas">
                   {subjects.map((s) => (
@@ -292,8 +306,9 @@ export function Assistant() {
                           href={`/app/d/${c.document_id}?page=${c.page_number}`}
                           title={c.quote}
                           onClick={(e) => {
-                            // En el libro ya abierto no se cambia de pantalla: no hay nada que conservar.
-                            if (!e.ctrlKey && !e.metaKey && !e.shiftKey && valor !== AQUI && c.document_id !== page.document_id) cita.current = { doc: c.document_id, valor };
+                            if (e.ctrlKey || e.metaKey || e.shiftKey || valor === AQUI) return; // en otra pestaña, o del propio libro
+                            cita.current = c.document_id;
+                            setElegido(valor); // lo propio de esta pantalla pasa a ser una elección: en el libro sería otro
                           }}
                           className="cifra rounded-control border border-line px-2 py-0.5 text-xs text-accent-ink no-underline hover:bg-accent-soft"
                         >
