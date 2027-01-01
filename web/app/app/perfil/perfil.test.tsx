@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Perfil de estudio (fase 7): recuerdos que se ven, agregan, editan y borran, y el dominio por tema. API simulada.
+// Perfil de estudio (fase 7): recuerdos que se ven, agregan, editan y borran. API simulada.
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,7 +7,7 @@ import type { Memory } from "@/lib/api-types";
 
 const h = vi.hoisted(() => ({
   confirmar: vi.fn(),
-  api: { listMemories: vi.fn(), createMemory: vi.fn(), updateMemory: vi.fn(), deleteMemory: vi.fn(), mastery: vi.fn(), aiKey: vi.fn(), putAiKey: vi.fn(), deleteAiKey: vi.fn() },
+  api: { listMemories: vi.fn(), createMemory: vi.fn(), updateMemory: vi.fn(), deleteMemory: vi.fn(), aiKey: vi.fn(), putAiKey: vi.fn(), deleteAiKey: vi.fn() },
 }));
 vi.mock("@/lib/api-client", () => {
   class ApiRequestError extends Error {
@@ -33,9 +33,6 @@ const mem = (id: string, kind: Memory["kind"], text: string): Memory => ({ id, k
 beforeEach(() => {
   for (const f of Object.values(h.api)) f.mockReset();
   h.api.listMemories.mockResolvedValue({ items: [mem("m1", "preference", "Explícame con ejemplos de la vida diaria"), mem("m2", "goal", "Aprobar Costos I")] });
-  h.api.mastery.mockResolvedValue({
-    items: [{ source: { type: "page", id: "p1", title: "Punto de equilibrio" }, subject_id: null, correct: 4, attempts: 10, accuracy: 0.4, last_at: "2026-12-05T10:00:00Z" }],
-  });
   h.api.createMemory.mockImplementation(async (b: { id: string; kind: Memory["kind"]; text: string }) => mem(b.id, b.kind, b.text));
   h.api.updateMemory.mockImplementation(async (id: string, b: { text: string }) => mem(id, "preference", b.text));
   h.api.deleteMemory.mockResolvedValue(undefined);
@@ -46,13 +43,10 @@ afterEach(cleanup);
 const group = (name: string) => screen.getByRole("region", { name });
 
 describe("Perfil de estudio", () => {
-  it("muestra los recuerdos agrupados por tipo y el dominio por tema", async () => {
+  it("muestra los recuerdos agrupados por tipo", async () => {
     render(<Perfil />);
     expect(await within(await screen.findByRole("region", { name: "Preferencias" })).findByText("Explícame con ejemplos de la vida diaria")).toBeTruthy();
     expect(within(group("Metas")).getByText("Aprobar Costos I")).toBeTruthy();
-    const table = await screen.findByRole("table", { name: /Dominio por tema/ });
-    expect(within(table).getByText("Punto de equilibrio")).toBeTruthy();
-    expect(within(table).getByText("4 de 10 aciertos (40 %)")).toBeTruthy();
   });
 
   it("agregar: un error se reintenta con el mismo id y luego aparece en su grupo", async () => {

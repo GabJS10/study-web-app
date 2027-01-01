@@ -49,6 +49,8 @@ const settle = <T>(p: Promise<T>) => p.then((v) => ({ ok: true as const, v }), (
 const apiErr = (status: number, code?: string) => expect.objectContaining({ ok: false, e: expect.objectContaining({ status, ...(code && { code }) }) });
 
 const DAY = 86_400_000;
+/** Los temas débiles, como los da el servidor MCP. */
+const debiles = async (u: string, now: Date) => (await withUser(u, (tx) => mastery.topics(tx, now))).filter(mastery.isWeak).map((t) => t.source.id);
 /** Tarjeta con origen y `n` repasos (`fails` con «Otra vez») en la fecha `at`. */
 async function repasos(u: string, s: string, origin: { pageId?: string; highlightId?: string }, n: number, fails: number, at: Date) {
   const card = id();
@@ -228,17 +230,16 @@ describe("dominio por tema", () => {
     expect(await settle(mastery.list(u, { subject_id: so }, NOW))).toEqual(apiErr(404));
 
     // Con 3 intentos el documento no es débil; la página sí.
-    const t = await today.get(u, { tz: "UTC" }, NOW);
-    expect(t.weak_topics.map((w) => w.source.id)).toEqual([p]);
+    expect(await debiles(u, NOW)).toEqual([p]);
 
     await withUser(u, (tx) => tx.update(pagesT).set({ deletedAt: sql`now()` }).where(eq(pagesT.id, p)));
     expect((await mastery.list(u, {}, NOW)).items.map((i) => i.source.id)).toEqual([d]);
-    expect((await today.get(u, { tz: "UTC" }, NOW)).weak_topics).toEqual([]);
+    expect(await debiles(u, NOW)).toEqual([]);
     await withUser(u, (tx) => tx.update(pagesT).set({ deletedAt: null }).where(eq(pagesT.id, p)));
-    expect((await today.get(u, { tz: "UTC" }, NOW)).weak_topics.map((w) => w.source.id)).toEqual([p]);
+    expect(await debiles(u, NOW)).toEqual([p]);
   });
 
-  it("temas débiles: solo los 5 peores, páginas y documentos en el mismo orden", async () => {
+  it("temas débiles: del peor al menos malo, páginas y documentos en el mismo orden", async () => {
     const u = await usuario();
     const s = await materia(u);
     const at = new Date(NOW.getTime() - DAY);
@@ -254,8 +255,7 @@ describe("dominio por tema", () => {
         ids.push(p);
       }
     }
-    const t = await today.get(u, { tz: "UTC" }, NOW);
-    expect(t.weak_topics.map((w) => w.source.id)).toEqual(ids.slice(0, 5));
+    expect(await debiles(u, NOW)).toEqual(ids);
   });
 });
 
@@ -303,7 +303,7 @@ describe("resumir las referencias de una página", () => {
   });
 });
 
-describe("Hoy", () => {
+describe("Inicio y próximos exámenes", () => {
   const NOW = new Date("2027-03-05T20:00:00Z"); // 15:00 del 5 en Bogotá; 05:00 del 6 en Tokio
 
   it("tz obligatoria y válida", async () => {
@@ -312,7 +312,7 @@ describe("Hoy", () => {
     expect(await settle(today.get(u, { tz: "Marte/Olimpo" }, NOW))).toEqual(apiErr(400, "validation_error"));
   });
 
-  it("agenda: vencidas y próximas según la zona; tareas 7 días, exámenes 14; las hechas no", async () => {
+  it("próximos: vencidas y próximas según la zona; tareas 7 días, exámenes 14; las hechas no", async () => {
     const u = await usuario();
     const s = await materia(u);
     const task = async (title: string, kind: "task" | "exam", dueDate: string, dueTime: string | null = null, status: "todo" | "done" = "todo") => {
@@ -329,31 +329,19 @@ describe("Hoy", () => {
     await task("examen en 15", "exam", "2027-03-20");
     await task("hecha", "task", "2027-03-04", null, "done");
 
-    const b = await today.get(u, { tz: "America/Bogota" }, NOW);
+    const proximos = (tz: string) =>
+      withUser(u, async (tx) => {
+        const { date, time } = await today.localNow(tx, NOW, tz);
+        return { date, ...(await today.pending(tx, date, time, 7, 14)) };
+      });
+    const b = await proximos("America/Bogota");
     expect(b.date).toBe("2027-03-05");
-    expect(b.agenda.overdue.map((t) => t.title)).toEqual(["ayer", "hoy 10:00"]);
-    expect(b.agenda.upcoming.map((t) => t.title)).toEqual(["hoy 23:00", "en 7", "examen en 14"]);
+    expect(b.overdue.map((t) => t.title)).toEqual(["ayer", "hoy 10:00"]);
+    expect(b.upcoming.map((t) => t.title)).toEqual(["hoy 23:00", "en 7", "examen en 14"]);
 
-    const t = await today.get(u, { tz: "Asia/Tokyo" }, NOW);
+    const t = await proximos("Asia/Tokyo");
     expect(t.date).toBe("2027-03-06");
-    expect(t.agenda.overdue.map((x) => x.title)).toEqual(["ayer", "hoy 10:00", "hoy 23:00"]);
-  });
-
-  it("repaso por materia: con examen cercano primero, aunque otra tenga más tarjetas", async () => {
-    const u = await usuario();
-    const [a, b] = [await materia(u, "Álgebra"), await materia(u, "Biología")];
-    for (let i = 0; i < 3; i++) await repasos(u, a, {}, 0, 0, NOW);
-    await repasos(u, b, {}, 0, 0, NOW);
-    const exam = id();
-    await withUser(u, (tx) => tx.insert(tasks).values({ id: exam, userId: u, subjectId: b, kind: "exam", title: "Parcial", dueDate: "2027-03-07", position: "a0" }));
-    const t = await today.get(u, { tz: "America/Bogota" }, NOW);
-    expect(t.review).toEqual({
-      due_total: 4,
-      by_subject: [
-        { subject_id: b, name: "Biología", due: 1, next_exam: { id: exam, title: "Parcial", due_date: "2027-03-07", days_left: 2 } },
-        { subject_id: a, name: "Álgebra", due: 3, next_exam: null },
-      ],
-    });
+    expect(t.overdue.map((x) => x.title)).toEqual(["ayer", "hoy 10:00", "hoy 23:00"]);
   });
 
   it("racha: cuenta el día local en que se avanzó en algún libro; corregir hacia atrás no, ni lo leído por otra cuenta", async () => {
@@ -368,10 +356,10 @@ describe("Hoy", () => {
     await leer(u, a, "2027-03-02T15:00:00Z", 5); // el 2: avanzar y volver atrás no suma
     await leer(u, a, "2027-03-02T16:00:00Z", -5);
     await leer(otro, await libro(otro), "2027-03-02T15:00:00Z", 9);
-    expect((await today.get(u, { tz: "America/Bogota" }, NOW)).streak).toEqual({ days: 3, studied_today: true, focus_minutes_today: 0 });
+    expect((await today.get(u, { tz: "America/Bogota" }, NOW)).streak).toEqual({ days: 3, studied_today: true });
   });
 
-  it("racha y minutos de pomodoro de hoy; un día vacío la corta", async () => {
+  it("racha: sesiones, repasos y quizzes; un día vacío la corta", async () => {
     const u = await usuario();
     const s = await materia(u);
     // Bogotá: ayer (4) y anteayer (3) con repaso; el 1 un quiz, pero el 2 está vacío.
@@ -382,48 +370,25 @@ describe("Hoy", () => {
       withUser(u, (tx) =>
         tx.insert(focusSessions).values({ userId: u, phase: "focus", startedAt: start, endedAt: new Date(Date.parse(start) + min * 60_000).toISOString(), completed }),
       );
-    await sesion("2027-03-05T13:00:00Z", 25, false); // hoy, sin terminar: no suma minutos ni racha
+    await sesion("2027-03-05T13:00:00Z", 25, false); // hoy, sin terminar: no suma
     await sesion("2027-03-05T04:00:00Z", 25); // 23:00 del 4 en Bogotá: no es de hoy
     let t = await today.get(u, { tz: "America/Bogota" }, NOW);
-    expect(t.streak).toEqual({ days: 2, studied_today: false, focus_minutes_today: 0 });
+    expect(t.streak).toEqual({ days: 2, studied_today: false });
     await sesion("2027-03-05T14:00:00Z", 25);
     t = await today.get(u, { tz: "America/Bogota" }, NOW);
-    expect(t.streak).toEqual({ days: 3, studied_today: true, focus_minutes_today: 25 });
-    // Una sesión de 23:50 a 00:15 cuenta para el día en que termina, y solo sus 15 minutos de hoy.
+    expect(t.streak).toEqual({ days: 3, studied_today: true });
+    // Una sesión de 23:50 a 00:15 cuenta para el día en que termina.
     const v = await usuario();
     await withUser(v, (tx) =>
       tx.insert(focusSessions).values({ userId: v, phase: "focus", startedAt: "2027-03-05T04:50:00Z", endedAt: "2027-03-05T05:15:00Z", completed: true }),
     );
-    expect((await today.get(v, { tz: "America/Bogota" }, NOW)).streak).toEqual({ days: 1, studied_today: true, focus_minutes_today: 15 });
-    expect((await today.get(await usuario(), { tz: "UTC" }, NOW)).streak).toEqual({ days: 0, studied_today: false, focus_minutes_today: 0 });
+    expect((await today.get(v, { tz: "America/Bogota" }, NOW)).streak).toEqual({ days: 1, studied_today: true });
+    expect((await today.get(await usuario(), { tz: "UTC" }, NOW)).streak).toEqual({ days: 0, studied_today: false });
   });
 
-  it("dudas: subrayados del color «Duda» sin nota, por documento", async () => {
+  it("páginas de hoy: según la zona, sumando hacia atrás y también las de un libro terminado; lo ajeno no", async () => {
     const u = await usuario();
-    const s = await materia(u);
-    const d = await documento(u, s);
-    await subrayado(u, d, "red");
-    await subrayado(u, d, "red");
-    await subrayado(u, d, "yellow");
-    const conNota = await subrayado(u, d, "red");
-    await notes.create(u, { id: id(), body: "Ya lo entendí", highlight_id: conNota });
-    const t = await today.get(u, { tz: "UTC" }, NOW);
-    expect(t.doubts).toEqual([{ document_id: d, title: "Libro", count: 2 }]);
-    // Con otro significado para el rojo y «Duda» en el azul.
-    await highlights.putLabels(u, { yellow: "Definición", green: "Fórmula", blue: "duda", red: "Importante", purple: "Otro" });
-    expect((await today.get(u, { tz: "UTC" }, NOW)).doubts).toEqual([]);
-  });
-
-  it("lecturas: leyendo, o por leer con meta en 14 días, con las páginas leídas hoy según la zona; tareas en curso sin fecha", async () => {
-    const u = await usuario();
-    const lectura = async (title: string, extra: Record<string, unknown> = {}) =>
-      (await readings.create(u, { id: id(), title, position: "a0", total_pages: 100, ...extra })).reading.id;
-    const leyendo = await lectura("Leyendo", { status: "reading" });
-    await lectura("Meta en 14", { target_date: "2027-03-19" });
-    await lectura("Meta en 15", { target_date: "2027-03-20" });
-    await lectura("Sin meta");
-    await lectura("Leída", { status: "done", target_date: "2027-03-06" });
-
+    const leyendo = (await readings.create(u, { id: id(), title: "Leyendo", position: "a0", total_pages: 100, status: "reading" })).reading.id;
     // PATCH de pages_read: guarda la diferencia, también hacia atrás; otros cambios no.
     await readings.update(u, leyendo, { pages_read: 30 });
     await readings.update(u, leyendo, { pages_read: 25 });
@@ -431,36 +396,20 @@ describe("Hoy", () => {
     const log = await withUser(u, (tx) => tx.select().from(readingLog).where(eq(readingLog.readingId, leyendo)).orderBy(readingLog.createdAt));
     expect(log.map((l) => l.pages)).toEqual([30, -5]);
 
-    // Lo de hoy en Bogotá (5 de marzo): 10 + 4; el 4 a las 23:00 no, ni lo de arriba (hecho hoy, no en NOW); otro usuario no lo ve.
+    // Lo de hoy en Bogotá (5 de marzo): 10 + 4; el 4 a las 23:00 no, ni lo de arriba (hecho hoy, no en NOW).
     const at = (iso: string, pages: number) => withUser(u, (tx) => tx.insert(readingLog).values({ userId: u, readingId: leyendo, pages, createdAt: iso }));
     await at("2027-03-05T14:00:00Z", 10);
     await at("2027-03-05T16:00:00Z", 4);
     await at("2027-03-05T04:00:00Z", 7);
-    const t = await today.get(u, { tz: "America/Bogota" }, NOW);
-    expect(t.readings.map((r) => [r.title, r.pages_today])).toEqual([["Meta en 14", 0], ["Leyendo ya", 14]]);
-    expect(t.readings[1].pages_read).toBe(25);
-    // En Tokio ya es el 6 (desde las 15:00 UTC del 5): solo cuentan las 4 de las 16:00 UTC.
-    expect((await today.get(u, { tz: "Asia/Tokyo" }, NOW)).readings.find((r) => r.title === "Leyendo ya")?.pages_today).toBe(4);
-    // Al terminar el libro deja la lista, pero lo leído hoy sigue contando en el total del día.
+    const hoy = async (de: string, tz: string) => (await today.get(de, { tz }, NOW)).pages_today;
+    expect(await hoy(u, "America/Bogota")).toBe(14);
+    expect(await hoy(u, "Asia/Tokyo")).toBe(4); // allí ya es el 6, desde las 15:00 UTC del 5
     await readings.update(u, leyendo, { status: "done" });
-    const fin = await today.get(u, { tz: "America/Bogota" }, NOW);
-    expect([fin.readings.map((r) => r.title), fin.pages_today]).toEqual([["Meta en 14"], 14]);
+    expect(await hoy(u, "America/Bogota")).toBe(14);
 
     const v = await usuario();
     expect(await settle(withUser(v, (tx) => tx.insert(readingLog).values({ userId: u, readingId: leyendo, pages: 1 })))).toEqual(expect.objectContaining({ ok: false }));
-    expect((await today.get(v, { tz: "UTC" }, NOW)).readings).toEqual([]);
-
-    // En curso sin fecha: en agenda.doing; con fecha sale en upcoming, no aquí.
-    await withUser(u, (tx) =>
-      tx.insert(tasks).values([
-        { id: id(), userId: u, kind: "task", title: "Ensayo", status: "doing", position: "a0" },
-        { id: id(), userId: u, kind: "task", title: "Con fecha", status: "doing", dueDate: "2027-03-06", position: "a0" },
-        { id: id(), userId: u, kind: "task", title: "Por hacer", position: "a0" },
-      ]),
-    );
-    const a = (await today.get(u, { tz: "America/Bogota" }, NOW)).agenda;
-    expect(a.doing.map((x) => x.title)).toEqual(["Ensayo"]);
-    expect(a.upcoming.map((x) => x.title)).toEqual(["Con fecha"]);
+    expect(await hoy(v, "UTC")).toBe(0);
   });
 
   it("rendimiento: 2.000 tarjetas, 10.000 repasos y 200 intentos en menos de 300 ms (mediana de 5)", { timeout: 120_000 }, async () => {

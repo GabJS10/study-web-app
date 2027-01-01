@@ -424,22 +424,9 @@ export type TopicSource = { type: "page" | "document"; id: Id; title: string };
 export type TopicMastery = { source: TopicSource; subject_id: Id | null; correct: number; attempts: number; accuracy: number; last_at: string };
 
 export type Today = {
-  date: LocalDate; // en la zona pedida
-  review: {
-    due_total: number;
-    /** Primero las materias con examen en 14 días (el más cercano antes), luego por cantidad de tarjetas. */
-    by_subject: { subject_id: Id | null; name: string; due: number; next_exam: { id: Id; title: string; due_date: LocalDate; days_left: number } | null }[];
-  };
-  /** Solo no hechas. upcoming: tareas de los próximos 7 días y exámenes de los próximos 14, por fecha. doing: «en curso» sin fecha. */
-  agenda: { overdue: Task[]; upcoming: Task[]; doing: Task[] };
-  /** Leyendo, o por leer con meta en los próximos 14 días. pages_today: páginas leídas hoy (cambios de pages_read del día local).
-   * document_available: tiene documento y no está en la papelera. */
-  readings: (Reading & { pages_today: number; document_available: boolean })[];
   /** Páginas leídas hoy en total, también las de libros ya terminados. */
   pages_today: number;
-  weak_topics: TopicMastery[]; // hasta 5, del peor al menos malo
-  doubts: { document_id: Id; title: string; count: number }[];
-  streak: { days: number; studied_today: boolean; focus_minutes_today: number };
+  streak: { days: number; studied_today: boolean };
 };
 
 // Fase 8: comparar y elegir modelos (docs/plan-fase8.md).

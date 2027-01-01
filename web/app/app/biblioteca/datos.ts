@@ -1,6 +1,6 @@
 // Los libros y las Salas para las pantallas de la biblioteca (docs/plan-lectores.md, fase 3).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fechaCorta, localDay } from "@/lib/agenda";
+import { fechaCorta, localDay } from "@/lib/fechas";
 import { allPages } from "@/lib/all-pages";
 import { api, LIBRARY_CHANGED, notifyLibraryChanged } from "@/lib/api-client";
 import type { Id, Reading, Subject, UpdateReading } from "@/lib/api-types";

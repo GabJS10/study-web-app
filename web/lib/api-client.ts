@@ -33,7 +33,6 @@ import type {
   CreatePage,
   CreateReading,
   CreateSubject,
-  CreateTask,
   Document,
   DocumentUpload,
   EntityType,
@@ -59,9 +58,7 @@ import type {
   SearchResult,
   Sound,
   Subject,
-  Task,
   Today,
-  TopicMastery,
   UpdateHighlight,
   UpdateMemory,
   UpdateNote,
@@ -69,7 +66,6 @@ import type {
   UpdatePageResult,
   UpdateReading,
   UpdateSubject,
-  UpdateTask,
 } from "./api-types";
 
 /** Error de la API con su código del contrato. `offline` = no hubo respuesta (red caída). */
@@ -134,10 +130,6 @@ export const api = {
   focusStats: (from: string, to: string, tz: string) =>
     call<FocusStats>(`/focus-sessions/stats?${new URLSearchParams({ from, to, tz })}`),
 
-  listTasks: (cursor?: string) => call<List<Task>>(cursor ? `/tasks?${new URLSearchParams({ cursor })}` : "/tasks"),
-  createTask: (b: CreateTask) => call<Task>("/tasks", "POST", b),
-  updateTask: (id: Id, b: UpdateTask) => call<Task>(`/tasks/${id}`, "PATCH", b),
-  deleteTask: (id: Id) => call<void>(`/tasks/${id}`, "DELETE"),
 
   listReadings: (cursor?: string) => call<List<Reading>>(cursor ? `/readings?${new URLSearchParams({ cursor })}` : "/readings"),
   getReading: (id: Id) => call<Reading>(`/readings/${id}`),
@@ -148,7 +140,7 @@ export const api = {
   deleteReading: (id: Id) => call<void>(`/readings/${id}`, "DELETE"),
 
   /** Los de una Sala, o todos. */
-  listDocuments: (subjectId?: Id) => call<List<Document>>(subjectId ? `/subjects/${subjectId}/documents` : "/documents"),
+  listDocuments: () => call<List<Document>>("/documents"),
   getDocument: (id: Id) => call<Document>(`/documents/${id}`),
   retryDocument: (id: Id) => call<{ status: "processing" | "ready" }>(`/documents/${id}/retry`, "POST"),
   completeDocument: (id: Id) => call<{ status: "processing" }>(`/documents/${id}/complete`, "POST"),
@@ -193,7 +185,6 @@ export const api = {
   createMemory: (b: CreateMemory) => call<Memory>("/memories", "POST", b),
   updateMemory: (id: Id, b: UpdateMemory) => call<Memory>(`/memories/${id}`, "PATCH", b),
   deleteMemory: (id: Id) => call<void>(`/memories/${id}`, "DELETE"),
-  mastery: (subject_id?: Id) => call<List<TopicMastery>>(`/mastery${subject_id ? `?${new URLSearchParams({ subject_id })}` : ""}`),
   today: (tz: string) => call<Today>(`/today?${new URLSearchParams({ tz })}`),
   evalModels: () => call<List<ModelComparison>>("/evals/models"),
   aiKey: () => call<AiKey>("/ai/key"),

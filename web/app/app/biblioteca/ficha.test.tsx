@@ -109,6 +109,25 @@ describe("ficha", () => {
     }
   });
 
+  it("si el PDF sigue sin estar listo tras dos minutos, consulta cada 30 s", async () => {
+    vi.useFakeTimers();
+    try {
+      h.api.getReading.mockResolvedValue(libro({ document_id: "l1" }));
+      h.api.getDocument.mockResolvedValue({ id: "l1", status: "processing" } as Document);
+      render(<Ficha id="l1" />);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      for (let i = 0; i < 40; i++) await act(() => vi.advanceTimersByTimeAsync(3000));
+      const n = h.api.getReading.mock.calls.length;
+      expect(n).toBe(41);
+      await act(() => vi.advanceTimersByTimeAsync(29_000));
+      expect(h.api.getReading).toHaveBeenCalledTimes(n);
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(h.api.getReading).toHaveBeenCalledTimes(n + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("muestra solo sus cuadernos y crea uno nuevo en el libro", async () => {
     h.api.createPage.mockResolvedValue({ id: "nuevo" });
     render(<Ficha id="l1" />);
