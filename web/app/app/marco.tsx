@@ -57,7 +57,8 @@ export function Marco({ herramientas, children }: { herramientas: React.ReactNod
 function useVisible(documento: string | null, barra: React.RefObject<HTMLElement | null>) {
   const [visible, setVisible] = useState(true);
   useEffect(() => {
-    if (!documento) return;
+    const el = barra.current;
+    if (!documento || !el) return;
     let t: ReturnType<typeof setTimeout>;
     const armar = () => {
       clearTimeout(t);
@@ -75,17 +76,19 @@ function useVisible(documento: string | null, barra: React.RefObject<HTMLElement
     window.addEventListener("pointermove", alMover);
     window.addEventListener("click", mostrar);
     window.addEventListener("keydown", alTeclear);
+    el.addEventListener("focusin", mostrar); // el asistente abierto desde Buscar con Ctrl+Enter: sin clic ni Tab
     return () => {
       clearTimeout(t);
       window.removeEventListener("pointermove", alMover);
       window.removeEventListener("click", mostrar);
       window.removeEventListener("keydown", alTeclear);
+      el.removeEventListener("focusin", mostrar);
     };
   }, [documento, barra]);
   return visible;
 }
 
-/** Foco de teclado, ratón encima o algo abierto en la píldora; texto seleccionado, un menú, un error o el PDF cargando en el lector. */
+/** Foco de teclado (el de un clic no: se quedaría a la vista hasta pulsar en otro sitio), ratón encima o algo abierto en la píldora; texto seleccionado, un menú, un error o el PDF cargando en el lector. */
 function enUso(barra: HTMLElement | null) {
   if (!barra) return false;
   if (barra.querySelector(':focus-visible, [aria-expanded="true"]')) return true;

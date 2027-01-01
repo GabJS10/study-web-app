@@ -59,6 +59,14 @@ it("se oculta a los 2 s y vuelve con el ratón, un toque o Tab; arrastrar con el
   }
 });
 
+it("vuelve si el foco entra en ella sin clic ni Tab", () => {
+  render(arbol());
+  pasa(OCULTAR_MS);
+  expect(oculta()).toBe(true);
+  act(() => screen.getByRole("button", { name: "Reloj" }).focus());
+  expect(oculta()).toBe(false);
+});
+
 it("no se oculta con algo abierto, el foco dentro, texto seleccionado o un error; al terminar, sí", () => {
   render(arbol(<p>Texto del libro</p>));
   const reloj = screen.getByRole("button", { name: "Reloj" });

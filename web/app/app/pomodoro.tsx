@@ -311,7 +311,7 @@ export function Pomodoro({ userId }: { userId: string }) {
           id="pomodoro-panel"
           role="dialog"
           aria-label="Pomodoro"
-          className="aparece-sube fixed top-12 right-4 z-30 group-data-lector/barra:top-auto group-data-lector/barra:bottom-28 md:group-data-lector/barra:absolute md:group-data-lector/barra:right-0 md:group-data-lector/barra:bottom-[calc(100%+0.75rem)] flex max-h-[calc(100dvh-4rem)] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-y-auto gap-4 rounded-block border border-line bg-sheet p-4 text-sm text-ink shadow-lg"
+          className="aparece-sube fixed top-12 right-4 z-30 group-data-lector/barra:top-auto group-data-lector/barra:max-h-[calc(100dvh-8rem)] group-data-lector/barra:bottom-28 md:group-data-lector/barra:absolute md:group-data-lector/barra:right-0 md:group-data-lector/barra:bottom-[calc(100%+0.75rem)] flex max-h-[calc(100dvh-4rem)] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-y-auto gap-4 rounded-block border border-line bg-sheet p-4 text-sm text-ink shadow-lg"
         >
           {/* El tiempo, la fase y pausar o seguir están en la pastilla, justo encima. */}
           {state && (

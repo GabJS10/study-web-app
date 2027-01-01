@@ -113,7 +113,7 @@ En dos PR, sin cambios en la base de datos.
 **PR 1, la página sola:**
 1. **Sin marco:** en el lector no hay barra lateral, fila superior ni cabecera. La preferencia de barra plegada no cambia al salir.
 2. **Píldora flotante abajo:** volver a la biblioteca, título (abre la ficha), «Volver a la p. N», página, «Aspecto» (zoom y tono de la hoja), «Notas» (Subrayados, Referencias y Colores), pomodoro y asistente. Es la misma fila superior de la app con otro aspecto (`web/app/app/marco.tsx`), así que el pomodoro y el asistente no se desmontan al entrar o salir.
-3. **Se oculta a los 2 segundos**, según `useChromeVisibility.ts` de Atril. Vuelve al mover el ratón, pulsar Tab o tocar la hoja. No se oculta con el foco dentro, un menú o panel abierto, texto seleccionado o un error a la vista.
+3. **Se oculta a los 2 segundos**, según `useChromeVisibility.ts` de Atril. Vuelve al mover el ratón, pulsar Tab, tocar la hoja o si algo de dentro recibe el foco. No se oculta con el foco de teclado dentro (el de un clic no cuenta), un menú o panel abierto, texto seleccionado o un error a la vista.
 4. **Las notas empiezan cerradas**, salvo que se llegue a un subrayado desde un enlace o la búsqueda. En el celular taparían la hoja: se abren solo con su botón.
 
 **PR 2, el libro a mano:**
