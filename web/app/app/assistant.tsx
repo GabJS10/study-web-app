@@ -111,6 +111,7 @@ export function Assistant() {
   const alcance = useRef(scopeKey); // el alcance a la vista: un borrado que termina después de cambiarlo no toca el nuevo
   useEffect(() => void (alcance.current = scopeKey), [scopeKey]);
   const soltarCarga = useRef(() => {}); // descarta el historial que todavía no llegó (al borrar el chat)
+  const aLaVista = useRef(""); // alcance de la conversación a la vista: al cambiarlo se vacía, sin esperar al historial nuevo
   const [cargado, setCargado] = useState(""); // alcance cuyo historial está a la vista: solo ese se puede borrar
   useEffect(() => {
     if (!open || !scope) return;
@@ -118,6 +119,10 @@ export function Assistant() {
     let live = true; // el historial de un alcance anterior que llega tarde no pisa al actual
     soltarCarga.current = () => void (live = false);
     const key = scopeKey;
+    if (aLaVista.current !== key) {
+      aLaVista.current = key;
+      setTurns([]);
+    }
     api
       .listAssistantMessages(scope)
       .then((r) => {

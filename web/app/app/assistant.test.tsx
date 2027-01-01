@@ -70,6 +70,23 @@ describe("panel del asistente", () => {
     await vi.waitFor(() => expect(pedidos().at(-1)).toContain("scope_type=subject"));
   });
 
+  it("al entrar en un libro no queda a la vista la conversación de la Sala, aunque falle la del libro", async () => {
+    const normal = globalThis.fetch;
+    globalThis.fetch = vi.fn((u: RequestInfo | URL, i?: RequestInit) => {
+      if (!String(u).startsWith("/api/v1/assistant/messages")) return normal(u, i);
+      if (String(u).includes("scope_type=document")) return Promise.reject(new TypeError("sin conexión"));
+      return Promise.resolve(json({ items: [{ id: "q1", question: "de la Sala", answer: "r", found: true, citations: [] }], next_cursor: null }));
+    }) as typeof fetch;
+    render(<Assistant />);
+    fireEvent.click(screen.getByRole("button", { name: "Asistente" }));
+    await screen.findByText("de la Sala");
+    act(() => notifyPageOpen({ subject_id: SUBJECT.id, page_id: null, document_id: DOC.id }));
+    await screen.findByText("Responde con este libro.");
+    expect(screen.queryByText("de la Sala")).toBeNull();
+    act(() => notifyPageOpen(null));
+    await screen.findByText("de la Sala"); // al volver, la suya
+  });
+
   it("sin clave de OpenRouter: dice qué pasa, lleva a Perfil y conserva la pregunta", async () => {
     askResponse = () => json({ error: { code: "ai_key_missing", message: "Para usar la IA, agrega tu clave." } }, 409);
     await preguntar("¿Qué es el costo?");
