@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Repaso (fase 6): tarjetas que vencen hoy y quizzes. La API va simulada.
+// Recordar: tarjetas que vencen hoy y quizzes. La API va simulada.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,7 +22,7 @@ const h = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({
   useSearchParams: () => h.search,
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
-  usePathname: () => "/app/repaso",
+  usePathname: () => "/app/recordar",
 }));
 vi.mock("@/lib/api-client", () => ({
   api: h.api,
@@ -36,7 +36,7 @@ vi.mock("@/lib/api-client", () => ({
 }));
 vi.mock("../../sign-out-button", () => ({ SignOutButton: () => null }));
 
-const { Repaso } = await import("./repaso");
+const { Recordar } = await import("./recordar");
 const { Sidebar } = await import("../sidebar");
 
 const S = "0193f0aa-0000-7000-8000-0000000000a1";
@@ -47,6 +47,7 @@ const card = (id: string, front: string, extra: Partial<Flashcard> = {}): Flashc
   back: `Respuesta de ${front}`,
   highlight_id: null,
   page_id: null,
+  source: null,
   origin: "ai",
   due: "2026-12-05T10:00:00Z",
   state: "new",
@@ -78,7 +79,7 @@ beforeEach(() => {
   h.api.listSubjects.mockResolvedValue({ items: [{ id: S, name: "Costos I" }] });
   h.api.listPages.mockResolvedValue({ items: [] });
   h.api.listFlashcards.mockResolvedValue({
-    items: [card("c1", "Primera", { highlight_id: "h1" }), card("c2", "Segunda", { page_id: "p1", source_trashed: true })],
+    items: [card("c1", "Primera", { highlight_id: "h1", source: { title: "Contabilidad", page: 12 } }), card("c2", "Segunda", { page_id: "p1", source_trashed: true })],
     next_cursor: null,
   });
   h.api.reviewFlashcard.mockImplementation(async (id: string) => ({ flashcard: card(id, "x"), review: {} }));
@@ -94,13 +95,13 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("repaso: tarjetas", () => {
+describe("recordar: tarjetas", () => {
   it("con teclado: espacio muestra la respuesta y 1–4 califican; al final, «Nada más por hoy»", async () => {
-    render(<Repaso />);
+    render(<Recordar />);
     expect(await screen.findByText("Primera")).toBeTruthy();
     expect(h.api.listFlashcards).toHaveBeenCalledWith(expect.objectContaining({ due: "today", tz: expect.any(String) }));
     expect(screen.queryByText("Respuesta de Primera")).toBeNull();
-    expect(screen.getByRole("link", { name: /Ir al origen/ }).getAttribute("href")).toBe("/app/go/highlight/h1");
+    expect(screen.getByRole("link", { name: "Contabilidad, p. 12" }).getAttribute("href")).toBe("/app/go/highlight/h1");
 
     fireEvent.keyDown(window, { key: " " });
     expect(screen.getByText("Respuesta de Primera")).toBeTruthy();
@@ -119,7 +120,7 @@ describe("repaso: tarjetas", () => {
   });
 
   it("filtrar por materia vuelve a pedir las tarjetas de esa materia", async () => {
-    render(<Repaso />);
+    render(<Recordar />);
     await screen.findByText("Primera");
     fireEvent.change(await screen.findByLabelText("Sala"), { target: { value: S } });
     await waitFor(() => expect(h.api.listFlashcards).toHaveBeenLastCalledWith(expect.objectContaining({ subject_id: S })));
@@ -127,7 +128,7 @@ describe("repaso: tarjetas", () => {
 
   it("con ?subject_id= abre ya filtrado por esa materia (enlace «Empezar» de Hoy)", async () => {
     h.search = new URLSearchParams({ subject_id: S });
-    render(<Repaso />);
+    render(<Recordar />);
     await screen.findByText("Primera");
     expect(h.api.listFlashcards).toHaveBeenCalledWith(expect.objectContaining({ subject_id: S }));
     expect(h.api.listFlashcards).not.toHaveBeenCalledWith(expect.not.objectContaining({ subject_id: S }));
@@ -138,7 +139,7 @@ describe("repaso: tarjetas", () => {
     h.search = new URLSearchParams({ subject_id: S });
     const { rerender } = render(
       <Activity mode="visible">
-        <Repaso />
+        <Recordar />
       </Activity>,
     );
     const sel = (await screen.findByLabelText("Sala")) as HTMLSelectElement;
@@ -146,12 +147,12 @@ describe("repaso: tarjetas", () => {
     expect(sel.value).toBe("");
     rerender(
       <Activity mode="hidden">
-        <Repaso />
+        <Recordar />
       </Activity>,
     );
     rerender(
       <Activity mode="visible">
-        <Repaso />
+        <Recordar />
       </Activity>,
     );
     await waitFor(() => expect(((screen.getByLabelText("Sala")) as HTMLSelectElement).value).toBe(S));
@@ -161,7 +162,7 @@ describe("repaso: tarjetas", () => {
     "?subject_id= inválido (%s) cae a «Todas»",
     async (_, bad) => {
       h.search = new URLSearchParams({ subject_id: bad });
-      render(<Repaso />);
+      render(<Recordar />);
       await waitFor(() => expect(h.api.listFlashcards).toHaveBeenLastCalledWith(expect.not.objectContaining({ subject_id: expect.anything() })));
       expect(((await screen.findByLabelText("Sala")) as HTMLSelectElement).value).toBe("");
       expect(h.api.listFlashcards).not.toHaveBeenCalledWith(expect.objectContaining({ subject_id: "foo" }));
@@ -170,7 +171,7 @@ describe("repaso: tarjetas", () => {
 
   it("?subject_id= en mayúsculas filtra igual por esa materia", async () => {
     h.search = new URLSearchParams({ subject_id: S.toUpperCase() });
-    render(<Repaso />);
+    render(<Recordar />);
     await waitFor(() => expect(((screen.getByLabelText("Sala")) as HTMLSelectElement).value).toBe(S));
     expect(h.api.listFlashcards).toHaveBeenLastCalledWith(expect.objectContaining({ subject_id: S }));
   });
@@ -178,13 +179,13 @@ describe("repaso: tarjetas", () => {
   it("si no cargan las materias, repasa sin filtro aunque ?subject_id= sea un UUID", async () => {
     h.api.listSubjects.mockRejectedValue(new Error("sin red"));
     h.search = new URLSearchParams({ subject_id: S });
-    render(<Repaso />);
+    render(<Recordar />);
     await waitFor(() => expect(h.api.listFlashcards).toHaveBeenLastCalledWith(expect.not.objectContaining({ subject_id: expect.anything() })));
   });
 
   it("un error al cargar se puede reintentar", async () => {
     h.api.listFlashcards.mockRejectedValueOnce(new Error("Sin conexión con el servidor."));
-    render(<Repaso />);
+    render(<Recordar />);
     expect((await screen.findByRole("alert")).textContent).toContain("Sin conexión");
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(await screen.findByText("Primera")).toBeTruthy();
@@ -192,7 +193,7 @@ describe("repaso: tarjetas", () => {
 
   it("un error al calificar deja la tarjeta para volver a intentarlo", async () => {
     h.api.reviewFlashcard.mockRejectedValueOnce(new Error("Falló"));
-    render(<Repaso />);
+    render(<Recordar />);
     await screen.findByText("Primera");
     fireEvent.keyDown(window, { key: " " });
     fireEvent.keyDown(window, { key: "4" });
@@ -204,7 +205,7 @@ describe("repaso: tarjetas", () => {
   });
 });
 
-describe("repaso: revisión de la interfaz", () => {
+describe("recordar: revisión de la interfaz", () => {
   it("al volver a la ruta (Activity) empieza de nuevo: primera página sin repetir tarjetas y contadores en cero", async () => {
     h.api.listFlashcards
       .mockResolvedValueOnce({ items: [card("c1", "Primera")], next_cursor: "k" })
@@ -212,7 +213,7 @@ describe("repaso: revisión de la interfaz", () => {
       .mockResolvedValue({ items: [card("c2", "Segunda"), card("c3", "Tercera")], next_cursor: null });
     const ui = (mode: "visible" | "hidden") => (
       <Activity mode={mode}>
-        <Repaso />
+        <Recordar />
       </Activity>
     );
     const r = render(ui("visible"));
@@ -230,7 +231,7 @@ describe("repaso: revisión de la interfaz", () => {
 
   it("calificar de nuevo tras un fallo (con la tecla o «Reintentar») usa el mismo id de repaso", async () => {
     h.api.reviewFlashcard.mockRejectedValueOnce(new Error("Falló")).mockRejectedValueOnce(new Error("Falló"));
-    render(<Repaso />);
+    render(<Recordar />);
     await screen.findByText("Primera");
     fireEvent.keyDown(window, { key: " " });
     fireEvent.keyDown(window, { key: "4" });
@@ -247,7 +248,7 @@ describe("repaso: revisión de la interfaz", () => {
 
   it("«Reintentar» manda la misma hora: si el primer envío sí se guardó, el servidor lo reconoce", async () => {
     h.api.reviewFlashcard.mockRejectedValueOnce(new Error("Falló"));
-    render(<Repaso />);
+    render(<Recordar />);
     await screen.findByText("Primera");
     fireEvent.keyDown(window, { key: " " });
     fireEvent.keyDown(window, { key: "3" });
@@ -261,7 +262,7 @@ describe("repaso: revisión de la interfaz", () => {
 
   it("si el servidor dice que ese repaso ya existe (otra nota tras un fallo), la tarjeta ya quedó calificada y se pasa a la siguiente", async () => {
     h.api.reviewFlashcard.mockRejectedValueOnce(new Error("Falló")).mockRejectedValueOnce(Object.assign(new Error("Ese ID ya existe con otros datos."), { code: "id_conflict" }));
-    render(<Repaso />);
+    render(<Recordar />);
     await screen.findByText("Primera");
     fireEvent.keyDown(window, { key: " " });
     fireEvent.keyDown(window, { key: "4" });
@@ -272,12 +273,12 @@ describe("repaso: revisión de la interfaz", () => {
   });
 
   it("espacio sobre un botón o enlace es del botón; tras calificar el foco va a «Mostrar respuesta» y al final al mensaje", async () => {
-    render(<Repaso />);
+    render(<Recordar />);
     await screen.findByText("Primera");
-    const link = screen.getByRole("link", { name: /Ir al origen/ });
+    const link = screen.getByRole("link", { name: "Contabilidad, p. 12" });
     fireEvent.keyDown(link, { key: " " });
     expect(screen.queryByText("Respuesta de Primera")).toBeNull();
-    fireEvent.keyDown(screen.getByRole("tab", { name: "Tarjetas" }), { key: " " });
+    fireEvent.keyDown(screen.getByRole("button", { name: /Mostrar respuesta/ }), { key: " " });
     expect(screen.queryByText("Respuesta de Primera")).toBeNull();
     fireEvent.keyDown(window, { key: " " });
     fireEvent.keyDown(window, { key: "3" });
@@ -291,8 +292,7 @@ describe("repaso: revisión de la interfaz", () => {
 
   it("terminar un quiz de nuevo tras un fallo usa el mismo id de intento; «Repetir» usa otro", async () => {
     h.api.createAttempt.mockRejectedValueOnce(new Error("Falló"));
-    render(<Repaso />);
-    fireEvent.click(screen.getByRole("tab", { name: "Quizzes" }));
+    render(<Recordar />);
     fireEvent.click(await screen.findByRole("button", { name: /Costos/ }));
     fireEvent.click(within(await screen.findByRole("radiogroup", { name: /costo fijo/ })).getByLabelText("No cambia"));
     fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
@@ -313,10 +313,9 @@ describe("repaso: revisión de la interfaz", () => {
   });
 });
 
-describe("repaso: quizzes", () => {
+describe("recordar: quizzes", () => {
   it("se responde una pregunta por pantalla y al final muestra el puntaje con la cita como texto", async () => {
-    render(<Repaso />);
-    fireEvent.click(screen.getByRole("tab", { name: "Quizzes" }));
+    render(<Recordar />);
     const item = await screen.findByRole("button", { name: /Costos/ });
     expect(item.textContent).toContain("Último intento: 1 de 2");
     fireEvent.click(item);
@@ -343,11 +342,38 @@ describe("repaso: quizzes", () => {
   });
 });
 
+describe("recordar: quizzes guardados", () => {
+  it("sin ninguno no se nombran; con un quiz abierto las teclas no califican la tarjeta", async () => {
+    h.api.listQuizzes.mockResolvedValueOnce({ items: [] });
+    const { unmount } = render(<Recordar />);
+    await screen.findByText("Primera");
+    expect(screen.queryByText(/quiz/i)).toBeNull();
+    expect(screen.queryByRole("tab")).toBeNull();
+    unmount();
+
+    render(<Recordar />);
+    await screen.findByText("Primera");
+    fireEvent.keyDown(window, { key: " " });
+    fireEvent.click(await screen.findByRole("button", { name: /Costos/ }));
+    await screen.findByRole("radiogroup");
+    fireEvent.keyDown(window, { key: "3" });
+    expect(h.api.reviewFlashcard).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Salir" }));
+    await screen.findByText("Primera");
+  });
+
+  it("una tarjeta de un cuaderno muestra su título y enlaza a él", async () => {
+    h.api.listFlashcards.mockResolvedValue({ items: [card("c3", "Tercera", { page_id: "p9", source: { title: "", page: null } })], next_cursor: null });
+    render(<Recordar />);
+    expect((await screen.findByRole("link", { name: "Sin título" })).getAttribute("href")).toBe("/app/p/p9");
+  });
+});
+
 describe("barra lateral", () => {
-  it("el enlace «Repaso» muestra cuántas tarjetas vencen hoy", async () => {
+  it("el enlace «Recordar» muestra cuántas tarjetas vencen hoy", async () => {
     render(<Sidebar />);
-    const link = screen.getByRole("link", { name: /Repaso/ });
-    expect(link.getAttribute("href")).toBe("/app/repaso");
+    const link = screen.getByRole("link", { name: /Recordar/ });
+    expect(link.getAttribute("href")).toBe("/app/recordar");
     await waitFor(() => expect(link.textContent).toContain("7"));
   });
 
@@ -358,7 +384,7 @@ describe("barra lateral", () => {
       .mockReturnValueOnce(new Promise((r) => (vieja = r)))
       .mockResolvedValueOnce({ count: 3, by_subject: [] });
     render(<Sidebar />);
-    const link = screen.getByRole("link", { name: /Repaso/ });
+    const link = screen.getByRole("link", { name: /Recordar/ });
     await waitFor(() => expect(link.textContent).toContain("7"));
     act(() => void window.dispatchEvent(new Event("estudio:flashcards-changed")));
     act(() => void window.dispatchEvent(new Event("estudio:flashcards-changed")));
@@ -371,18 +397,6 @@ describe("barra lateral", () => {
     h.api.dueCount.mockRejectedValue(new Error("x"));
     render(<Sidebar />);
     await waitFor(() => expect(h.api.dueCount).toHaveBeenCalled());
-    expect(screen.getByRole("link", { name: "Repaso" })).toBeTruthy();
-  });
-
-  it("la pestaña va en la URL: ?tab=quizzes la abre y cambiarla la actualiza", async () => {
-    h.search = new URLSearchParams({ tab: "quizzes" });
-    window.history.replaceState(null, "", "/app/repaso?tab=quizzes&subject_id=x");
-    render(<Repaso />);
-    await waitFor(() => expect(screen.getByRole("tab", { name: "Quizzes" }).getAttribute("aria-selected")).toBe("true"));
-    fireEvent.click(screen.getByRole("tab", { name: "Tarjetas" }));
-    expect(window.location.search).toBe("?subject_id=x");
-    fireEvent.click(screen.getByRole("tab", { name: "Quizzes" }));
-    expect(window.location.search).toBe("?subject_id=x&tab=quizzes");
-    window.history.replaceState(null, "", "/");
+    expect(screen.getByRole("link", { name: "Recordar" })).toBeTruthy();
   });
 });

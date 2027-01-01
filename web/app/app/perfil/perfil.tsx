@@ -9,7 +9,7 @@ import { aplicarTema, leerTema, suscribirTema, type Tema } from "@/lib/tema";
 import type { AiKey, CreateMemory, Memory, MemoryKind, TopicMastery } from "@/lib/api-types";
 import { confirmar } from "../confirmar";
 import { hrefFor } from "../references";
-import { Alert, BTN, PRIMARY, type Failure } from "../repaso/repaso";
+import { Alert, BTN, PRIMARY, type Failure } from "../recordar/recordar";
 import { Modelo } from "./modelo";
 
 const GROUPS: [MemoryKind, string, string][] = [

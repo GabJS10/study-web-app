@@ -211,8 +211,8 @@ export function Sidebar() {
           Cuadernos
         </Enlace>
         <Enlace
-          href="/app/repaso"
-          activo={pathname === "/app/repaso"}
+          href="/app/recordar"
+          activo={pathname === "/app/recordar"}
           icono={
             <>
               <rect x="3" y="6" width="14" height="14" rx="2" />
@@ -220,7 +220,7 @@ export function Sidebar() {
             </>
           }
         >
-          Repaso
+          Recordar
           {due > 0 && (
             <span className="cifra ml-auto rounded-[4px] bg-accent-soft px-1.5 text-[11px] text-accent-ink">
               {due}

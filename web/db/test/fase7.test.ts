@@ -356,6 +356,21 @@ describe("Hoy", () => {
     });
   });
 
+  it("racha: cuenta el día local en que se avanzó en algún libro; corregir hacia atrás no, ni lo leído por otra cuenta", async () => {
+    const [u, otro] = [await usuario(), await usuario()];
+    const libro = async (de: string) => (await readings.create(de, { id: id(), title: "L", position: "a0", total_pages: 100 })).reading.id;
+    const [a, b] = [await libro(u), await libro(u)];
+    const leer = (de: string, r: string, iso: string, pages: number) => withUser(de, (tx) => tx.insert(readingLog).values({ userId: de, readingId: r, pages, createdAt: iso }));
+    await leer(u, a, "2027-03-05T14:00:00Z", 2); // hoy en Bogotá
+    await leer(u, a, "2027-03-05T04:00:00Z", 1); // 23:00 del 4
+    await leer(u, a, "2027-03-03T15:00:00Z", -30); // el 3: un libro se corrige y el otro avanza
+    await leer(u, b, "2027-03-03T15:00:00Z", 1);
+    await leer(u, a, "2027-03-02T15:00:00Z", 5); // el 2: avanzar y volver atrás no suma
+    await leer(u, a, "2027-03-02T16:00:00Z", -5);
+    await leer(otro, await libro(otro), "2027-03-02T15:00:00Z", 9);
+    expect((await today.get(u, { tz: "America/Bogota" }, NOW)).streak).toEqual({ days: 3, studied_today: true, focus_minutes_today: 0 });
+  });
+
   it("racha y minutos de pomodoro de hoy; un día vacío la corta", async () => {
     const u = await usuario();
     const s = await materia(u);

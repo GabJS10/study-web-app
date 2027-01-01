@@ -8,7 +8,7 @@ import type { Highlight, Reading, Subject, Today } from "@/lib/api-types";
 import { COLOR_BG } from "@/lib/highlight-colors";
 import { colorDe } from "../color-materia";
 import { abrirAnadir } from "./abrir-anadir";
-import { ARRASTRE_LIBRO, avance, cambiarSala, cuantos, ORDENES, porcentaje, useBiblioteca } from "./datos";
+import { ARRASTRE_LIBRO, avance, cambiarSala, cuantos, metaDe, ORDENES, porcentaje, useBiblioteca } from "./datos";
 import { Aviso, PAGINA, PRIMARIO } from "./estante";
 import { MenuLibro, PaginaActual } from "./menu-libro";
 import { arrastrable, Avance, Libros, Portada, rutaDe, TarjetaLibro } from "./portada";
@@ -136,6 +136,7 @@ function SeguirLeyendo({ libro, onError }: { libro: Reading; onError: (m: string
   }, [doc]);
   const ruta = rutaDe(libro);
   const valor = avance(libro);
+  const meta = metaDe(libro);
   return (
     <section
       aria-label="Seguir leyendo"
@@ -158,6 +159,7 @@ function SeguirLeyendo({ libro, onError }: { libro: Reading; onError: (m: string
             )}
           </div>
         )}
+        {meta && <p className="cifra text-ink-2">{meta}</p>}
         <div className="mt-2 flex items-center gap-2">
           {doc ? (
             <Link href={ruta} className={PRIMARIO}>
@@ -184,6 +186,7 @@ function SeguirLeyendo({ libro, onError }: { libro: Reading; onError: (m: string
 
 function Fila({ libro }: { libro: Reading }) {
   const valor = avance(libro);
+  const meta = metaDe(libro);
   return (
     <Link href={rutaDe(libro)} {...arrastrable(libro)} className="flex h-full items-center gap-4 rounded-block bg-sheet p-3.5 hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent">
       <Portada libro={libro} sinAutor className="w-14" />
@@ -196,6 +199,7 @@ function Fila({ libro }: { libro: Reading }) {
             <span className="cifra text-xs text-muted">{porcentaje(valor)}</span>
           </span>
         )}
+        {meta && <span className="cifra text-xs text-ink-2">{meta}</span>}
       </span>
     </Link>
   );

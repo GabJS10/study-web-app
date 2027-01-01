@@ -42,7 +42,7 @@ describe("flashcards", () => {
     const t = tarjeta({ page_id: p });
     const a = await flashcards.create(u, { items: [t] });
     expect(a.created).toBe(true);
-    expect(a.items[0]).toMatchObject({ subject_id: s, page_id: p, state: "new", reps: 0, source_trashed: false });
+    expect(a.items[0]).toMatchObject({ subject_id: s, page_id: p, state: "new", reps: 0, source_trashed: false, source: { title: "Apuntes", page: null } });
     const b = await flashcards.create(u, { items: [t] });
     expect(b.created).toBe(false);
     expect(b.items).toEqual(a.items);
@@ -119,6 +119,8 @@ describe("flashcards", () => {
     const { hId } = await subrayado(u, s);
     const [c, borrada] = (await flashcards.create(u, { items: [tarjeta({ highlight_id: hId }), tarjeta({ subject_id: s })] })).items;
     expect(c.subject_id).toBe(s);
+    expect(c.source).toEqual({ title: "Libro", page: 3 });
+    expect(borrada.source).toBeNull();
     await flashcards.remove(u, borrada.id);
     expect((await flashcards.list(u, {})).items.map((x) => x.id)).toEqual([c.id]);
 

@@ -124,7 +124,7 @@ En dos PR, sin cambios en la base de datos.
 
 Queda fuera: editar un cuaderno al lado del PDF, y elegir el alcance del asistente (fase 5).
 
-### 5. IA, Recordar y metas
+### 5. IA, Recordar y metas — ✅ completada (PR #79 y #80)
 En dos PR, sin cambios en la base de datos.
 
 **PR 1, el asistente elige dónde buscar:**

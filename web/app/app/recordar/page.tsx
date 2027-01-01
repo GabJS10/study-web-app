@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Repaso } from "./repaso";
+import { Recordar } from "./recordar";
 
-export const metadata: Metadata = { title: "Repaso · Atril" };
+export const metadata: Metadata = { title: "Recordar · Atril" };
 
 // cacheComponents: useSearchParams va dentro de <Suspense>.
-export default function RepasoPage() {
+export default function RecordarPage() {
   return (
     <Suspense fallback={<p className="p-6 text-muted">Cargando…</p>}>
-      <Repaso />
+      <Recordar />
     </Suspense>
   );
 }

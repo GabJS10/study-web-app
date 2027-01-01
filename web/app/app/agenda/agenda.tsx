@@ -10,7 +10,7 @@ import { addMonths, byPosition, dropInColumn, fechaCorta, groupByDay, localDay, 
 import { positionAtEnd } from "@/lib/tree";
 import { CuadroMateria } from "../color-materia";
 import { confirmar } from "../confirmar";
-import { PRIMARY } from "../repaso/repaso";
+import { PRIMARY } from "../recordar/recordar";
 
 type View = "table" | "calendar" | "board";
 type Kind = "task" | "exam" | "reading";

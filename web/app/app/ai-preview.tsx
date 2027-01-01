@@ -281,8 +281,8 @@ export function AiPreview(p: {
         </p>
       )}
       {saved && (p.command === "flashcards" || p.command === "quiz") && (
-        <Link href="/app/repaso" className="text-sm text-accent-ink underline">
-          Ir a Repaso
+        <Link href="/app/recordar" className="text-sm text-accent-ink underline">
+          Ir a Recordar
         </Link>
       )}
 

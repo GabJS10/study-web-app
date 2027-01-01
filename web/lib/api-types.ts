@@ -373,6 +373,8 @@ export type Flashcard = {
   back: string;
   highlight_id: Id | null;
   page_id: Id | null;
+  /** De dónde sale: su libro y la página del subrayado, o su cuaderno (`page` null). null si solo es de una Sala. */
+  source: { title: string; page: number | null } | null;
   origin: "ai" | "manual";
   due: string;
   state: FlashcardState;

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiRequestError } from "@/lib/api-client";
 import type { AiSettings, ModelComparison } from "@/lib/api-types";
-import { Alert, BTN, type Failure } from "../repaso/repaso";
+import { Alert, BTN, type Failure } from "../recordar/recordar";
 
 export function Modelo() {
   const [models, setModels] = useState<ModelComparison[] | null>(null);

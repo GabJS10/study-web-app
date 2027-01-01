@@ -34,7 +34,7 @@ Para añadir un libro, suelta el PDF en cualquier pantalla: la portada, el color
 
 ### Repasar, planear y buscar
 
-- **Repaso:** tarjetas con repetición espaciada (FSRS) y quizzes.
+- **Recordar:** tarjetas con repetición espaciada (FSRS), cada una con el libro y la página de donde sale.
 - **Agenda:** tareas, exámenes y lecturas en tabla, calendario o tablero.
 - **Buscar** (<kbd>Ctrl</kbd>+<kbd>K</kbd>): páginas, notas, subrayados y el texto de los PDF.
 - **Sesión de lectura** (un pomodoro) con ruidos de fondo, que cuenta los minutos por Sala.
