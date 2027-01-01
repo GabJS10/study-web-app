@@ -24,6 +24,14 @@ describe("pomodoro", () => {
     ]);
   });
 
+  it("la sesión lleva el libro abierto al empezar la fase; una guardada sin él sigue valiendo", () => {
+    const s = start(d, 0, id(), { ...ctx, reading_id: "l1" });
+    const r = advance(s, d, 25 * M, { ...ctx, reading_id: "l2" });
+    expect(r.finished).toMatchObject({ reading_id: "l1" });
+    expect(stop(r.state, 26 * M)).toMatchObject({ reading_id: "l2" });
+    expect(stop(start(d, 0, id(), ctx), M)).toMatchObject({ reading_id: null });
+  });
+
   it("antes de la hora de fin no cambia ni registra nada", () => {
     const s = start(d, 0, id(), ctx);
     expect(advance(s, d, 25 * M - 1, ctx)).toEqual({ state: s, finished: null });

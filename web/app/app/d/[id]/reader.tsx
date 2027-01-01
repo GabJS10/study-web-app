@@ -1,7 +1,7 @@
 "use client";
 
 // Lector de PDF (fase 5): controles en la píldora del marco (página, zoom, notas), visor con subrayado y notas al margen, mapa de subrayados y un panel
-// lateral para las referencias o la leyenda de colores editable. `?page=N` y `?h=<id>` abren en ese lugar.
+// lateral para las referencias, los cuadernos del libro o la leyenda de colores editable. `?page=N` y `?h=<id>` abren en ese lugar.
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import { api, notifyLibraryChanged } from "@/lib/api-client";
 import type { Document, Highlight, HighlightColor, HighlightLabels, HighlightPosition, Id, Note } from "@/lib/api-types";
 import { COLOR_BG, COLOR_NAMES, COLORS, DEFAULT_LABELS } from "@/lib/highlight-colors";
 import { AiPreview } from "../../ai-preview";
+import { Cuadernos } from "../../biblioteca/cuadernos";
 import { completarLibro } from "../../biblioteca/portada-pdf";
 import { askAbout } from "../../assistant";
 import { RESULTADO } from "../../buscar/abrir";
@@ -36,10 +37,11 @@ const THEMES: [SheetTheme, string][] = [
   ["sepia", "Sepia"],
   ["auto", "Auto"],
 ];
-type Panel = "margen" | "refs" | "colores";
+type Panel = "margen" | "refs" | "cuadernos" | "colores";
 const PANELES: [Panel, string][] = [
   ["margen", "Subrayados"],
   ["refs", "Referencias"],
+  ["cuadernos", "Cuadernos"],
   ["colores", "Colores"],
 ];
 const ATRAS = "M19 12H5M12 19l-7-7 7-7";
@@ -202,14 +204,15 @@ export function Reader({ id }: { id: Id }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [page, pages]);
 
-  // El asistente (y el pomodoro) toman como alcance la materia del PDF abierto.
+  // El asistente pregunta a este libro, y la sesión de lectura se liga a él y a su Sala.
   const cargado = !!doc;
   const subjectId = doc?.subject_ids[0] ?? null;
+  const readingId = doc?.reading_id;
   useEffect(() => {
     if (!cargado) return;
-    notifyPageOpen({ subject_id: subjectId, page_id: null, document_id: id });
+    notifyPageOpen({ subject_id: subjectId, page_id: null, reading_id: readingId, document_id: id });
     return () => notifyPageOpen(null);
-  }, [cargado, subjectId, id]);
+  }, [cargado, subjectId, readingId, id]);
 
   const notesOf = useMemo(() => {
     const m = new Map<Id, Note[]>();
@@ -436,7 +439,7 @@ export function Reader({ id }: { id: Id }) {
         // Lo abierto desde un botón, encima de la píldora.
         <div
           onKeyDown={escapeCierraAspecto}
-          className="aparece-sube absolute inset-x-0 bottom-[calc(100%+0.5rem)] mx-auto flex w-fit max-w-full items-center gap-1 rounded-block border border-line bg-sheet p-1.5 shadow-sheet"
+          className="aparece-sube absolute inset-x-0 bottom-[calc(100%+0.5rem)] mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-1 rounded-block border border-line bg-sheet p-1.5 shadow-sheet"
         >
           {aspecto ? (
             <>
@@ -536,7 +539,7 @@ export function Reader({ id }: { id: Id }) {
         {panel === "margen" && orden.length > 0 && <Mapa orden={orden} page={page} sel={sel} onIr={(h) => go({ highlightId: h.id, desvio: true })} />}
         <aside
           id="lector-panel"
-          hidden={panel !== "refs" && panel !== "colores"}
+          hidden={!panel || panel === "margen"}
           aria-label="Panel del lector"
           className="entra-derecha relative flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-sheet p-3 max-lg:pb-36"
         >
@@ -544,6 +547,7 @@ export function Reader({ id }: { id: Id }) {
           <div hidden={panel !== "colores"}>
             <Legend labels={labels} onSave={(l) => run(async () => (setLabels(await api.putHighlightLabels(l)), true))} />
           </div>
+          {panel === "cuadernos" && <Cuadernos libro={doc.reading_id} />}
           {panel === "refs" && (
             <References
               targets={[{ type: "document", id }, ...highlights.map((h) => ({ type: "highlight" as const, id: h.id }))]}

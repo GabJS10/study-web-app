@@ -90,13 +90,14 @@ export function PageView({ id }: { id: string }) {
     });
   }, [load]);
 
-  // El pomodoro liga cada sesión a la página y materia abiertas.
+  // La sesión de lectura se liga a la página abierta y a su Sala o su libro.
   const subjectId = page?.subject_id;
+  const readingId = page?.reading_id;
   useEffect(() => {
     if (subjectId === undefined) return; // null: una página suelta o de un libro
-    notifyPageOpen({ subject_id: subjectId, page_id: id });
+    notifyPageOpen({ subject_id: subjectId, page_id: id, reading_id: readingId });
     return () => notifyPageOpen(null);
-  }, [subjectId, id]);
+  }, [subjectId, readingId, id]);
 
   function flush(baseVersion?: number): Promise<void> {
     clearTimeout(timer.current);

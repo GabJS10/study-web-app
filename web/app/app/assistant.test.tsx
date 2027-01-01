@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { askAbout, Assistant, preguntarAlAsistente } from "./assistant";
 import { confirmar } from "./confirmar";
+import { notifyPageOpen } from "./pomodoro";
 
 vi.mock("./confirmar", () => ({ confirmar: vi.fn() }));
 
@@ -55,6 +56,35 @@ describe("panel del asistente", () => {
     expect(document.activeElement).toBe(caja);
     await screen.findByText(/36 de 500/);
     expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith("/assistant/ask"))).toBe(false);
+  });
+
+  it("en el lector pregunta al libro abierto aunque esté en una Sala; al salir vuelve a la Sala", async () => {
+    const pedidos = () => vi.mocked(fetch).mock.calls.map(([u]) => String(u)).filter((u) => u.startsWith("/api/v1/assistant/messages"));
+    notifyPageOpen({ subject_id: SUBJECT.id, page_id: null, reading_id: "l1", document_id: DOC.id });
+    render(<Assistant />);
+    fireEvent.click(screen.getByRole("button", { name: "Asistente" }));
+    await screen.findByText("Responde con este libro.");
+    await vi.waitFor(() => expect(pedidos().at(-1)).toContain("scope_type=document"));
+    expect(pedidos().at(-1)).toContain(DOC.id);
+    act(() => notifyPageOpen(null));
+    await vi.waitFor(() => expect(pedidos().at(-1)).toContain("scope_type=subject"));
+  });
+
+  it("al entrar en un libro no queda a la vista la conversación de la Sala, aunque falle la del libro", async () => {
+    const normal = globalThis.fetch;
+    globalThis.fetch = vi.fn((u: RequestInfo | URL, i?: RequestInit) => {
+      if (!String(u).startsWith("/api/v1/assistant/messages")) return normal(u, i);
+      if (String(u).includes("scope_type=document")) return Promise.reject(new TypeError("sin conexión"));
+      return Promise.resolve(json({ items: [{ id: "q1", question: "de la Sala", answer: "r", found: true, citations: [] }], next_cursor: null }));
+    }) as typeof fetch;
+    render(<Assistant />);
+    fireEvent.click(screen.getByRole("button", { name: "Asistente" }));
+    await screen.findByText("de la Sala");
+    act(() => notifyPageOpen({ subject_id: SUBJECT.id, page_id: null, document_id: DOC.id }));
+    await screen.findByText("Responde con este libro.");
+    expect(screen.queryByText("de la Sala")).toBeNull();
+    act(() => notifyPageOpen(null));
+    await screen.findByText("de la Sala"); // al volver, la suya
   });
 
   it("sin clave de OpenRouter: dice qué pasa, lleva a Perfil y conserva la pregunta", async () => {

@@ -84,7 +84,7 @@ describe("ajustes del usuario", () => {
     let entregar!: (s: FocusSettings) => void;
     h.api.getFocusSettings.mockReturnValue(new Promise((r) => (entregar = r)));
     render(<PomodoroDe userId="u1" />);
-    await userEvent.click(screen.getByRole("button", { name: "Iniciar pomodoro" }));
+    await userEvent.click(screen.getByRole("button", { name: "Iniciar la sesión de lectura" }));
     entregar({ ...AJUSTES, focus_minutes: 50 });
     await waitFor(() => expect(reloj()).toMatch(/^(50:00|49:5\d)$/), { timeout: 1500 });
   });
@@ -100,10 +100,10 @@ describe("ajustes del usuario", () => {
     await waitFor(() => expect(reloj()).toMatch(/^0?(2:00|1:5\d)$/), { timeout: 1500 });
   });
 
-  it("[R3-9 / R4-11] borrar el campo Enfoque y escribir 30 guarda 30, no 130", async () => {
+  it("[R3-9 / R4-11] borrar el campo Lectura y escribir 30 guarda 30, no 130", async () => {
     render(<PomodoroDe userId="u1" />);
     await userEvent.click(screen.getByRole("button", { name: /^Quedan/ }));
-    const campo = await screen.findByRole("spinbutton", { name: "Enfoque" });
+    const campo = await screen.findByRole("spinbutton", { name: "Lectura" });
     await userEvent.clear(campo);
     await userEvent.type(campo, "30");
     expect((campo as HTMLInputElement).value).toBe("30");
