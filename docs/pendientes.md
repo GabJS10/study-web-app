@@ -29,12 +29,6 @@ Así, todos los cambios al árbol y a los enlaces de un mismo usuario se hacen u
 - O, en su lugar, impedir los ciclos con un trigger en la base y bloquear con `SELECT … FOR UPDATE` solo las filas involucradas.
 - Mantener los tests de concurrencia de `review.test.ts` ([R1-3], [R2-3]) como garantía.
 
-## 3. El aviso de error de la agenda es genérico (anotado el 1 dic. 2026)
-
-**Qué pasa:** cuando un guardado falla por validación, la agenda (`web/app/app/agenda/agenda.tsx`, el `<p role="alert">`) muestra solo «Datos inválidos.», el `message` genérico de `invalid()` en `web/lib/http.ts`. El detalle llega en la respuesta (`details.fields`, p. ej. `pages_read: "no puede pasar de total_pages"`), pero la interfaz no lo muestra, así que el usuario no sabe qué corregir.
-
-**Qué hacer:** que el aviso muestre los mensajes de `details.fields` (el `ApiRequestError` de `web/lib/api-client.ts` ya los trae en `details`), con el nombre del campo en lenguaje normal («Páginas leídas no puede pasar de las páginas totales»). Conviene hacerlo en un solo lugar para que lo usen también el pomodoro y el editor de páginas.
-
 ## 4. La zona horaria del cupo semanal puede cambiar si Redis se cae (anotado el 4 dic. 2026, CodeRabbit en el PR #2)
 
 **Qué pasa:** la zona que fija el reinicio semanal se guarda en Redis (`rl:<user_id>:tz`, `web/lib/quota.ts`) sin copia en Postgres. Si Redis se cae, el respaldo en memoria usa la zona de la primera pregunta que vio ese proceso. Si Redis vuelve sin sus datos (no tiene persistencia), la próxima pregunta fija una zona nueva. En los dos casos el reinicio puede moverse y el conteo de la semana empieza de nuevo.
@@ -118,12 +112,6 @@ Así, todos los cambios al árbol y a los enlaces de un mismo usuario se hacen u
 **Qué pasa:** `make dev` levanta Postgres, Redis, el AWS Emulator y Next.js, pero no el worker de Python (`make worker`). Un PDF subido deja su mensaje en SQS y se queda en «Procesando» sin que nadie lo procese, y la interfaz no dice nada.
 
 **Qué hacer:** que `make dev` arranque también el worker en paralelo con `pnpm dev` (y que los dos se detengan juntos con Ctrl+C), o al menos que imprima un aviso de que hay que correr `make worker` en otra terminal.
-
-## 16. Documentos consulta cada 3 s para siempre si el worker no responde (anotado el 7 dic. 2026, uso diario)
-
-**Qué pasa:** `web/app/app/documentos/documentos.tsx` consulta `GET /subjects/{id}/documents` cada 3 s mientras algún documento siga en `uploading` o `processing`, como pide 00.2. Si el worker está caído, el documento nunca sale de ese estado y la página consulta indefinidamente sin avisar.
-
-**Qué hacer:** si un documento lleva más de N minutos en `processing` (según su `updated_at`), dejar de consultar o espaciar las consultas, y mostrar un aviso del tipo «está tardando más de lo normal» con el botón Reintentar.
 
 ## 17. Antes de producción: SES y Google para la cuenta (anotado el 11 dic. 2026, plan de la cuenta)
 

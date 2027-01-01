@@ -135,9 +135,4 @@ describe("Modelo de respuesta", () => {
     await screen.findByLabelText("Modelo de respuesta");
     expect(screen.queryByRole("status")).toBeNull();
   });
-
-  it("lleva a la comparación de modelos", async () => {
-    render(<Modelo />);
-    expect((await screen.findByRole("link", { name: "Comparar modelos" })).getAttribute("href")).toBe("/app/calidad");
-  });
 });

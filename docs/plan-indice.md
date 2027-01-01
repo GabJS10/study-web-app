@@ -1,6 +1,6 @@
 # Índice de fases
 
-Orden de la tabla «Plan por fases» de Notion. Estado al 12 dic. 2026.
+Orden de la tabla «Plan por fases» de Notion. Estado al 1 ene. 2027.
 
 | Fase | Nombre | Estado | Plan |
 |---|---|---|---|
@@ -20,5 +20,6 @@ Orden de la tabla «Plan por fases» de Notion. Estado al 12 dic. 2026.
 | — | Cuenta: diseño Portada, verificar el correo, recuperar la contraseña (SES) y entrar con Google | ✅ Hecha | [plan-auth.md](plan-auth.md) |
 | — | Mejoras 2: progreso al subir, Buscar como ventana y clave propia de OpenRouter | ✅ Hecha (A, PR #44; B, PR #45; C, PR #46) | [plan-mejoras-2.md](plan-mejoras-2.md) |
 | — | Mejoras 3: Hoy con lecturas y tareas en curso, /Resumir desde las referencias | ✅ Hecha | [plan-mejoras-3.md](plan-mejoras-3.md) |
+| — | Atril para lectores: libros, Salas, lector sin marco, Recordar y limpieza | ✅ Hecha (PR #70 a #81) | [plan-lectores.md](plan-lectores.md) |
 
 Deuda técnica conocida: [pendientes.md](pendientes.md).

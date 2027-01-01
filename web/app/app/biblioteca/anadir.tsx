@@ -18,7 +18,6 @@ const PDF = "application/pdf";
 const CAMPO = "h-8 w-full rounded-control border border-line bg-app px-2 text-sm text-ink";
 /** ¿Se arrastra algún PDF? Si el navegador no dice el tipo hasta soltar, se supone que sí. */
 const traePdf = (d: DataTransfer | null) => !!d?.types.includes("Files") && (!d.items.length || [...d.items].some((i) => i.type === PDF));
-const enDocumentos = () => location.pathname === "/app/documentos"; // tiene su propia zona, que además elige la Sala
 
 export function Anadir() {
   const router = useRouter();
@@ -75,7 +74,7 @@ export function Anadir() {
   useEffect(() => {
     // Un PDF es siempre un libro nuevo, también sobre el editor, que solo admite imágenes: por eso en captura.
     const sobre = (e: DragEvent) => {
-      if (!traePdf(e.dataTransfer) || enDocumentos()) return;
+      if (!traePdf(e.dataTransfer)) return;
       e.preventDefault();
       e.stopPropagation();
       e.dataTransfer!.dropEffect = "copy";
@@ -84,7 +83,7 @@ export function Anadir() {
     const suelta = (e: DragEvent) => {
       setEncima(false);
       const files = [...(e.dataTransfer?.files ?? [])];
-      if (enDocumentos() || !files.some((f) => f.type === PDF)) return;
+      if (!files.some((f) => f.type === PDF)) return;
       e.preventDefault();
       e.stopPropagation();
       anadir(files);

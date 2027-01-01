@@ -1,6 +1,6 @@
 # Atril
 
-App para estudiar con tus propios PDF y apuntes. Lees y subrayas, tomas notas enlazadas, repasas con tarjetas y le preguntas a un asistente que responde solo con tu material y cita la página.
+App para leer tus libros, en PDF o en papel. Subrayas, tomas notas enlazadas, recuerdas lo leído con tarjetas y le preguntas a un asistente que responde solo con tus libros y cita la página.
 
 ![Lector de PDF con subrayados de colores, las notas al margen junto a su línea y el mapa de subrayados a la derecha](docs/capturas/lector.webp)
 
@@ -10,44 +10,41 @@ App para estudiar con tus propios PDF y apuntes. Lees y subrayas, tomas notas en
 
 ### Leer y subrayar
 
-- Subrayados de cinco colores, y tú decides qué significa cada uno (definición, duda, ejemplo…).
+- Subrayados de cinco colores, y tú decides qué significa cada uno (idea, cita, duda…).
 - La nota de cada subrayado aparece al margen, a la altura de su línea. El mapa de la derecha lleva a cualquier subrayado del libro.
 - La hoja se puede leer en claro, sepia u oscuro.
 
 ![El mismo lector en tema oscuro](docs/capturas/oscuro.webp)
 
-### Escribir apuntes
+### Escribir en cuadernos
 
-Páginas por bloques, organizadas por Sala o por libro. Con `@` enlazas otra página, una nota, un PDF o un subrayado. Con `/` insertas diagramas Mermaid, fórmulas en LaTeX y los comandos de IA.
+Cada cuaderno es de un libro, de una Sala o va suelto. Con `@` enlazas otro cuaderno, una nota, un PDF o un subrayado. Con `/` insertas diagramas Mermaid, fórmulas en LaTeX y los comandos de IA.
 
 | Enlaces y diagramas | Fórmulas |
 |---|---|
-| ![Página con menciones a un PDF y a un subrayado, y un diagrama](docs/capturas/pagina.webp) | ![Página de cálculo con fórmulas en LaTeX](docs/capturas/formulas.webp) |
+| ![Cuaderno con menciones a un libro y a un subrayado, y un diagrama](docs/capturas/pagina.webp) | ![Cuaderno de cálculo con fórmulas en LaTeX](docs/capturas/formulas.webp) |
 
 ### Retomar la lectura
 
 Inicio te deja seguir leyendo donde ibas, con tu último subrayado al lado. Debajo están los demás libros en curso, tus favoritos y tus Salas, que agrupan libros: cada uno puede estar en varias o en ninguna.
 
-Para añadir un libro, suelta el PDF en cualquier pantalla: la portada, el color y el autor salen del archivo. Los libros en papel también caben, y anotas a mano por qué página vas.
+Para añadir un libro, suelta el PDF en cualquier pantalla: la portada, el color y el autor salen del archivo. Los libros en papel también caben, y anotas a mano por qué página vas. Si le pones a un libro una fecha para terminarlo, Inicio te dice cuántas páginas al día te faltan.
 
 ![Inicio con el libro en curso y su último subrayado, los demás libros y las Salas](docs/capturas/inicio.webp)
 
-### Repasar, planear y buscar
+### Recordar y buscar
 
 - **Recordar:** tarjetas con repetición espaciada (FSRS), cada una con el libro y la página de donde sale.
-- **Agenda:** tareas, exámenes y lecturas en tabla, calendario o tablero.
-- **Buscar** (<kbd>Ctrl</kbd>+<kbd>K</kbd>): páginas, notas, subrayados y el texto de los PDF.
-- **Sesión de lectura** (un pomodoro) con ruidos de fondo, que cuenta los minutos por Sala.
+- **Buscar** (<kbd>Ctrl</kbd>+<kbd>K</kbd>): cuadernos, notas, subrayados y el texto de los PDF.
+- **Sesión de lectura** (un pomodoro) con ruidos de fondo, que se liga al libro abierto.
 
-![Tarjeta de repaso con la respuesta a la vista y los botones Otra vez, Difícil, Bien y Fácil](docs/capturas/repaso.webp)
-
-| Agenda | Buscar |
+| Recordar | Buscar |
 |---|---|
-| ![Agenda en vista de calendario](docs/capturas/agenda.webp) | ![Ventana de búsqueda con resultados dentro de los PDF y su página](docs/capturas/buscar.webp) |
+| ![Tarjeta con la respuesta a la vista, los botones para calificarla y el libro y la página de donde sale](docs/capturas/recordar.webp) | ![Ventana de búsqueda con resultados dentro de los PDF y su página](docs/capturas/buscar.webp) |
 
 ### Preguntar a la IA
 
-- **Asistente:** busca en tus PDF, responde con citas a la página y avisa si la respuesta no está en tus documentos. Es de solo lectura.
+- **Asistente:** busca en el libro abierto, en una Sala o en toda la biblioteca, responde con citas a la página y avisa si la respuesta no está en tus documentos. Es de solo lectura.
 - **Comandos `/`:** resumir, explicar, mapa conceptual, tarjetas y quiz. Devuelven un borrador; tú decides si se guarda.
 - **MCP:** Claude Desktop o Claude Code pueden consultar tus apuntes con un servidor local de solo lectura: ver [web/mcp/README.md](web/mcp/README.md).
 

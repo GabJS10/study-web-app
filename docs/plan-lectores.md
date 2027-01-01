@@ -142,8 +142,10 @@ En dos PR, sin cambios en la base de datos.
 
 Queda fuera: una meta diaria general, y editar o borrar tarjetas desde Recordar.
 
-### 6. Limpieza
-- Borrar `hoy.tsx`, `agenda/`, `documentos/` y sus tests. Las tablas, la API de tareas y el MCP se quedan. Redirigir `/app/documentos` y `/app/agenda` a `/app`; Calidad queda solo por URL.
+### 6. Limpieza — ✅ completada (PR #81)
+- Borrar `hoy.tsx`, `agenda/`, `documentos/` y sus tests. Las tablas, la API de tareas y de dominio y el MCP se quedan. Redirigir `/app/documentos` y `/app/agenda` a `/app`; Calidad queda solo por URL, sin enlace en Ajustes.
+- Ajustes pierde la tabla «Dominio por tema». `GET /today` devuelve solo las páginas de hoy y la racha.
+- La ficha deja de consultar cada 3 s sin fin: tras dos minutos, cada 30 s.
 - Actualizar `AGENTS.md`, `README.md`, capturas y `docs/pendientes.md`. `AGENTS.md` dirá que `docs/plan-lectores.md` manda sobre Notion en lo que se contradigan; actualizar Notion se propone aparte.
 
 ## Riesgos

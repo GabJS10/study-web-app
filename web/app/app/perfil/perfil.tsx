@@ -1,27 +1,24 @@
 "use client";
 
-// Perfil de estudio (fase 7): lo que la app recuerda de ti (lo escribes tú; la IA solo lo lee) y tu dominio por tema.
-import Link from "next/link";
+// Ajustes: lo que la app recuerda de ti (lo escribes tú; la IA solo lo lee), tu clave, el modelo y la apariencia.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { v7 } from "uuid";
 import { api, ApiRequestError } from "@/lib/api-client";
 import { aplicarTema, leerTema, suscribirTema, type Tema } from "@/lib/tema";
-import type { AiKey, CreateMemory, Memory, MemoryKind, TopicMastery } from "@/lib/api-types";
+import type { AiKey, CreateMemory, Memory, MemoryKind } from "@/lib/api-types";
 import { confirmar } from "../confirmar";
-import { hrefFor } from "../references";
 import { Alert, BTN, PRIMARY, type Failure } from "../recordar/recordar";
 import { Modelo } from "./modelo";
 
 const GROUPS: [MemoryKind, string, string][] = [
   ["preference", "Preferencias", "Cómo te gusta que te expliquen, p. ej. «explícame con ejemplos de la vida diaria»."],
-  ["goal", "Metas", "Lo que quieres lograr, p. ej. «aprobar el parcial de Costos I»."],
+  ["goal", "Metas", "Lo que quieres lograr, p. ej. «leer dos libros al mes»."],
 ];
 const MAX = 500;
 const FIELD = "w-full rounded-control border border-line bg-sheet px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-accent";
 
 export function Perfil() {
   const [items, setItems] = useState<Memory[] | null>(null);
-  const [mastery, setMastery] = useState<TopicMastery[] | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [kind, setKind] = useState<MemoryKind>("preference");
   const [text, setText] = useState("");
@@ -34,11 +31,10 @@ export function Perfil() {
   const [tick, setTick] = useState(0); // «Reintentar» vuelve a pedir
   useEffect(() => {
     let live = true;
-    Promise.all([api.listMemories(), api.mastery()]).then(
-      ([m, t]) => {
+    api.listMemories().then(
+      (m) => {
         if (!live) return;
         setItems(m.items);
-        setMastery(t.items);
         setFailure(null);
       },
       (e: Error) => live && setFailure({ message: e.message, retry: () => (setFailure(null), setTick((n) => n + 1)) }),
@@ -226,43 +222,6 @@ export function Perfil() {
       <Clave listo={!!items} />
       <Modelo />
       <Apariencia />
-
-      {mastery && (
-        <table className="w-full border-collapse text-left text-sm">
-          <caption className="etiqueta mb-2 text-left">Dominio por tema (últimos 30 días)</caption>
-          <thead className="text-xs text-muted">
-            <tr>
-              <th scope="col" className="py-1 font-normal">Tema</th>
-              <th scope="col" className="py-1 font-normal">Tipo</th>
-              <th scope="col" className="py-1 font-normal">Aciertos</th>
-            </tr>
-          </thead>
-          <tbody>
-            {mastery.length ? (
-              mastery.map((t) => (
-                <tr key={`${t.source.type}:${t.source.id}`} className="border-t border-line">
-                  <td className="py-1.5">
-                    <Link href={hrefFor(t.source.type, t.source.id)} className="underline">
-                      {t.source.title}
-                    </Link>
-                  </td>
-                  <td className="py-1.5 text-ink-2">{t.source.type === "page" ? "Página" : "Documento"}</td>
-                  <td className="py-1.5">
-                    {t.correct} de {t.attempts} aciertos ({Math.round((t.correct / t.attempts) * 100)} %)
-                  </td>
-                </tr>
-              ))
-            ) : (
-              <tr>
-                <td colSpan={3} className="py-1.5 text-muted">
-                  Todavía no hay datos. Repasa tarjetas o responde quizzes y aquí verás cuánto aciertas por página o documento.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      )}
-
     </section>
   );
 }

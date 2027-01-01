@@ -1,7 +1,6 @@
 "use client";
 
 // Modelo de respuesta (fase 8): el que usan el asistente y los comandos. Solo se eligen los que pasan las pruebas de calidad.
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiRequestError } from "@/lib/api-client";
 import type { AiSettings, ModelComparison } from "@/lib/api-types";
@@ -80,9 +79,9 @@ export function Modelo() {
             </p>
           )}
           <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-2 text-sm text-ink-2">
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-sm text-ink-2">
               Modelo de respuesta
-              <select value={choice} onChange={(e) => setChoice(e.target.value)} className="h-[30px] rounded-control border border-line bg-sheet px-2 text-ink">
+              <select value={choice} onChange={(e) => setChoice(e.target.value)} className="h-[30px] min-w-0 max-w-full rounded-control border border-line bg-sheet px-2 text-ink">
                 <option value="">Por defecto ({settings.default_model})</option>
                 {approved.map((m) => (
                   <option key={m.model} value={m.model}>
@@ -94,9 +93,6 @@ export function Modelo() {
             <button type="submit" aria-disabled={busy} className={BTN}>
               Guardar
             </button>
-            <Link href="/app/calidad" className="ml-auto text-sm text-accent-ink underline">
-              Comparar modelos
-            </Link>
           </div>
           <p aria-live="polite" className="text-sm text-ink-2 empty:hidden">
             {saved}

@@ -1,11 +1,13 @@
 # AGENTS.md
 
-App de estudio tipo Notion con IA: materias y páginas con bloques, PDFs con subrayado, notas y enlaces, pomodoro, y un asistente que responde solo con el material del estudiante y cita la página.
+Atril, una app para leer: libros en PDF y en papel, subrayados con notas, cuadernos con bloques, sesiones de lectura, tarjetas para recordar y un asistente que responde solo con los libros del lector y cita la página. Los libros se agrupan en Salas: cada uno puede estar en varias o en ninguna.
 
 ## Fuente de verdad
 
-- **Diseño:** Notion, página "Diseño de alto nivel: app de estudio tipo Notion con IA" y sus subpáginas. Si dos páginas se contradicen, valen **00 · MVP y decisiones**, **00.1 · Esquema SQL** y **00.2 · Contratos de la API**.
-- **Plan actual:** `docs/plan-sprint0.md`.
+- **Producto y modelo de datos:** `docs/plan-lectores.md`. Manda sobre Notion en lo que se contradigan: Notion aún describe la app de estudio con materias.
+- **Diseño técnico:** Notion, página "Diseño de alto nivel: app de estudio tipo Notion con IA" y sus subpáginas. Si dos páginas se contradicen, valen **00 · MVP y decisiones**, **00.1 · Esquema SQL** y **00.2 · Contratos de la API**.
+- **Nombres:** en el código siguen los de antes: `subjects` son las Salas, `readings` los libros y `pages` los cuadernos. En la interfaz se usan siempre los nuevos.
+- **Sin pantalla:** las tareas y los exámenes (`tasks`, `/api/v1/tasks`) y el dominio por tema (`/api/v1/mastery`) conservan sus tablas y su API; las tareas próximas y los temas débiles los lee el servidor MCP. `/app/calidad` solo se abre por URL.
 - Los documentos de Claude (artifacts) son borradores antiguos; no se usan.
 
 ## Stack y decisiones (no cambiar sin acordarlo)

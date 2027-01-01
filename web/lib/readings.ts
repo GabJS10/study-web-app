@@ -22,7 +22,7 @@ type Row = typeof readings.$inferSelect;
 type Full = { r: Row; pageCount: number | null; subjectIds: string[]; cover: string | null };
 /** El número de páginas de un libro con PDF lo dice el PDF. */
 const totalOf = (r: Pick<Row, "totalPages">, pageCount: number | null) => pageCount ?? r.totalPages;
-export const toReading = ({ r, pageCount, subjectIds, cover }: Full): Reading => ({
+const toReading = ({ r, pageCount, subjectIds, cover }: Full): Reading => ({
   id: r.id,
   subject_ids: subjectIds,
   document_id: r.documentId,
@@ -43,7 +43,7 @@ export const toReading = ({ r, pageCount, subjectIds, cover }: Full): Reading =>
 });
 const alive = isNull(readings.deletedAt);
 
-export const columns = {
+const columns = {
   r: readings,
   pageCount: documents.pageCount,
   subjectIds: subjectsOf(readings.id),

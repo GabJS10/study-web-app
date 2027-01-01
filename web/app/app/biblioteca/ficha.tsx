@@ -13,6 +13,7 @@ import { aLaPapelera, PaginaActual } from "./menu-libro";
 import { Avance, ESTRELLA, Portada } from "./portada";
 
 const CONSULTA_MS = 3000; // 00.2: la app consulta cada 3 s mientras hay algo procesando
+const SEGUIDAS = 40; // unos dos minutos; después, cada 30 s: el worker puede estar parado
 const ESTADOS: [ReadingStatus, string][] = [
   ["to_read", "Sin empezar"],
   ["reading", "Leyendo"],
@@ -55,8 +56,9 @@ export function Ficha({ id }: { id: Id }) {
     // La siguiente espera a que termine la actual: con una red lenta, cada consulta descartaría a la anterior.
     let t: ReturnType<typeof setTimeout> | undefined;
     let sigue = true;
+    let hechas = 0;
     const programar = () => {
-      if (sigue) t = setTimeout(() => cargar().then(programar), CONSULTA_MS);
+      if (sigue) t = setTimeout(() => cargar().then(programar), hechas++ < SEGUIDAS ? CONSULTA_MS : 10 * CONSULTA_MS);
     };
     programar();
     return () => {
